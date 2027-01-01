@@ -287,7 +287,7 @@ fn overheat_and_reset(a: &mut Ainb, seed: &str) -> Res<Vec<usize>> {
     Ok(vec![over, reset])
 }
 
-fn prepare_on_bone(a: &mut Ainb, seed: &str, slot: &str, bone: &str, pos: [f32; 3]) -> Res<usize> {
+pub(super) fn prepare_on_bone(a: &mut Ainb, seed: &str, slot: &str, bone: &str, pos: [f32; 3]) -> Res<usize> {
     let slot_k: Vec<u8> = gohma::key(a, slot);
     let bone_k: Vec<u8> = gohma::key(a, bone);
     a.add_node(
@@ -327,7 +327,7 @@ fn prepare_at_world(a: &mut Ainb, seed: &str, slot: &[u8], spot: usize, out_name
     Ok(n)
 }
 
-fn shoot_from_bone(a: &mut Ainb, seed: &str, slot: &str, bone: &str, speed: f32, xz_only: bool) -> Res<usize> {
+pub(super) fn shoot_from_bone(a: &mut Ainb, seed: &str, slot: &str, bone: &str, speed: f32, xz_only: bool) -> Res<usize> {
     let target: usize = live_target(a, &format!("{seed} target"))?;
     let dir: usize = if xz_only {
         let me: usize = a.add_node(&Spec::query("QueryActorGetPosition", &format!("{seed} pos")).spare(VEC3, "Position"))?;

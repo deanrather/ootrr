@@ -6939,7 +6939,7 @@
     "soul_exempt": false,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "does not run enableglasstruth.module",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_FlyingPot_Dictionary": {
     "name": "Mimic Pot",
@@ -7067,7 +7067,7 @@
     "soul_exempt": false,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "does not run enableglasstruth.module",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_FlyingPot_ShadowTemple": {
     "name": "Mimic Pot (Shadow Temple)",
@@ -7117,7 +7117,7 @@
     "soul_exempt": false,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "does not run enableglasstruth.module",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_FlyingPot_SpiritTemple": {
     "name": "Mimic Pot (Spirit Temple)",
@@ -7167,7 +7167,7 @@
     "soul_exempt": false,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "does not run enableglasstruth.module",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Freezard": {
     "name": "Freezard",

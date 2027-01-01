@@ -2,6 +2,7 @@ use std::collections::BTreeMap as BM;
 
 use crate::ainb::build::QUERY;
 use crate::ainb::Ainb;
+use crate::door_open::multi_entry;
 use crate::fight::recipe::{class_of, label_of};
 
 const CMD: usize = 0x18;
@@ -70,29 +71,34 @@ impl Walk<'_> {
     }
 
     fn ins(&mut self, x: usize, y: usize, at: &str) -> (Vec<String>, Vec<String>) {
-        let side = |g: &Ainb, i: usize| -> Vec<(String, Option<(usize, String)>)> {
+        let side = |g: &Ainb, i: usize| -> Vec<(String, Vec<(usize, String)>)> {
+            let out = |k: usize, src: usize, plug: Option<usize>| -> String {
+                plug.and_then(|p| g.slots(src)[2].iter().filter(|o| o.k == k).nth(p).map(|o| o.name.to_string())).unwrap_or_else(|| "nothing".to_string())
+            };
             g.slots(i)[1]
                 .iter()
                 .map(|s| {
+                    let plug: Option<usize> = g.find_in(i, s.k, s.name).and_then(|n| g.input(s.k, n)).and_then(|x| usize::try_from(x.plug).ok());
                     if s.src >= 0 {
                         let src: usize = s.src as usize;
-                        let plug: Option<usize> = g.find_in(i, s.k, s.name).and_then(|n| g.input(s.k, n)).and_then(|x| usize::try_from(x.plug).ok());
-                        let o: String = plug.and_then(|p| g.slots(src)[2].iter().filter(|o| o.k == s.k).nth(p).map(|o| o.name.to_string())).unwrap_or_else(|| "nothing".to_string());
-                        (format!("input {} {} {} reads {o}", s.k, s.name, s.class), Some((src, s.name.to_string())))
+                        (format!("input {} {} {} reads {}", s.k, s.name, s.class, out(s.k, src, plug)), vec![(src, s.name.to_string())])
                     } else if s.src <= -100 {
-                        (format!("input {} {} reads several places {} {}", s.k, s.name, s.src, s.flags), None)
+                        let first: usize = (-100 - i32::from(s.src)) as usize;
+                        let many: Vec<(usize, usize)> = (first..first + plug.unwrap_or(0)).filter_map(|j| multi_entry(g, j)).map(|(n, p)| (n as usize, p as usize)).collect();
+                        let names: Vec<String> = many.iter().map(|&(n, p)| out(s.k, n, Some(p))).collect();
+                        (format!("input {} {} reads several places {names:?} {}", s.k, s.name, s.flags), many.iter().map(|m| (m.0, s.name.to_string())).collect())
                     } else {
-                        (format!("input {} {} {} flags {:#x} = {}", s.k, s.name, s.class, s.flags, value(g, s.k, &s.val)), None)
+                        (format!("input {} {} {} flags {:#x} = {}", s.k, s.name, s.class, s.flags, value(g, s.k, &s.val)), Vec::new())
                     }
                 })
                 .collect()
         };
-        let (l, r): (Vec<(String, Option<(usize, String)>)>, Vec<(String, Option<(usize, String)>)>) = (side(self.a, x), side(self.b, y));
+        let (l, r): (Vec<(String, Vec<(usize, String)>)>, Vec<(String, Vec<(usize, String)>)>) = (side(self.a, x), side(self.b, y));
         for ((dl, sl), (dr, sr)) in l.iter().zip(r.iter()) {
-            if let (Some((p, n)), Some((q, _))) = (sl, sr)
-                && dl == dr
-            {
-                self.pair(*p, *q, &format!("{at} > input {n}"));
+            if dl == dr {
+                for ((p, n), (q, _)) in sl.iter().zip(sr) {
+                    self.pair(*p, *q, &format!("{at} > input {n}"));
+                }
             }
         }
         (l.into_iter().map(|x| x.0).collect(), r.into_iter().map(|x| x.0).collect())
@@ -268,6 +274,22 @@ mod tests {
         let d2: Vec<String> = against_staged(&mut rf, &bent).diffs;
         assert_eq!(d2.len(), 1, "{d2:?}");
         assert!(d2[0].contains("RotateBaseLerpRate"), "{d2:?}");
+    }
+
+    #[test]
+    fn bug_a_graph_with_an_input_read_from_several_places_matches_itself_and_shows_a_changed_source() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_FlyingPot")).unwrap()).unwrap();
+        let a: Ainb = graph(&es, "AI/Enemy_FlyingPot_root.module.ainb");
+        let many: Vec<usize> = (0..a.els.len()).filter(|&i| a.slots(i)[1].iter().any(|s| s.src <= -100)).collect();
+        assert!(!many.is_empty());
+        let same: Vec<String> = differences(&a, &a).diffs;
+        assert!(same.is_empty(), "{same:?}");
+        let mut b: Ainb = graph(&es, "AI/Enemy_FlyingPot_root.module.ainb");
+        let (first, second): (Vec<u8>, Vec<u8>) = (b.multi[..8].to_vec(), b.multi[8..16].to_vec());
+        assert_ne!(first, second);
+        b.multi[..8].copy_from_slice(&second);
+        assert!(!differences(&a, &b).diffs.is_empty());
     }
 
     #[test]
