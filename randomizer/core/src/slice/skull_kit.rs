@@ -272,6 +272,7 @@ mod tests {
             .chain(bag.clone())
             .chain(std::iter::once(sword))
             .chain(cures)
+            .chain(crate::item_pool::nut::wanted(&seed, &[]).then(|| crate::item_pool::nut::ACTOR.to_string()))
             .collect();
         let shipped: std::collections::HashMap<&str, &Node> = rows::index(&base);
         let added: BS<String> = ys[0].root.as_arr().unwrap().iter().filter_map(rows::id).filter(|n| !shipped.contains_key(n)).map(|n| n.to_string()).collect();

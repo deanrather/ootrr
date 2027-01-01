@@ -76,7 +76,9 @@ fn excluded(s: &Spot) -> Option<bool> {
     (!s.p.excluded.is_empty() && s.p.excluded.iter().any(|e| *e == s.name) && !junk(s.d, s.item)).then_some(false)
 }
 
-pub const JUNK: [&str; 17] = [
+pub const JUNK: [&str; 19] = [
+    "Deku Nut (1)",
+    "Deku Seeds (5)",
     "Rupee (1)",
     "Rupees (5)",
     "Rupees (20)",

@@ -8,6 +8,7 @@ use crate::bombchu_bag::text::MESSAGES;
 use crate::byml::{Byml, Node};
 use crate::error::{Error as E, Res};
 use crate::flags::hash_name;
+use crate::item_pool::flask;
 use crate::msbt::{self, Msbt, Tok};
 use crate::pickup_pack::actor::{own_name_ref, pouch_file, ANIM_REF, ELINK_REF, MODEL_REF, NAME_REF, POUCH_ACTOR, POUCH_REF};
 use crate::pickup_pack::closure::{actor_file, chain, local, norm, select, Chain, Pool, COMPONENTS};
@@ -44,7 +45,9 @@ const CATEGORY: &str = "Category";
 const ROW_CATEGORY: &str = "PouchCategory";
 const MATERIAL: &str = "Material";
 const BOXES: [&str; 2] = ["ModelAabbMin", "ModelAabbMax"];
-const LOOK: [&str; 7] = ["FmdbName", "ModelProjectName", "PreActorRenderInfoHeapSize", "AnimationResources", "ELinkUserName", "ModelVariationFmabName", "ModelVariationFmabFrame"];
+const PROJECT: &str = "ModelProjectName";
+const TINT_NAME: &str = "ModelVariationFmabName";
+const LOOK: [&str; 7] = ["FmdbName", PROJECT, "PreActorRenderInfoHeapSize", "AnimationResources", "ELinkUserName", TINT_NAME, "ModelVariationFmabFrame"];
 const DATA: &str = "GameDataActor";
 const ASK: &str = "EventQueryIsGameDataString64";
 const POUCH: &str = "PouchSystemActor";
@@ -93,9 +96,9 @@ pub const CURES: [Cure; 9] = [
         item: "Full Heal",
         actor: "OOTRR_Item_Cure_FullLife",
         ground: "Obj_Cure_FullLife",
-        model: "Obj_Heart",
-        scale: 1.35,
-        hold: 0.255,
+        model: "Item_Bottle_RedPotion",
+        scale: 1.0,
+        hold: 0.2,
         gives: Gives::Recover { life: 80, magic: 0 },
         tags: Some("Obj_Heart"),
         got: "You got a Full Heal!",
@@ -106,9 +109,9 @@ pub const CURES: [Cure; 9] = [
         item: "Full Magic",
         actor: "OOTRR_Item_Cure_FullMagic",
         ground: "Obj_Cure_FullMagic",
-        model: BASE_JAR,
-        scale: 1.3,
-        hold: 0.32,
+        model: "Item_Bottle_GreenPotion",
+        scale: 1.0,
+        hold: 0.2,
         gives: Gives::Recover { life: 0, magic: 480 },
         tags: Some(BASE_JAR),
         got: "You got a Full Magic!",
@@ -119,7 +122,7 @@ pub const CURES: [Cure; 9] = [
         item: "Full Heal + Magic",
         actor: "OOTRR_Item_Cure_FullAll",
         ground: "Obj_Cure_FullAll",
-        model: "Item_FairyBless_MP",
+        model: "Item_Bottle_BluePotion",
         scale: 1.0,
         hold: 0.2,
         gives: Gives::Recover { life: 80, magic: 480 },
@@ -156,11 +159,11 @@ pub const CURES: [Cure; 9] = [
     },
     Cure {
         item: "Blue Potion Refill",
-        actor: "OOTRR_Item_Refill_Blue",
+        actor: flask::ACTOR,
         ground: "Obj_Refill_Blue",
-        model: "Item_Bottle_BluePotion",
+        model: flask::SHELF,
         scale: 1.0,
-        hold: 0.2,
+        hold: 0.0,
         gives: Gives::Pour(2),
         tags: None,
         got: "You got a Blue Potion refill!",
@@ -206,6 +209,10 @@ fn s(x: &str) -> Node {
 impl Cure {
     pub fn built(&self) -> bool {
         self.ground != JAR
+    }
+
+    fn cobalt(&self) -> bool {
+        self.actor == flask::ACTOR
     }
 
     pub fn own(&self) -> Vec<String> {
@@ -277,6 +284,7 @@ pub fn param(p: &Pool, item: &Chain, name: &str) -> Res<Option<String>> {
 pub fn sources() -> Vec<String> {
     let mut out: BS<String> = CURES.iter().map(|c| pack_of(c.model)).collect();
     out.insert(pack_of(BASE));
+    out.extend(flask::sources());
     out.extend(TABLES.iter().map(|t| t.to_string()));
     out.insert(TAG.to_string());
     out.insert(format!("Event/EventFlow/{FLOW}.bfevfl.zs"));
@@ -317,6 +325,10 @@ pub fn pack(c: &Cure, base: &[Entry], model: &[Entry]) -> Res<Vec<Entry>> {
     let mut info: Byml = p.byml(&held(&p, &look, c.model, MODEL_REF)?)?;
     if c.scale != 1.0 {
         info.root.set(SCALE, put3([f64::from(c.scale); 3]));
+    }
+    if c.cobalt() {
+        info.root.set(PROJECT, s(flask::PROJECT));
+        flask::repoint(&mut info.root)?;
     }
     let mut pouch: Byml = p.byml(&old_pouch)?;
     if pouch.root.get(POUCH_ACTOR).is_some() ||pouch.root.get(OFFSET).is_none() {
@@ -405,6 +417,10 @@ pub fn row(t: &mut Byml, i: usize, c: &Cure) -> Res<()> {
                     }
                 }
             }
+            if c.cobalt() {
+                r.set(PROJECT, s(flask::PROJECT));
+                r.set(TINT_NAME, s(flask::TINT));
+            }
             boxed(&mut r, &look, c.scale)?;
             let heap: i64 = (int(&r, HEAP).max(int(&look, HEAP)) + HEAP_MARGIN as i64 + 7) / 8 * 8;
             let v: Node = same_int(r.get(HEAP), heap);
@@ -413,6 +429,9 @@ pub fn row(t: &mut Byml, i: usize, c: &Cure) -> Res<()> {
         1 => {
             if let Some(v) = look.get(VARIATION) {
                 r.set(VARIATION, v.clone());
+            }
+            if c.cobalt() {
+                flask::repoint(&mut r)?;
             }
         }
         _ => {
@@ -534,6 +553,7 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P) -> Res<()> {
     let z: Vec<u8> = rf.read(&pack_of(BASE))?;
     let id: u32 = crate::flow_locations::dict_id(&z).unwrap_or(PACK_DICT);
     let base: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z)?)?;
+    late.extend(flask::make(rf)?);
     for c in &CURES {
         let path: String = pack_of(c.actor);
         if rf.has(&path)? || late.iter().any(|o| o.path == path) {
@@ -643,6 +663,24 @@ mod tests {
     }
 
     #[test]
+    fn feat_cures_show_bottled_potions_and_refills_show_shop_shelf_goods() {
+        let want: [(&str, &str, f32); 8] = [
+            ("Full Heal", "Item_Bottle_RedPotion", 0.2),
+            ("Full Magic", "Item_Bottle_GreenPotion", 0.2),
+            ("Full Heal + Magic", "Item_Bottle_BluePotion", 0.2),
+            ("Red Potion Refill", "Shop_Bottle_RedPotion", 0.0),
+            ("Green Potion Refill", "Shop_Bottle_GreenPotion", 0.0),
+            ("Blue Potion Refill", "Shop_Bottle_RedPotion", 0.0),
+            ("Milk Refill", "Shop_Bottle_HalfMilk", 0.0),
+            ("Fairy Refill", "Shop_Bottle_Fairy", 0.0),
+        ];
+        for (item, model, hold) in want {
+            let c: &Cure = by(item);
+            assert_eq!((c.model, c.scale, c.hold, c.cobalt()), (model, 1.0, hold, item == "Blue Potion Refill"), "{item}");
+        }
+    }
+
+    #[test]
     fn feat_a_seed_with_a_cure_anywhere_stages_the_items() {
         let mut seed: SeedFile = SeedFile::new("s", &crate::settings::Settings::default(), "g", Default::default()).unwrap();
         assert!(!wanted(&seed, &[]));
@@ -691,6 +729,8 @@ mod tests {
             let shown: Byml = rf.read_byml(ACTOR_INFO).unwrap();
             let look: &Node = rows::need(&shown, c.model, ACTOR_INFO).unwrap();
             assert_eq!(text(&info.root, "FmdbName"), text(look, "FmdbName"), "{}", c.item);
+            let project: Option<&str> = if c.cobalt() { Some(flask::PROJECT) } else { text(look, PROJECT) };
+            assert_eq!(text(&info.root, PROJECT), project, "{}", c.item);
             if c.scale != 1.0 {
                 assert_eq!(info.root.get(SCALE), Some(&put3([f64::from(c.scale); 3])));
             }
@@ -750,7 +790,13 @@ mod tests {
                         assert_eq!(text(x, rows::ACTOR_NAME), Some(c.actor));
                         assert!(int(x, HEAP) <= PICKUP_HEAP.parse::<i64>().unwrap(), "{} {}", c.item, int(x, HEAP));
                     }
-                    1 => assert_eq!(x.get(VARIATION), rows::need(&old, c.model, t).unwrap().get(VARIATION)),
+                    1 => {
+                        let mut look: Node = rows::need(&old, c.model, t).unwrap().clone();
+                        if c.cobalt() {
+                            flask::repoint(&mut look).unwrap();
+                        }
+                        assert_eq!(x.get(VARIATION), look.get(VARIATION), "{}", c.item);
+                    }
                     _ => {
                         assert_eq!(text(x, rows::DEAL), Some(rows::QUIET_DEAL), "{}", c.item);
                         assert!(["BottleItem", "AssignableItem", "IsFairy", rows::STOCK].iter().all(|k| x.get(k).is_none()), "{}", c.item);

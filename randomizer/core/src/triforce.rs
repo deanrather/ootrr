@@ -59,7 +59,9 @@ const WAIT: &str = "EventWait";
 const SET: &str = "EventTriggerSetGameDataBool";
 const GET_EVENT: &str = "GetEventName";
 
-pub const JUNK: [&str; 20] = [
+pub const JUNK: [&str; 22] = [
+    "Deku Nut (1)",
+    "Deku Seeds (5)",
     "Rupee (1)",
     "Rupees (5)",
     "Rupees (20)",

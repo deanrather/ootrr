@@ -186,6 +186,7 @@ pub fn cows(pairs: &BM<String, Pair>) -> Res<BM<String, Vec<Cow>>> {
 
 fn strict(r: &NeedRule) -> u8 {
     match r {
+        NeedRule::AmmoBelow { bound: AmmoBound::AtMostQuarter | AmmoBound::Below(_), .. } => 3,
         NeedRule::AmmoBelow { bound: AmmoBound::AtMostHalf, .. } => 2,
         NeedRule::AmmoBelow { bound: AmmoBound::AtMostThreeQuarters, .. } => 1,
         _ => 0,
@@ -704,6 +705,7 @@ mod tests {
     const HALF: AmmoBound = AmmoBound::AtMostHalf;
     const MOST: AmmoBound = AmmoBound::AtMostThreeQuarters;
     const ANY: AmmoBound = AmmoBound::BelowMax;
+    const BOUNDS: [AmmoBound; 5] = [HALF, MOST, ANY, AmmoBound::AtMostQuarter, AmmoBound::Below(5)];
 
     type Look = (Vec<(String, String)>, Vec<(String, i64)>);
 
@@ -773,7 +775,7 @@ mod tests {
         let kinds: [AmmoKind; 7] = [AmmoKind::Bomb, AmmoKind::Arrow, AmmoKind::Bombchu { own_bag: false }, AmmoKind::Bombchu { own_bag: true }, AmmoKind::DekuStick, AmmoKind::DekuNut, AmmoKind::DekuSeed];
         for kind in kinds {
             let bags: Vec<(String, i32)> = kind.tiers().into_iter().map(|(f, c)| (f.strip_prefix("IsGet.").unwrap().to_string(), c)).collect();
-            for bound in [HALF, MOST, ANY] {
+            for bound in BOUNDS {
                 let mut yes: Vec<Look> = Vec::new();
                 let mut no: Vec<Look> = Vec::new();
                 if !matches!(kind, AmmoKind::Bombchu { own_bag: true }) {
@@ -797,7 +799,7 @@ mod tests {
                 out.push(row(NeedRule::AmmoBelow { kind, bound }, yes, no));
             }
         }
-        for bound in [HALF, MOST, ANY] {
+        for bound in BOUNDS {
             let most: i64 = i64::from(bound.most(30));
             let seed: &str = AmmoKind::ScrubSeed.actor();
             out.push(row(NeedRule::AmmoBelow { kind: AmmoKind::ScrubSeed, bound }, vec![has(&[]), has(&[(seed, most)])], vec![has(&[(seed, most + 1)]), has(&[(seed, 30)])]));

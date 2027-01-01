@@ -288,7 +288,7 @@ pub fn top(f: &str) -> Option<&'static str> {
     tiers(f).ok().and_then(|t| t.last().copied())
 }
 
-const NARROW: [&str; 8] = ["Bomb (1)", "Deku Seeds (30)", "Bombs (5)", "Bombs (10)", "Bombs (20)", "Arrows (5)", "Arrows (10)", "Arrows (30)"];
+const NARROW: [&str; 9] = ["Bomb (1)", "Deku Seeds (5)","Deku Seeds (30)", "Bombs (5)", "Bombs (10)", "Bombs (20)", "Arrows (5)", "Arrows (10)", "Arrows (30)"];
 
 pub fn widened(d: &Data, name: &str, item: &str) -> bool {
     if crate::slice::skulls::is_skull(d, name) {

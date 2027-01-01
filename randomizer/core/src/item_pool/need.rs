@@ -7,6 +7,7 @@ use crate::dungeon_credit::flag;
 use crate::dungeon_grant::{merge, struct_of, Kind};
 use crate::error::{Error as E, Res};
 use crate::flags::hash_name;
+use crate::item_pool::nut::ITEM as NUT;
 use crate::item_pool::upgrades::{major, roams};
 use crate::item_pool::Mode;
 use crate::progressive::{family_of, owners};
@@ -25,6 +26,7 @@ const BOTTLES: usize = 5;
 const OP_LITERAL: u64 = 2;
 const SCRUB_SEED: &str = "Item_ScrubBusinessSeed";
 const SCRUB_SEEDS: i32 = 30;
+const SCRUB_SEED_STOCK: i32 = 5;
 const BIG: &str = "Rupees (200)";
 const REFILLED: &str = "Rupees (50)";
 
@@ -43,7 +45,9 @@ pub enum AmmoKind {
 pub enum AmmoBound {
     AtMostHalf,
     AtMostThreeQuarters,
+    AtMostQuarter,
     BelowMax,
+    Below(i32),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -149,7 +153,9 @@ impl AmmoBound {
         match self {
             AmmoBound::AtMostHalf => cap / 2,
             AmmoBound::AtMostThreeQuarters => cap * 3 / 4,
+            AmmoBound::AtMostQuarter => cap / 4,
             AmmoBound::BelowMax => cap - 1,
+            AmmoBound::Below(n) => n - 1,
         }
     }
 }
@@ -162,9 +168,9 @@ fn junk_rule(item: &str, own_bag: bool) -> Option<NeedRule> {
         "Green Potion Refill" => NeedRule::HasEmptyBottle { require_magic: true },
         "Full Heal + Magic" => NeedRule::LifeOrMagicAtMostHalf,
         "Full Heal" => NeedRule::LifeAtMostHalf,
-        "Full Magic" => NeedRule::MagicAtMostHalf,
+        "Full Magic" | "Magic Jar (Large)" => NeedRule::MagicAtMostHalf,
         "Recovery Heart" => NeedRule::LifeBelowMax,
-        "Magic Jar (Large)" | "Small Magic Jar" => NeedRule::MagicBelowMax,
+        "Small Magic Jar" => NeedRule::MagicBelowMax,
         "Hylian Shield" => NeedRule::MissingShield("Weapon_Shield_Hylian"),
         "Deku Shield" => NeedRule::MissingShield("Weapon_Shield_Deku"),
         "Bombs (20)" => ammo(AmmoKind::Bomb, AmmoBound::AtMostHalf),
@@ -175,12 +181,13 @@ fn junk_rule(item: &str, own_bag: bool) -> Option<NeedRule> {
         "Bombchus (5)" => ammo(chu, AmmoBound::AtMostThreeQuarters),
         "Deku Sticks (3)" => ammo(AmmoKind::DekuStick, AmmoBound::AtMostThreeQuarters),
         "Deku Nuts (10)" => ammo(AmmoKind::DekuNut, AmmoBound::AtMostThreeQuarters),
-        "Business Scrub Seed" => ammo(AmmoKind::ScrubSeed, AmmoBound::BelowMax),
-        "Bombs (5)" => ammo(AmmoKind::Bomb, AmmoBound::BelowMax),
-        "Arrows (5)" => ammo(AmmoKind::Arrow, AmmoBound::BelowMax),
-        "Deku Nuts (5)" => ammo(AmmoKind::DekuNut, AmmoBound::BelowMax),
-        "Deku Stick (1)" => ammo(AmmoKind::DekuStick, AmmoBound::BelowMax),
-        "Deku Seeds (30)" => ammo(AmmoKind::DekuSeed, AmmoBound::BelowMax),
+        "Business Scrub Seed" => ammo(AmmoKind::ScrubSeed, AmmoBound::Below(SCRUB_SEED_STOCK)),
+        "Bombs (5)" => ammo(AmmoKind::Bomb, AmmoBound::AtMostHalf),
+        "Arrows (5)" => ammo(AmmoKind::Arrow, AmmoBound::AtMostHalf),
+        "Deku Nuts (5)" => ammo(AmmoKind::DekuNut, AmmoBound::AtMostHalf),
+        "Deku Stick (1)" => ammo(AmmoKind::DekuStick, AmmoBound::AtMostHalf),
+        "Deku Seeds (5)" => ammo(AmmoKind::DekuSeed, AmmoBound::AtMostQuarter),
+        NUT => ammo(AmmoKind::DekuNut, AmmoBound::AtMostQuarter),
         _ => return None,
     })
 }
@@ -299,6 +306,7 @@ mod tests {
 
     const HALF: AmmoBound = AmmoBound::AtMostHalf;
     const MOST: AmmoBound = AmmoBound::AtMostThreeQuarters;
+    const FEW: AmmoBound = AmmoBound::AtMostQuarter;
     const ANY: AmmoBound = AmmoBound::BelowMax;
 
     fn plan_of(mode: Mode) -> Plan {
@@ -343,15 +351,16 @@ mod tests {
             ("Deku Sticks (3)", "Rupees (20)", ammo(AmmoKind::DekuStick, MOST)),
             ("Deku Nuts (10)", "Rupees (20)", ammo(AmmoKind::DekuNut, MOST)),
             ("Rupees (20)", "Rupees (20)", None),
-            ("Magic Jar (Large)", "Rupees (5)", Some(NeedRule::MagicBelowMax)),
+            ("Magic Jar (Large)", "Rupees (5)", Some(NeedRule::MagicAtMostHalf)),
             ("Recovery Heart", "Rupees (5)", Some(NeedRule::LifeBelowMax)),
-            ("Business Scrub Seed", "Rupees (5)", ammo(AmmoKind::ScrubSeed, ANY)),
-            ("Bombs (5)", "Rupees (5)", ammo(AmmoKind::Bomb, ANY)),
-            ("Arrows (5)", "Rupees (5)", ammo(AmmoKind::Arrow, ANY)),
-            ("Deku Nuts (5)", "Rupees (5)", ammo(AmmoKind::DekuNut, ANY)),
-            ("Deku Stick (1)", "Rupees (5)", ammo(AmmoKind::DekuStick, ANY)),
+            ("Business Scrub Seed", "Rupees (5)", ammo(AmmoKind::ScrubSeed, AmmoBound::Below(5))),
+            ("Bombs (5)", "Rupees (5)", ammo(AmmoKind::Bomb, HALF)),
+            ("Arrows (5)", "Rupees (5)", ammo(AmmoKind::Arrow, HALF)),
+            ("Deku Nuts (5)", "Rupees (5)", ammo(AmmoKind::DekuNut, HALF)),
+            ("Deku Stick (1)", "Rupees (5)", ammo(AmmoKind::DekuStick, HALF)),
             ("Rupees (5)", "Rupees (5)", None),
-            ("Deku Seeds (30)", "Rupees (5)", ammo(AmmoKind::DekuSeed, ANY)),
+            ("Deku Seeds (5)", "Rupees (5)", ammo(AmmoKind::DekuSeed, FEW)),
+            ("Deku Nut (1)", "Rupees (5)", ammo(AmmoKind::DekuNut, FEW)),
             ("Small Magic Jar", "Rupees (5)", Some(NeedRule::MagicBelowMax)),
             ("Rupee (1)", "Rupee (1)", None),
         ]
@@ -527,7 +536,9 @@ mod tests {
             for stock in 0..=cap {
                 assert_eq!(stock <= HALF.most(cap), stock * 2 <= cap, "{stock}/{cap}");
                 assert_eq!(stock <= MOST.most(cap), stock * 4 <= cap * 3, "{stock}/{cap}");
+                assert_eq!(stock <= FEW.most(cap), stock * 4 <= cap, "{stock}/{cap}");
                 assert_eq!(stock <= ANY.most(cap), stock < cap, "{stock}/{cap}");
+                assert_eq!(stock <= AmmoBound::Below(5).most(cap), stock < 5, "{stock}/{cap}");
             }
         }
     }

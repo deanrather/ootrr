@@ -41,7 +41,9 @@ const NO: u32 = 1;
 /// so they keep it. The client hands every one it
 /// has at once, like rupees. Ammo that needs a bag the player lacks is paid in rupees instead
 /// ([`crate::progressive::NO_BAG`] and its extra, what a guarded give pays).
-pub const QUIET: [&str; 19] = [
+pub const QUIET: [&str; 21] = [
+    "Deku Nut (1)",
+    "Deku Seeds (5)",
     "Gold Skulltula Token",
     "Piece of Heart",
     "Piece of Heart (Out of Logic)",

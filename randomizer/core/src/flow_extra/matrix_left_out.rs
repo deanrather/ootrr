@@ -25,6 +25,8 @@ pub const LEFT_OUT: &[(&str, &[&str])] = &[
             "Bomb (1)",
             "Bombs (20)",
             "Deku Seeds (30)",
+            "Deku Seeds (5)",
+            "Deku Nut (1)",
             "Buy Magic Bean",
         ],
     ),

@@ -3,6 +3,7 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::bombchu_bag::Bag;
 use crate::item_pool::cures::is_cure_item;
+use crate::item_pool::nut::ITEM as NUT;
 use crate::item_pool::Mode;
 use crate::logic_items::ItemId;
 use crate::progression_places::need::sphere_of;
@@ -142,11 +143,11 @@ pub fn price(t: Tier) -> i32 {
 fn rows(t: Tier) -> &'static [Row] {
     match t {
         Tier::S => &[
-            ("Blue Potion Refill", 25, Tag::Heal),
-            ("Full Heal + Magic", 25, Tag::Heal),
-            ("Hylian Shield", 15, Tag::Shield),
-            (DEKU, 15, Tag::Shield),
-            ("Rupees (200)", 20, Tag::Rupee),
+            ("Blue Potion Refill", 20, Tag::Heal),
+            ("Full Heal + Magic", 20, Tag::Heal),
+            ("Hylian Shield", 22, Tag::Shield),
+            (DEKU, 22, Tag::Shield),
+            ("Rupees (200)", 16, Tag::Rupee),
         ],
         Tier::A => &[
             ("Red Potion Refill", 20, Tag::Heal),
@@ -178,9 +179,10 @@ fn rows(t: Tier) -> &'static [Row] {
             ("Deku Stick (1)", 10, Tag::Ammo),
         ],
         Tier::D => &[
-            (TO, 45, Tag::Rupee),
-            ("Deku Seeds (30)", 25, Tag::Ammo),
-            ("Small Magic Jar", 20, Tag::Magic),
+            (TO, 40, Tag::Rupee),
+            ("Deku Seeds (5)", 20, Tag::Ammo),
+            (NUT, 15, Tag::Ammo),
+            ("Small Magic Jar", 15, Tag::Magic),
             (FROM, 10, Tag::Rupee),
         ],
     }
@@ -476,6 +478,9 @@ mod tests {
     fn feat_a_draw_follows_the_weight_of_each_item() {
         assert_eq!(TIERS.map(|t| rows(t).iter().map(|r| r.1).sum::<u64>()), [100, 120, 110, 100, 100]);
         assert_eq!(low().iter().find(|r| r.0 == "Recovery Heart"), Some(&("Recovery Heart", 20)));
+        let weights = |t: Tier| rows(t).iter().map(|r| (r.0, r.1)).collect::<Vec<(&str, u64)>>();
+        assert_eq!(weights(Tier::S), [("Blue Potion Refill", 20), ("Full Heal + Magic", 20), ("Hylian Shield", 22), (DEKU, 22), ("Rupees (200)", 16)]);
+        assert_eq!(weights(Tier::D), [(TO, 40), ("Deku Seeds (5)", 20), ("Deku Nut (1)", 15), ("Small Magic Jar", 15), (FROM, 10)]);
         assert_eq!(draw(&[], &mut Rng::from_text("draw")), None);
         for t in TIERS {
             let got: Vec<&str> = (0..8000).map(|k| draw(rows(t), &mut Rng::from_text(&format!("draw {k}"))).unwrap()).collect();
@@ -491,7 +496,7 @@ mod tests {
     fn feat_tiers_have_their_fallback_and_price_and_no_item_sits_in_two() {
         let d: Data = Data::load().unwrap();
         let all: Vec<&str> = TIERS.into_iter().flat_map(rows).map(|r| r.0).collect();
-        assert_eq!((all.len(), all.iter().collect::<BS<&&str>>().len()), (32, 32));
+        assert_eq!((all.len(), all.iter().collect::<BS<&&str>>().len()), (33, 33));
         assert!(all.iter().all(|n| d.item(n).is_some()));
         assert_eq!(TIERS.map(|t| fallback(t, "")), ["Rupees (200)", "Rupees (50)", "Rupees (20)", TO, TO]);
         assert_eq!(fallback(Tier::D, FROM), FROM);

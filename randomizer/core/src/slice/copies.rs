@@ -7,7 +7,9 @@ use crate::romfs::Romfs;
 use crate::slice::banc_edit::Edited;
 use crate::slice::data::Data;
 
-pub const REPEAT: [&str; 18] = [
+pub const REPEAT: [&str; 20] = [
+    "Deku Nut (1)",
+    "Deku Seeds (5)",
     "Recovery Heart",
     "Fairy Drop",
     "Rupee (1)",

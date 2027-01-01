@@ -249,9 +249,15 @@ fn ammo_below(g: &mut Builder, kind: AmmoKind, bound: AmmoBound) -> Res<BoolOut>
     };
     let low: BoolOut = match bound {
         AmmoBound::BelowMax => g.holds(stock, cap, SMALLER)?,
+        AmmoBound::Below(n) => g.holds(stock, Int::Const(n), SMALLER)?,
         AmmoBound::AtMostHalf => {
             let twice: usize = g.add(stock, stock)?;
             g.at_most(twice, cap)?
+        }
+        AmmoBound::AtMostQuarter => {
+            let twice: usize = g.add(stock, stock)?;
+            let four: usize = g.add(twice, twice)?;
+            g.at_most(four, cap)?
         }
         AmmoBound::AtMostThreeQuarters => {
             let twice: usize = g.add(stock, stock)?;
@@ -468,7 +474,7 @@ pub(crate) mod tests {
             AmmoKind::ScrubSeed,
         ];
         for kind in kinds {
-            for bound in [AmmoBound::BelowMax, AmmoBound::AtMostHalf, AmmoBound::AtMostThreeQuarters] {
+            for bound in [AmmoBound::BelowMax, AmmoBound::AtMostHalf, AmmoBound::AtMostThreeQuarters, AmmoBound::AtMostQuarter, AmmoBound::Below(5)] {
                 v.push(NeedRule::AmmoBelow { kind, bound });
             }
         }

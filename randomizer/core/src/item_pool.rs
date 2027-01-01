@@ -1,7 +1,9 @@
 pub mod cures;
+pub mod flask;
 pub mod free_pairs;
 pub mod junk_fill;
 pub mod need;
+pub mod nut;
 pub mod pair_flow;
 pub mod pair_logic;
 pub mod upgrades;

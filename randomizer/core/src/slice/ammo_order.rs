@@ -120,7 +120,7 @@ mod tests {
     const FAMILIES: [(&str, &[&str]); 4] = [
         ("Bow", &["Arrows (5)", "Arrows (10)", "Arrows (30)"]),
         ("Bomb Bag", &["Bomb (1)", "Bombs (5)", "Bombs (10)", "Bombs (20)"]),
-        ("Slingshot", &["Deku Seeds (30)"]),
+        ("Slingshot", &["Deku Seeds (30)", "Deku Seeds (5)"]),
         ("Bombchu Bag", &["Bombchus (5)", "Bombchus (10)", "Bombchus (20)", "Bombchus"]),
     ];
 
