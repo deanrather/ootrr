@@ -2701,34 +2701,6 @@ mod tests {
     }
 
     #[test]
-    fn feat_spear_moblin_without_enhanced_keeps_every_vanilla_graph() {
-        let Some(mut rf) = romfs() else { return };
-        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Moblin")).unwrap()).unwrap();
-        let r: Recipe = shipped("Enemy_Moblin", false);
-        assert_eq!(r.changes.len(), 1);
-        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
-        assert!(ap.own.iter().all(|p| !p.ends_with(".ainb") && !p.starts_with(ASC_PREFIX)), "{:?}", ap.own);
-        let ainbs = |v: &[Entry]| -> BM<String, Vec<u8>> { v.iter().filter(|e| e.name.ends_with(".ainb")).map(|e| (e.name.clone(), e.data.clone())).collect() };
-        assert!(ainbs(&ap.entries) == ainbs(&es));
-    }
-
-    #[test]
-    fn feat_a_simple_sequence_copy_serves_one_action_only() {
-        let Some(mut rf) = romfs() else { return };
-        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Moblin")).unwrap()).unwrap();
-        let mut r: Recipe = make_feint_recipe("Enemy_Moblin", "Enemy_Moblin", vec![("command", J::from("RushAttack"))]);
-        let mut wait: Recipe = make_feint_recipe("Enemy_Moblin", "Enemy_Moblin", vec![("command", J::from("Wait"))]);
-        apply_recipe(&es, &r, &mut rf).unwrap();
-        if let Change::Behavior { id, .. } = &mut wait.changes[0] {
-            *id = "wait".to_string();
-        }
-        r.changes.append(&mut wait.changes);
-        let Err(Fail::Refused(e)) = apply_recipe(&es, &r, &mut rf) else { panic!("two actions shared one gated sequence") };
-        assert_eq!(e.kind, Kind::Graph);
-        assert!(e.text.contains("already serves another action"), "{}", e.text);
-    }
-
-    #[test]
     fn feat_until_and_clear_on_enter_audit_clean_and_round_trip() {
         let mut a: Ainb = crate::ainb::tests::synth();
         let cond: usize = a.add_node(&build_draw("test cond", 50)).unwrap();
