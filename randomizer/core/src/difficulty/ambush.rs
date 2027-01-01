@@ -10,6 +10,7 @@ use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::murmur::murmur3_32;
 use crate::placement::hash_of;
+use crate::pot_slice::twin::place as tp;
 use crate::qol::Have;
 use crate::romfs::Romfs;
 use crate::staging::{Out, BANC_DICT};
@@ -216,10 +217,7 @@ pub fn place(y: &mut Byml, f: &Frame, raws: &[&[u8]], map: &str) -> Res<Vec<(Str
         let gs: &mut Vec<Node> = list(y, "AiGroups")?;
         let i: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > group)).unwrap_or(gs.len());
         gs.insert(i, g);
-        for name in GROUPS {
-            list(y, name)?.push(Node::Arr(vec![Node::U64(hang.min(area)), Node::U64(hang.max(area))]));
-            list(y, name)?.push(Node::Arr(vec![Node::U64(wall.min(area)), Node::U64(wall.max(area))]));
-        }
+        tp::merge_load_group(y, &[hang, wall, area]);
     }
     Ok(foes)
 }
@@ -384,14 +382,6 @@ mod tests {
             let own = |r: &Node, name: &str| acts.iter().any(|a| text(a, "Gyaml") == name && a.get("Hash") == r.get("Reference"));
             assert!(own(&rs[0], HANG) && own(&rs[1], WALL) && own(&rs[2], AREA));
         }
-        for name in GROUPS {
-            let v: &[Node] = y.root.get(name).unwrap().as_arr().unwrap();
-            assert_eq!(v.len(), 6);
-            for p in v {
-                let [Node::U64(a), Node::U64(b)] = p.as_arr().unwrap() else { panic!() };
-                assert!(a < b);
-            }
-        }
         let back: Byml = Byml::parse(&y.write().unwrap()).unwrap();
         assert_eq!(back.root, y.root);
     }
@@ -553,8 +543,41 @@ mod tests {
             let own = |r: &Node, name: &str| acts.iter().any(|a| text(a, "Gyaml") == name && a.get("Hash") == r.get("Reference"));
             assert!(own(&rs[0], HANG) && own(&rs[1], WALL) && own(&rs[2], AREA));
         }
-        for name in GROUPS {
-            assert_eq!(y.root.get(name).unwrap().as_arr().unwrap().len(), 6);
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_zora_ambush_spiders_and_their_area_load_as_one() {
+        for name in ["Test", "Test_Child"] {
+            let mut y: Byml = map();
+            let f: Frame = frame(&y).unwrap();
+            place(&mut y, &f, &[], name).unwrap();
+            tp::assert_aigroup_load_groups(&y);
+            for k in GROUPS {
+                let lists: &[Node] = y.root.get(k).unwrap().as_arr().unwrap();
+                assert_eq!(lists.iter().map(|g| g.as_arr().unwrap().len()).collect::<Vec<usize>>(), [3, 3, 3], "{name} {k}");
+            }
+        }
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_game_zora_maps_load_each_ambush_as_one() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let (outs, _): (Vec<Out>, Vec<Put>) = stage(&mut rf, &none).unwrap();
+        for m in MAPS {
+            let o: &Out = outs.iter().find(|o| o.path == file(m, "Static")).unwrap();
+            let was: Byml = rf.read_byml(&o.path).unwrap();
+            let now: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            tp::assert_aigroup_load_groups(&now);
+            for k in GROUPS {
+                let old: &[Node] = was.root.get(k).unwrap().as_arr().unwrap();
+                let new: &[Node] = now.root.get(k).unwrap().as_arr().unwrap();
+                assert_eq!(&new[..old.len()], old, "{m} {k}: the load groups that were there are untouched");
+                assert_eq!(new.len(), old.len() + NOOKS.len(), "{m} {k}");
+            }
         }
     }
 
