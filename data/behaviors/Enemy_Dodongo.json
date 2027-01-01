@@ -15,12 +15,20 @@
     },
     {
       "op": "behavior",
+      "id": "fire_immunity",
+      "card": "element_immunity",
+      "values": {
+        "element": "fire"
+      }
+    },
+    {
+      "op": "behavior",
       "id": "feint_breath",
       "card": "feint",
       "values": {
         "command": "BasicAttack",
         "variation": "Feint",
-        "chance": 20,
+        "chance": 17,
         "at": 32,
         "hold": 66,
         "hold_long": 0,
@@ -35,7 +43,7 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "FlameTail",
-        "chance": 25,
+        "chance": 20,
         "steps": ["BasicAttack", "SpinAttack"],
         "gap": 6,
         "recovery": 42,
@@ -49,33 +57,12 @@
       "values": {
         "trigger": "BasicAttack",
         "variation": "DoubleSpin",
-        "chance": 33,
+        "chance": 25,
         "steps": ["Discover", "SpinAttack", "Turn", "SpinAttack"],
         "gap": 18,
         "gap_as": "Wait",
         "recovery": 42,
         "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "ember_spit",
-      "card": "projectile_attack",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "EmberSpit",
-        "chance": 50,
-        "donor_actor": "Enemy_Poe_Hyrule",
-        "donor_projectile": "PoeHyrule_Bullet_FireBall",
-        "slot": "FireBall",
-        "bone": "Item",
-        "charge": 50,
-        "charge_as": "Inhale_Start",
-        "face_frames": 12,
-        "speed": 8.5,
-        "follow": 8,
-        "recovery": 48,
-        "recover_as": "Inhale_Miss"
       }
     }
   ]
