@@ -524,6 +524,11 @@ mod tests {
                 assert!(audit(&a).is_empty(), "{kind} {}: {:?}", e.name, audit(&a));
             }
             let (root, land): (Ainb, Ainb) = live_graphs(&ap.entries, kind);
+            for i in 0..land.els.len() {
+                if land.el_type(i) == 7 {
+                    assert!(land.parents_of(i).len() <= 1, "{kind} LandBattle switch {i} has multiple parents: {:?}", land.parents_of(i));
+                }
+            }
             assert_eq!(run_picks(&land, under(&land, &roots(&land), None)), all_picks(), "{kind}");
             for m in MOVES {
                 let at: usize = root.cmd_root(&format!("Run:{m}")).unwrap_or_else(|| panic!("{kind} has no Run:{m}"));
