@@ -1,0 +1,67 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Scrub_Mad",
+  "base": "Enemy_Scrub_Mad",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "nut_barrage",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "NutBarrage",
+        "chance": 40,
+        "steps": ["PreLaunch", "BasicAttack", "BasicAttack"],
+        "gap": 8,
+        "recovery": 30,
+        "recover_as": "Wait",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "thorn_dart",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "ThornDart",
+        "chance": 18,
+        "donor_actor": "Enemy_SkullKid",
+        "donor_projectile": "SkullKid_Bullet",
+        "slot": "ThornDart",
+        "bone": "mouth_jnt",
+        "aim_from_actor": true,
+        "damage": 2,
+        "speed": 18.0,
+        "charge": 100,
+        "charge_as": "Loading_St",
+        "recovery": 42,
+        "recover_as": "Wait",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "root_quake",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "RootQuake",
+        "chance": 15,
+        "donor_actor": "Enemy_Moblin_Club",
+        "donor_projectile": "Enemy_MoblinClub_ShockWave",
+        "slot": "RootQuake",
+        "bone": "Skl_Root",
+        "hop_step": "PreLaunch",
+        "fire_at": 28,
+        "prepare_on_fire": true,
+        "damage": 4,
+        "speed": 11.0,
+        "recovery": 48,
+        "recover_as": "Wait",
+        "in_action_root": true
+      }
+    }
+  ]
+}
