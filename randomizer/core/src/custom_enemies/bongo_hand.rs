@@ -330,11 +330,9 @@ mod tests {
         let cs: Byml = Byml::parse(&find(&es, &kit::cs_file(BASE)).unwrap().data).unwrap();
         let sensors: &Node = cs.root.get("ControllerSensorNamePathAry").unwrap();
         assert!(has_name(sensors, "Atk"), "the controller set has no Atk sensor");
-        let hand: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(BASE)).unwrap()).unwrap();
-        let base_ap: Byml = Byml::parse(&find(&hand, &pk::actor_file(BASE)).unwrap().data).unwrap();
-        let own: Node = components(&es);
-        assert_eq!(own.get("PhysicsRef"), base_ap.root.get("Components").and_then(|c| c.get("PhysicsRef")), "the clone keeps the hand's physics");
-        let phys: String = own.get("PhysicsRef").and_then(Node::as_str).unwrap().trim_start_matches('?').to_string();
+        assert!(components(&es).get("PhysicsRef").is_none(), "the clone keeps the hand's physics");
+        let base_ap: Byml = Byml::parse(&find(&es, &pk::actor_file(BASE)).unwrap().data).unwrap();
+        let phys: String = base_ap.root.get("Components").and_then(|c| c.get("PhysicsRef")).and_then(Node::as_str).unwrap().trim_start_matches('?').to_string();
         let py: Byml = Byml::parse(&find(&es, &phys).unwrap().data).unwrap();
         assert_eq!(py.root.get("ControllerSetPath").and_then(Node::as_str), Some(pk::work(&kit::cs_file(BASE)).as_str()));
     }

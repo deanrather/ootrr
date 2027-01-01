@@ -197,7 +197,7 @@ mod tests {
         let es: Vec<Entry> = base(&mut rf);
         let out_pack: &Out = m.outs.iter().find(|o| o.path == pack_of()).unwrap();
         let back: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out_pack.z).unwrap()).unwrap();
-        for e in es.iter().filter(|e| e.name != ACTOR) {
+        for e in &es {
             assert_eq!(sarc::get(&back, &e.name).map(|x| &x.data), Some(&e.data), "{}", e.name);
         }
         let a: Byml = Byml::parse(&get(&back, ACTOR_NEW).data).unwrap();
@@ -344,7 +344,7 @@ mod tests {
         assert_eq!(value(&hand), Some(Node::I32(hurt::KILL_INT)));
         assert_eq!(value(&clone), value(&hand));
         assert_ne!(value(&base(&mut rf)), value(&hand), "the game's own grab is not the one hit value");
-        for e in hand.iter().filter(|e| e.name != ACTOR) {
+        for e in &hand {
             assert_eq!(sarc::get(&clone, &e.name).map(|x| &x.data), Some(&e.data), "{}", e.name);
         }
     }

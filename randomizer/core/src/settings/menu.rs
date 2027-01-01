@@ -399,7 +399,7 @@ pub const WARNINGS: &[(&str, &str)] = &[("experimental", UNSTABLE), ("difficulty
 
 pub const UNSTABLE: &str = "These settings have known unexpected behavior that could lead to many seeds being unbeatable and other minor bugs.";
 
-pub const HIDDEN: &[&str] = &[];
+pub const HIDDEN: &[&str] = &[crate::difficulty::enhance_enemies::SETTING, crate::difficulty::EXTRA_DARKNESS];
 
 pub const NOTES: &[(&str, &str)] = &[
     ("starting_age", "Adult cannot be used with Door of Time Closed - Vanilla."),
@@ -549,6 +549,7 @@ const STARTING_TAB: &[PortSection] = &[
 
 const HINTS_TAB: &[PortSection] = &[
     port("Gossip Stones", &[Entry::Plain("gossip_hints")]),
+    port("Kaepora", &[Entry::Plain(crate::kaepora::SETTING)]),
     port("Character hints", &[Entry::Each(crate::npc_hints::SETTING)]),
     port("Rewards and shops", &[Entry::Plain(crate::prize_text::SETTING), Entry::Plain(crate::prize_text::REVEAL), Entry::Plain(crate::scrub_prices::HINT)]),
     port("Chests", &[Entry::Plain(crate::chest_size::SETTING)]),
@@ -579,6 +580,7 @@ const TIMESAVERS_TAB: &[PortSection] = &[
         ],
     ),
     port("Dungeons", &[Entry::Plain("deku_bridge_safe"), Entry::Plain("skip_tower_escape"), Entry::Plain("faster_blocks")]),
+    port("Travel", &[Entry::Plain(crate::qol::owl::SETTING)]),
 ];
 
 const DUNGEONS_TAB: &[PortSection] = &[
@@ -832,6 +834,7 @@ pub const LOCATIONS_TAB: &[PortSection] = &[
             Entry::View(&BIG_POE),
         ],
     ),
+    port("World Items", &[Entry::View(&FREESTANDING), Entry::Plain("shuffle_beehives")]),
     port("Treasure Chest Game", &[Entry::Plain(crate::slice::treasure::SETTING)]),
 ];
 
@@ -843,12 +846,10 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[
             Entry::Plain("shuffle_crates"),
             Entry::Plain("shuffle_rocks"),
             Entry::Plain("shuffle_grass"),
-            Entry::Plain("shuffle_beehives"),
             Entry::Plain(crate::enemy_insanity::plan::SETTING),
-            Entry::View(&FREESTANDING),
-            Entry::Plain(crate::pot_slice::strict::SETTING),
         ],
     ),
+    port("Grottos", &[Entry::Plain(crate::grotto_shuffle::SETTING)]),
     port_sub("Key Item Locations", "Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations.", &[Entry::Plain("progression_places")]),
     port("Camera", &[Entry::Plain(crate::enhanced_camera::SETTING)]),
     port_group(
@@ -869,7 +870,7 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[
         &[
             Entry::Plain(crate::ageless::DEKU_SHIELD),
             Entry::Plain(crate::ageless::HYLIAN_SHIELD),
-            gray_check("Ageless Mirror Shield", "Not supported yet. Requires game code changes that OOTRR does not make."),
+            gray_check("Ageless Mirror Shield", "Only Adult Link can use the Mirror Shield."),
         ],
     ),
     port_group(
@@ -877,8 +878,8 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[
         "",
         "Ageless Tunics",
         &[
-            gray_check("Ageless Goron Tunic", "Not supported yet. Requires game code changes that OOTRR does not make."),
-            gray_check("Ageless Zora Tunic", "Not supported yet. Requires game code changes that OOTRR does not make."),
+            gray_check("Ageless Goron Tunic", "Only Adult Link can wear the Goron Tunic."),
+            gray_check("Ageless Zora Tunic", "Only Adult Link can wear the Zora Tunic."),
         ],
     ),
     port_group(
@@ -886,8 +887,8 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[
         "",
         "Ageless Boots",
         &[
-            gray_check("Ageless Iron Boots", "Not supported yet. Requires game code changes that OOTRR does not make."),
-            gray_check("Ageless Hover Boots", "Not supported yet. Requires game code changes that OOTRR does not make."),
+            gray_check("Ageless Iron Boots", "Only Adult Link can wear the Iron Boots."),
+            gray_check("Ageless Hover Boots", "Only Adult Link can wear the Hover Boots."),
         ],
     ),
     port_group(
@@ -963,7 +964,7 @@ pub const MENU: &[Page] = &[
         id: "tweaks",
         label: "Tweaks",
         heading: GAMEPLAY,
-        sections: &[sec("Time of day", &["early_beds"]), sec("Link and Navi", &["navi_return", "bunny_hood", "disable_low_health_warnings"]), sec("Time travel", &[crate::sot_swap::SETTING])],
+        sections: &[sec("Time of day", &["early_beds"]), sec("Link and Navi", &["navi_return", "bunny_hood", "disable_low_health_warnings", crate::enemy_health_bars::SETTING]), sec("Time travel", &[crate::sot_swap::SETTING])],
     },
     Page { id: "hints", label: "Hints", heading: GAMEPLAY, sections: &[] },
     Page {
@@ -972,18 +973,17 @@ pub const MENU: &[Page] = &[
         heading: GAMEPLAY,
         sections: &[
             sec("Enemy strength", &["enemy_health", "enemy_damage", "enemy_speed", "enemy_regen", "enemies_respawn_sooner"]),
-            sec("Enemy behavior", &["enemy_backup", "more_enemies", "enemy_randomizer", crate::difficulty::MINIBOSSES_ANYWHERE, crate::difficulty::RANDOM_SIZES, "enemy_gates", "volvagia_roams", crate::difficulty::INVISIBLE, crate::difficulty::enhance_enemies::SETTING]),
+            sec("Enemy behavior", &["enemy_backup", "more_enemies", "enemy_randomizer", crate::difficulty::MINIBOSSES_ANYWHERE, crate::difficulty::RANDOM_SIZES, "enemy_gates", crate::difficulty::INVISIBLE, crate::difficulty::enhance_enemies::SETTING]),
             sec("Allowed Enemies", &["enemy_groups"]),
             sec("Player", &["damage_taken", "no_z_targeting", "lose_heart_on_death", "random_fuses"]),
-            sec("Environment", &["cucco_revenge", "fireball_storms", "shorter_timers"]),
+            sec("Environment", &["cucco_revenge", "extra_hazards", "shorter_timers", crate::difficulty::EXTRA_DARKNESS]),
             sec("Drops and healing", &["no_heart_drops", "no_ammo_drops", "no_gossip_fairies", "no_bottles_in_combat", "no_dupe_items", "fairy_helps_enemies"]),
             sec("Boss fights", &["boss_minibosses", "boss_minions"]),
             sec("Minigames", &["unbreakable_bowling_grass", "harder_talon_cuccos"]),
         ],
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
-    Page { id: "seasonal", label: "Seasonal", heading: GAMEPLAY, sections: &[sec("Winter", &[crate::winter::SETTING])] },
-    Page { id: "grottos", label: "Grotto Shuffle", heading: IN_DEV, sections: &[sec("Grotto Shuffle", &[crate::grotto_shuffle::SETTING])] },
+    Page { id: "seasonal", label: "Seasonal", heading: GAMEPLAY, sections: &[sec("Winter", &[crate::winter::SETTING]), sec("New Year", &[crate::new_year::SETTING])] },
     Page { id: "agony_stone", label: crate::agony_stone::LABEL, heading: IN_DEV, sections: &[sec(crate::agony_stone::LABEL, &[crate::agony_stone::SETTING])] },
     Page { id: "dampe_tour", label: "Dampé's Tour",heading: GAMEPLAY, sections: &[sec("Time of day", &["dampe_tour_any_time"])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
@@ -1211,25 +1211,42 @@ mod tests {
     }
 
     #[test]
+    fn feat_enhanced_enemies_and_extra_darkness_are_off_the_page_and_old_strings_still_carry_them() {
+        use super::super::{Settings, Value};
+
+        let j: Json = menu_json(schema());
+        let listed = |key: &str, id: &str| {
+            j.as_arr().unwrap().iter().flat_map(|p| p.get("sections").and_then(|x| x.as_arr()).unwrap().iter()).filter_map(|s| s.get(key).and_then(|x| x.as_arr())).flatten().any(|x| x.as_str() == Some(id))
+        };
+        for (id, v) in [(crate::difficulty::enhance_enemies::SETTING, Value::Bool(true)), (crate::difficulty::EXTRA_DARKNESS, Value::Int(5))] {
+            assert!(!listed("ids", id) && listed("hidden", id) && control(id).is_none(), "{id}");
+            let mut s: Settings = Settings::default();
+            s.set(id, v.clone()).unwrap();
+            let back: Settings = Settings::decode(&s.encode().unwrap()).unwrap().settings;
+            assert_eq!(back.get(id), Some(&v), "{id}");
+        }
+    }
+
+    #[test]
     fn the_sanities_and_key_items_sit_on_the_experimental_page_under_its_warning() {
         let j: Json = menu_json(schema());
         let p: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("experimental")).unwrap();
         assert!(p.get("warning").and_then(|x| x.as_str()).unwrap().contains("unbeatable"));
         let ids: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().flat_map(|s| s.get("ids").and_then(|x| x.as_arr()).unwrap().iter().map(|i| i.as_str().unwrap())).collect();
-        let mut want: Vec<&str> = vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "shuffle_enemy_items", "shuffle_freestanding_items", "sanity_logic_fix", "progression_places", crate::enhanced_camera::SETTING];
+        let mut want: Vec<&str> = vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_enemy_items", crate::grotto_shuffle::SETTING, "progression_places", crate::enhanced_camera::SETTING];
         want.extend(crate::ageless::ALL_IDS);
         assert_eq!(ids, want);
         let labels: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("label").and_then(|x| x.as_str()).unwrap()).collect();
-        assert_eq!(labels, vec!["Sanities", "Key Item Locations", "Camera", "Ageless Swords", "Ageless Shields", "Ageless Tunics", "Ageless Boots", "Ageless Items"]);
+        assert_eq!(labels, vec!["Sanities", "Grottos", "Key Item Locations", "Camera", "Ageless Swords", "Ageless Shields", "Ageless Tunics", "Ageless Boots", "Ageless Items"]);
         let subs: Vec<Option<&str>> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("sub").and_then(|x| x.as_str())).collect();
-        assert_eq!(subs, vec![None, Some("Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations."), None, None, None, None, None, None]);
+        assert_eq!(subs, vec![None, None, Some("Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations."), None, None, None, None, None, None]);
         assert!(!j.as_arr().unwrap().iter().any(|p| p.get("id").and_then(|x| x.as_str()) == Some("progression")));
     }
 
     #[test]
-    fn former_in_dev_settings_have_their_homes_and_only_grotto_shuffle_and_the_agony_stone_stay_in_dev() {
+    fn former_in_dev_settings_have_their_homes_and_only_the_agony_stone_stays_in_dev() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
-        assert_eq!(in_dev, vec!["grottos", "agony_stone"]);
+        assert_eq!(in_dev, vec!["agony_stone"]);
         assert_eq!(control(crate::enemy_souls::SETTING).map(|c| c.page.id), Some("dungeon"));
         for (id, page) in [
             ("starting_age", "world"),
@@ -1237,6 +1254,10 @@ mod tests {
             (crate::boss_shuffle::SETTING, "dungeon"),
             (crate::slice::treasure::SETTING, "locations"),
             (crate::winter::SETTING, "seasonal"),
+            (crate::new_year::SETTING, "seasonal"),
+            (crate::grotto_shuffle::SETTING, "experimental"),
+            ("shuffle_beehives", "locations"),
+            ("shuffle_freestanding_items", "locations"),
             (crate::child_wallet::SETTING, "locations"),
             ("shop_wallet_none", "locations"),
             ("fairy_wallet_affordable", "locations"),
@@ -1270,23 +1291,27 @@ mod tests {
         let p: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("experimental")).unwrap();
         let secs: &[Json] = p.get("sections").and_then(|x| x.as_arr()).unwrap();
         let labels: Vec<&str> = secs.iter().map(|s| s.get("label").and_then(|x| x.as_str()).unwrap()).collect();
-        assert_eq!(labels, vec!["Sanities", "Key Item Locations", "Camera", "Ageless Swords", "Ageless Shields", "Ageless Tunics", "Ageless Boots", "Ageless Items"]);
-        for s in &secs[3..] {
+        assert_eq!(labels, vec!["Sanities", "Grottos", "Key Item Locations", "Camera", "Ageless Swords", "Ageless Shields", "Ageless Tunics", "Ageless Boots", "Ageless Items"]);
+        for s in &secs[4..] {
             assert_eq!(s.get("group").and_then(|x| x.as_str()), Some("Ageless"));
+            for it in s.get("items").and_then(|x| x.as_arr()).unwrap().iter().filter(|x| x.get("stub").is_some()) {
+                let tip: &str = it.get("tip").and_then(|x| x.as_str()).unwrap();
+                assert!(tip.starts_with("Only Adult Link can ") && tip.ends_with('.'), "{tip}");
+            }
         }
         for id in crate::ageless::ALL_IDS {
             assert_eq!(control(id).map(|c| c.page.id), Some("experimental"), "{id}");
         }
-        let swords: &[Json] = secs[3].get("items").and_then(|x| x.as_arr()).unwrap();
+        let swords: &[Json] = secs[4].get("items").and_then(|x| x.as_arr()).unwrap();
         let stubs: Vec<&str> = swords.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
         assert!(stubs.is_empty(), "{stubs:?}");
-        let shields: &[Json] = secs[4].get("items").and_then(|x| x.as_arr()).unwrap();
+        let shields: &[Json] = secs[5].get("items").and_then(|x| x.as_arr()).unwrap();
         let shield_stubs: Vec<&str> = shields.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
         assert_eq!(shield_stubs, vec!["Ageless Mirror Shield"]);
-        let tunics: &[Json] = secs[5].get("items").and_then(|x| x.as_arr()).unwrap();
+        let tunics: &[Json] = secs[6].get("items").and_then(|x| x.as_arr()).unwrap();
         let tunic_stubs: Vec<&str> = tunics.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
         assert_eq!(tunic_stubs, vec!["Ageless Goron Tunic", "Ageless Zora Tunic"]);
-        let boots: &[Json] = secs[6].get("items").and_then(|x| x.as_arr()).unwrap();
+        let boots: &[Json] = secs[7].get("items").and_then(|x| x.as_arr()).unwrap();
         let boot_stubs: Vec<&str> = boots.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
         assert_eq!(boot_stubs, vec!["Ageless Iron Boots", "Ageless Hover Boots"]);
     }

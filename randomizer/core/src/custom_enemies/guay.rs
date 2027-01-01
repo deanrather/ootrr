@@ -99,7 +99,7 @@ mod tests {
             let raw: Vec<u8> = rf.zs.decompress(&out.z).unwrap();
             let es: Vec<Entry> = sarc::parse(&raw).unwrap();
             let orig: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(base_kind)).unwrap()).unwrap();
-            for b in orig.iter().filter(|b| !b.name.ends_with(".engine__actor__ActorParam.bgyml")) {
+            for b in &orig {
                 let got: &Entry = es.iter().find(|e| e.name == b.name).unwrap();
                 assert_eq!(got.data, b.data, "{class} mutated vanilla path {}", b.name);
             }

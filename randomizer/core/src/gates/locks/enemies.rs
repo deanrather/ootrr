@@ -108,7 +108,8 @@ pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, override
     let mut ring: Vec<Node> = Vec::new();
     if makes(g) {
         let seed: String = format!("{SEED} gate {} guard", g.id);
-        let first: &str = overrides.get(&format!("extra/gate/{:02}/0", g.id)).map(|s| s.as_str()).unwrap_or_else(|| spot_kind(g, 0));
+        let first_id: String = spot_id(g, 0);
+        let first: &str = overrides.get(&first_id).map(|s| s.as_str()).unwrap_or_else(|| spot_kind(g, 0));
         match first {
             HAND if g.more.is_empty() => {
                 let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(g.spot, turn(g), raws, &seed);
@@ -129,7 +130,8 @@ pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, override
                 for (j, at) in spots.iter().enumerate() {
                     let s: String = if j == 0 { seed.clone() } else { format!("{seed} {j}") };
                     let base_k: &str = spot_kind(g, j);
-                    let k: &str = overrides.get(&format!("extra/gate/{:02}/{j}", g.id)).map(|x| x.as_str()).unwrap_or(base_k);
+                    let pid: String = spot_id(g, j);
+                    let k: &str = overrides.get(&pid).map(|x| x.as_str()).unwrap_or(base_k);
                     let mut n: Node = if k == HAND {
                         let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(*at, turn_from(g, *at), raws, &s);
                         add.extend(hands.iter().cloned());
@@ -139,7 +141,7 @@ pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, override
                         knight_node(*at, turn_from(g, *at), raws, &s)
                     } else {
                         let h: u64 = fresh(raws, &s);
-                        let up: f32 = ed::data()?.lifted_at(k, &format!("extra/gate/{:02}/{j}", g.id), f64::from(at[1])) as f32;
+                        let up: f32 = ed::data()?.lifted_at(k, &pid, f64::from(at[1])) as f32;
                         actor(k, h, [at[0], up, at[2]], euler(0.0, turn_from(g, *at)))
                     };
                     if j == 0 && g.scale != 1.0 && k == base_k {
@@ -278,7 +280,7 @@ pub fn place_with(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found, soul_fl
     Ok(plan)
 }
 
-pub(crate) fn actor_node(a: &mut Ainb, id: &str, mode: Mode, inside_at: usize, armed: Option<usize>, dead: bool, beaten: Option<usize>) -> Res<usize> {
+pub(crate) fn actor_node(a: &mut Ainb, id: &str, mode: Mode, inside_at: usize, armed: Option<(usize, u16)>, dead: bool, beaten: Option<usize>) -> Res<usize> {
     let n: Vec<u8> = a.pool.add(id).to_le_bytes().to_vec();
     let one: Vec<u8> = 1u32.to_le_bytes().to_vec();
     let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
@@ -287,7 +289,7 @@ pub(crate) fn actor_node(a: &mut Ainb, id: &str, mode: Mode, inside_at: usize, a
     s = match mode {
         Mode::Trigger => s.linked(BOOL, CREATE, inside_at, 1),
         Mode::Always => match armed {
-            Some(at) => s.linked(BOOL, CREATE, at, 0),
+            Some((at, plug)) => s.linked(BOOL, CREATE, at, plug as i16),
             None => s.idle(BOOL, CREATE, one),
         },
         Mode::Never => s.idle(BOOL, CREATE, zero.clone()),
@@ -359,7 +361,7 @@ pub(crate) fn puts_of(g: &Gate, found: &Found, file: &str) -> Res<Vec<Pt>> {
                 hs.push(hash_of(r).ok_or(E::Format("enemy gates: a guard ring actor has no hash"))?);
             }
         }
-        out.push(Pt { id: format!("extra/gate/{:02}/{slot}", g.id), file: file.to_string(), hashes: hs });
+        out.push(Pt { id: spot_id(g, slot), file: file.to_string(), hashes: hs });
         slot += 1;
     }
     Ok(out)

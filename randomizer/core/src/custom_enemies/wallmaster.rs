@@ -146,7 +146,7 @@ mod tests {
         let raw: Vec<u8> = rf.zs.decompress(&p1.z).unwrap();
         let es: Vec<Entry> = sarc::parse(&raw).unwrap();
         let vanilla: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(BASE)).unwrap()).unwrap();
-        for b in vanilla.iter().filter(|b| b.name != pk::actor_file(BASE)) {
+        for b in &vanilla {
             let got: &Entry = es.iter().find(|e| e.name == b.name).unwrap();
             assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
         }

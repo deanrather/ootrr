@@ -46,23 +46,23 @@ fn kill_cmd(enemy: &str) -> String {
 pub const OFF: &str = "Try in game is disabled (DevTools was started without a Playbook).";
 pub const BUSY: &str = "Try in game is still running the previous request.";
 const LOOKING: &str = "Checking game status…";
-const IDLE: &str = "No test game running — click Try in game to launch one with this fight.";
-const CLOSED: &str = "Game closed — click Try in game to launch again.";
-const CLOSED_WAITING: &str = "Game closed before reloading — click Try in game to launch again.";
+const IDLE: &str = "No test game running. Click Try in game to launch one with this fight.";
+const CLOSED: &str = "Game closed. Click Try in game to launch again.";
+const CLOSED_WAITING: &str = "Game closed before reloading. Click Try in game to launch again.";
 const STARTING: &str = "Launching game with this fight…";
-const STILL_STARTING: &str = "Game is still launching — click Try in game once it finishes loading.";
-const OPEN: &str = "Game is open — click Try in game to spawn an updated enemy in front of Link.";
+const STILL_STARTING: &str = "Game is still launching. Click Try in game once it finishes loading.";
+const OPEN: &str = "Game is open. Click Try in game to spawn an updated enemy in front of Link.";
 const CHANGING: &str = "Clearing active enemies and spawning an updated one in front of Link…";
 const DONE_FIRST: &str = "Game launched with this fight active.";
-const DONE: &str = "Reloaded — the newly spawned enemy is using this fight.";
-const HELD: &str = "File is locked by the running game — click Restart game to apply.";
-const LATE_SERVED: &str = "Hot-reload timed out after 15 s — click Restart game to apply.";
-const LATE_LOAD: &str = "Updated enemy pack did not reload within 15 s — click Restart game to apply.";
-const LATE_START: &str = "Game did not finish loading within 3 minutes — click Restart game to retry.";
+const DONE: &str = "Reloaded. The newly spawned enemy is using this fight.";
+const HELD: &str = "File is locked by the running game. Click Restart game to apply.";
+const LATE_SERVED: &str = "Hot-reload timed out after 15 s. Click Restart game to apply.";
+const LATE_LOAD: &str = "Updated enemy pack did not reload within 15 s. Click Restart game to apply.";
+const LATE_START: &str = "Game did not finish loading within 3 minutes. Click Restart game to retry.";
 const LATE_STOP: &str = "Game did not close within 60 s, so restart was cancelled.";
-const FAULT: &str = "Try in game encountered an internal error — click again to retry.";
-const TEST_OPEN: &str = "Another test game is running — Try in game will wait until it closes.";
-const CLOSED_EARLY: &str = "Game closed before finishing startup — click Try in game to launch again.";
+const FAULT: &str = "Try in game encountered an internal error. Click again to retry.";
+const TEST_OPEN: &str = "Another test game is running. Try in game will wait until it closes.";
+const CLOSED_EARLY: &str = "Game closed before finishing startup. Click Try in game to launch again.";
 
 pub trait Ends: Send {
     fn ended(&mut self) -> Option<Result<(), String>>;
