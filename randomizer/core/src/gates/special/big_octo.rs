@@ -18,9 +18,9 @@ const OCTO_NODE: &str = "ActorLogicEnemyMiddleBossBigOcto";
 const OCTO_CUTS: [(&str, &str, &str); 3] = [("Event395", "Event93", "Event388"), ("Event398", "Event79", "Event390"), ("Event390", "Event70", "Event391")];
 const ENTER_CUTS: [(&str, &str, Option<&str>); 3] = [("Event47", "Event131", Some("Event446")), ("Event77", "Event58", Some("Event131")), ("Event131", "Event41", None)];
 
-pub const SCENE: &str = "Dm_InsideJabu_Jabu_0030";
-pub const LIFT_FRAMES: i32 = 350;
-pub const LAND_FRAMES: i32 = 440;
+pub(crate) const SCENE: &str = "Dm_InsideJabu_Jabu_0030";
+const LIFT_FRAMES: i32 = 350;
+const LAND_FRAMES: i32 = 440;
 
 const DOOR: &str = "InsideJabuJabuBelly_gimic_midboss_doorlock";
 const GONE_ACTORS: &[&str] = &["Enemy_MiddleBoss_BigOcto"];
@@ -85,7 +85,7 @@ fn swapped(late: &[Ot]) -> Res<bool> {
     Ok(Ainb::parse(&o.z)?.find_els(OCTO_NODE).is_empty())
 }
 
-pub fn scene_spec(swap: bool, cuts: bool) -> Option<Ms<'static>> {
+fn scene_spec(swap: bool, cuts: bool) -> Option<Ms<'static>> {
     let strip: Ms = Ms { strip_actors: if swap { GONE_ACTORS } else { &[] }, strip_actions: if swap { GONE_ACTIONS } else { &[] }, ..Ms::default() };
     match (swap, cuts) {
         (false, false) => None,
@@ -336,7 +336,6 @@ mod tests {
             assert_eq!(cut_frames(&f, "C14"), 500);
         }
         assert_eq!([cut_frames(&f, "Ready"), cut_frames(&f, "C01"), cut_frames(&f, "C10")], [0, 205, 115]);
-        println!("scene swap={swap} cuts={cuts}: waits Ready {} C01 {} C10 {} C14 {}, chain {chain:?}", cut_frames(&f, "Ready"), cut_frames(&f, "C01"), cut_frames(&f, "C10"), cut_frames(&f, "C14"));
         let mut s: Sim = sim(root, [(SCENE.to_string(), f)].into()).unwrap();
         let fins: Vec<Fin> = run(&mut s, &Scene { flow: SCENE.to_string(), entry: ROOT.to_string(), ..Scene::default() }).unwrap();
         assert!(!fins.is_empty() && broken(&fins) == 0);
@@ -399,7 +398,7 @@ mod tests {
     }
 
     #[test]
-    fn skipped_scenes_turn_big_octos_entrance_into_three_beats() {
+    fn feat_skipped_scenes_turn_big_octos_entrance_into_three_beats() {
         let root: PB = ootrr_game::test_romfs::path();
         let Ok(mut rf) = Romfs::open(&root) else {
             return;
@@ -410,7 +409,7 @@ mod tests {
     }
 
     #[test]
-    fn skipped_scenes_and_a_stand_in_compose_in_one_pass() {
+    fn feat_skipped_scenes_and_a_stand_in_compose_in_one_pass() {
         let root: PB = ootrr_game::test_romfs::path();
         let Ok(mut rf) = Romfs::open(&root) else {
             return;
