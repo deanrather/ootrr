@@ -1,0 +1,52 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Wallmaster",
+  "base": "Enemy_Wallmaster",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "ee_shadow_wave",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "FallAttack",
+        "variation": "ShadowWave",
+        "chance": 20,
+        "donor_actor": "Enemy_Moblin_Club",
+        "donor_projectile": "Enemy_MoblinClub_ShockWave",
+        "slot": "ShadowWave",
+        "lead_step": "FallAttack",
+        "bone": "Root",
+        "aim_from_actor": true,
+        "charge": 100,
+        "charge_as": "AppearWait",
+        "speed": 10.0,
+        "damage": 4,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "ee_thunder_surge",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "FallAttack",
+        "variation": "ThunderSurge",
+        "chance": 20,
+        "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
+        "donor_projectile": "Ganondorf_Bullet_Thunder_Shockwave",
+        "slot": "ThunderSurge",
+        "lead_step": "FallAttack",
+        "bone": "Root",
+        "aim_from_actor": true,
+        "charge": 100,
+        "charge_as": "Appear",
+        "speed": 12.0,
+        "damage": 4,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}
