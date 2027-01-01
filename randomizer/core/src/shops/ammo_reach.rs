@@ -195,6 +195,29 @@ mod tests {
         }
     }
 
+    fn short_pool(k: usize) {
+        let mode: &str = ["scarce", "minimal"][k / 2];
+        let mut s: Settings = Settings::default();
+        for (id, v) in [(crate::shops::plan::SETTING, "random"), ("shuffle_chests", "all"), ("open_forest", "closed"), (crate::item_pool::SETTING, mode)] {
+            s.set(id, Value::s(v)).unwrap();
+        }
+        for id in [crate::child_wallet::SETTING, crate::difficulty::GATES] {
+            s.set(id, Value::Bool(true)).unwrap();
+        }
+        let seeds: [&str; 2] = [["BEANTEST1", "short pool 1"], ["short pool 2", "short pool 3"]][k % 2];
+        for seed in seeds {
+            check(&s, seed, false);
+        }
+    }
+
+    parts!(
+        short_pool,
+        bug_scarce_with_random_shops_leaves_the_closed_forest_0 = 0,
+        bug_scarce_with_random_shops_leaves_the_closed_forest_1 = 1,
+        bug_minimal_with_random_shops_leaves_the_closed_forest_0 = 2,
+        bug_minimal_with_random_shops_leaves_the_closed_forest_1 = 3,
+    );
+
     fn late_sticks(deals: bool) {
         let d: Data = Data::load().unwrap();
         let mut l: Layout = home().unwrap();

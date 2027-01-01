@@ -917,7 +917,7 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
     if !pk.free.is_empty() && !hearts_only && gt.is_none() {
         let fixed: HS<LocId> = plan.iter().chain(&stays_used).map(|x| x.0).collect();
         let loose: Vec<LocId> = pk.free.iter().copied().filter(|l| !fixed.contains(l)).collect();
-        let bag_ok = |it: ItemId, l: LocId| ok(it, l) && !crate::progression_places::refuses(d, &p, &w.locs[l].name, &w.items.names[it]);
+        let bag_ok = |it: ItemId, l: LocId| ok(it, l) && (jf::spare_chus(&w, &p, it) || !crate::progression_places::refuses(d, &p, &w.locs[l].name, &w.items.names[it]));
         let fill: jf::Ctx = jf::Ctx { d, w: &w, p: &p, s, open: &loose, ok: &bag_ok };
         junk = fill.apply(&mut got, seed);
         if !p.no_logic {

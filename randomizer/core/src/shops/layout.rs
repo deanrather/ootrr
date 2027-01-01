@@ -134,7 +134,7 @@ fn deal_slots(t: &Table, o: &Opts, room: Room, rng: &mut Rng, forced: &[String])
     for f in forced.iter().filter(|f| t.slots.iter().any(|s| &s.name == *f)) {
         out.insert(f.clone());
     }
-    ammo::open_shelves(t, &ammo::kinds(o.chus), &mut out, forced);
+    ammo::open_shelves(t, &ammo::kinds(o.chus), o.forest, &mut out, forced);
     (out, cut)
 }
 
@@ -250,7 +250,7 @@ pub fn make_with(o: &Opts, seed: &str, room: Room, forced: &[String]) -> Res<Lay
         let g: &Goods = given.get(&t.unit(s)).ok_or_else(|| E::Msg(format!("shops: {} got no goods", s.name)))?;
         places.push(Place { loc: s.name.clone(), item: g.item.clone(), actor: g.actor.clone(), price: g.price, deal: false, pool: String::new() });
     }
-    ammo::reserve(t, &ammo::kinds(o.chus), &mut places, &mut Rng::from_text(&format!("{seed}/shop ammo")));
+    ammo::reserve(t, &ammo::kinds(o.chus), o.forest, &mut places, &mut Rng::from_text(&format!("{seed}/shop ammo")));
     ammo::repool(t, &mut places);
     Ok(Layout { places, cut })
 }

@@ -95,7 +95,7 @@ mod tests {
     fn deal_slots_take_any_item_a_shelf_can_sell() {
         let d: Data = Data::load().unwrap();
         let off: Opts = Opts::default();
-        let on: Opts = Opts { level: Level::Deals(2), prices: Prices::Weighted, min: 0, max: 95, kinds: Kinds::ALL, chus: false };
+        let on: Opts = Opts { level: Level::Deals(2), prices: Prices::Weighted, min: 0, max: 95, kinds: Kinds::ALL, ..Opts::default() };
         let plain: Opts = Opts { level: Level::Shuffle, ..on };
         assert_eq!(at(&d, &off, true, "KF Shop Right Side Bottom Left", "Boomerang"), None);
         assert_eq!(at(&d, &on, true, "KF Midos Top Left Chest", "Boomerang"), None);
@@ -125,7 +125,7 @@ mod tests {
     #[test]
     fn feat_every_cure_and_refill_is_a_unique_deal() {
         let d: Data = Data::load().unwrap();
-        let on: Opts = Opts { level: Level::Deals(2), prices: Prices::Weighted, min: 0, max: 95, kinds: Kinds::ALL, chus: false };
+        let on: Opts = Opts { level: Level::Deals(2), prices: Prices::Weighted, min: 0, max: 95, kinds: Kinds::ALL, ..Opts::default() };
         for c in &crate::item_pool::cures::CURES {
             assert_eq!(class(&d, c.item), Some(Class::Unique), "{}", c.item);
             assert_eq!(at(&d, &on, true, "KF Shop Right Side Bottom Left", c.item), Some(true), "{}", c.item);

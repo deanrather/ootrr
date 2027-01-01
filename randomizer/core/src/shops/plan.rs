@@ -38,6 +38,7 @@ pub struct Opts {
     pub max: i32,
     pub kinds: Kinds,
     pub chus: bool,
+    pub forest: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -54,7 +55,7 @@ impl Kinds {
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { level: Level::Off, prices: Prices::Weighted, min: 10, max: 200, kinds: Kinds::default(), chus: false }
+        Opts { level: Level::Off, prices: Prices::Weighted, min: 10, max: 200, kinds: Kinds::default(), chus: false, forest: false }
     }
 }
 
@@ -137,7 +138,9 @@ fn prices(v: &str) -> Option<(Prices, i32, i32)> {
 
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let trials: usize = crate::ganon_trials::read(s, &mut Vec::new()).required;
-    let mut o: Opts = Opts { chus: trials == 6 || s.flag(crate::slice::bombchus::SETTING).unwrap_or(false), ..Opts::default() };
+    let shut: bool = s.text(crate::open_world::FOREST).is_ok_and(|v| v == "closed") && crate::start_age::read(s, &mut Vec::new()) != crate::start_age::Age::Adult;
+    let forest: bool = shut && crate::item_pool::Mode::read(s).is_ok_and(|m| m.cuts_world_drops());
+    let mut o: Opts = Opts { chus: trials == 6 || s.flag(crate::slice::bombchus::SETTING).unwrap_or(false), forest, ..Opts::default() };
     match s.text(SETTING) {
         Ok(v) => match level(v) {
             Some(l) => o.level = l,

@@ -20,6 +20,7 @@ const LATE: [&str; 5] = ["ZD Shop", "GC Shop", "Kak Potion Shop", "Market Bombch
 const CHILD: [&str; 8] = ["KF Shop", "Market Bazaar", "Market Potion Shop", "Market Bombchu Shop", "GC Shop", "ZD Shop", "Kak Bazaar", "Kak Potion Shop"];
 const ADULT: [&str; 8] = ["Kak Bazaar", "KF Shop", "Market Bazaar", "Kak Potion Shop", "GC Shop", "ZD Shop", "Market Potion Shop", "Market Bombchu Shop"];
 const FILL: [Kind; 6] = [Kind::Bombs, Kind::Seeds, Kind::Sticks, Kind::Nuts, Kind::Arrows, Kind::Bombchus];
+const FOREST: [Kind; 2] = [Kind::Nuts, Kind::Sticks];
 
 impl Kind {
     pub fn of(item: &str) -> Option<Kind> {
@@ -64,11 +65,10 @@ fn undeal(t: &Table, shop: &str, deals: &mut BS<String>, forced: &[String]) -> b
     last.is_some_and(|n| deals.remove(&n))
 }
 
-pub(super) fn open_shelves(t: &Table, want: &[Kind], deals: &mut BS<String>, forced: &[String]) {
+pub(super) fn open_shelves(t: &Table, want: &[Kind], forest: bool, deals: &mut BS<String>, forced: &[String]) {
+    let more: usize = if forest { FOREST.len() } else { 0 };
     for (_, shop) in &t.pin {
-        if t.slots.iter().filter(|s| &s.shop == shop).all(|s| deals.contains(&s.name)) {
-            undeal(t, shop, deals, forced);
-        }
+        while t.slots.iter().filter(|s| &s.shop == shop && !deals.contains(&s.name)).count() <= more && undeal(t, shop, deals, forced) {}
     }
     let mut turn: usize = 0;
     while t.slots.len() - deals.len() < want.len() + t.pin.len() {
@@ -169,16 +169,19 @@ impl Stock<'_> {
     }
 }
 
-pub(super) fn reserve(t: &Table, want: &[Kind], places: &mut [Place], rng: &mut Rng) {
+pub(super) fn reserve(t: &Table, want: &[Kind], forest: bool, places: &mut [Place], rng: &mut Rng) {
     let mut st: Stock = Stock { t, want, places, held: BS::new() };
     for (item, shop) in &t.pin {
         if let Some(home) = t.slots.iter().find(|s| &s.item == item) {
             st.reserve(home, &|x| x == item, (&[shop.as_str()], 1), rng);
         }
     }
-    for k in FILL.into_iter().filter(|k| want.contains(k)) {
+    let near = |k: &Kind| forest && FOREST.contains(k);
+    let order: Vec<Kind> = FOREST.into_iter().filter(near).chain(FILL.into_iter().filter(|k| !near(k))).filter(|k| want.contains(k)).collect();
+    for k in order {
         if let Some(home) = home_of(t, k) {
-            st.reserve(home, &|x| Kind::of(x) == Some(k), k.shops(), rng);
+            let shops: (&[&str], usize) = if near(&k) { (&CHILD, 1) } else { k.shops() };
+            st.reserve(home, &|x| Kind::of(x) == Some(k), shops, rng);
         }
     }
 }
@@ -251,6 +254,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn bug_a_closed_forest_without_ammo_drops_keeps_nuts_and_sticks_in_the_kokiri_shop() {
+        let mut bare: usize = 0;
+        for level in levels() {
+            for chus in [false, true] {
+                for n in 0..60 {
+                    let here = |forest: bool| {
+                        let l: Layout = make(&Opts { forest, ..opts(level, chus) }, &format!("forest {n}"), Room::any(64)).unwrap();
+                        assert!(kinds(chus).into_iter().all(|k| !sells(&l, k).is_empty()), "{level:?} {chus} {n}");
+                        assert!(l.places.iter().any(|p| !p.deal && p.item == "Buy Deku Shield" && p.loc.starts_with("KF Shop")), "{level:?} {chus} {n}");
+                        move |k: Kind| sells(&l, k).iter().any(|p| p.loc.starts_with("KF Shop"))
+                    };
+                    let old = here(false);
+                    bare += usize::from(!old(Kind::Nuts) && !old(Kind::Seeds));
+                    let new = here(true);
+                    assert!(FOREST.into_iter().all(new), "{level:?} {chus} {n}");
+                }
+            }
+        }
+        println!("{bare} of 1200 layouts sold neither nuts nor seeds in the Kokiri Shop");
+        assert!(bare > 0);
     }
 
     #[test]

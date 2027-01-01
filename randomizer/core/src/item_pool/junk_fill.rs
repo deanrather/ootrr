@@ -215,6 +215,10 @@ fn draw(v: &[Row], rng: &mut Rng) -> Option<&'static str> {
     None
 }
 
+pub(crate) fn spare_chus(w: &World, p: &Plan, i: ItemId) -> bool {
+    !p.chus && w.items.names[i].starts_with(CHUS) && w.users[i].is_empty()
+}
+
 fn quotas(n: usize, c: [u32; 5]) -> [usize; 5] {
     let sum: usize = c.iter().map(|x| *x as usize).sum::<usize>().max(1);
     let mut out: [usize; 5] = c.map(|x| n * x as usize / sum);
@@ -536,6 +540,18 @@ mod tests {
         assert!(chus(&roll(&d, &many(Mode::Generous, &[]), "junk chus")) > 0);
         let s: Settings = many(Mode::Generous, &[("bombchus_in_logic", Value::Bool(true))]);
         assert_eq!(chus(&roll(&d, &s, "junk chus")), 0);
+    }
+
+    #[test]
+    fn bug_junk_bombchus_may_lie_where_key_items_may_not() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = many(Mode::Generous, &[(crate::progression_places::SETTING, Value::set(&["chests"]))]);
+        let g: Generated = roll(&d, &s, "junk chus places");
+        let p: Plan = crate::slice::support::plan(&s).unwrap();
+        let shut = |item: &str| g.junk.iter().filter(|(l, r)| r.primary == item && p.places.is_off(&d, l)).count();
+        println!("unticked places: {} Bombchus (10), {} Bombchus (5)", shut("Bombchus (10)"), shut("Bombchus (5)"));
+        assert!(shut("Bombchus (10)") > 0 && shut("Bombchus (5)") > 0);
+        assert_eq!((shut(DEKU), shut("Hylian Shield")), (0, 0));
     }
 
     #[test]
