@@ -23,6 +23,7 @@ pub mod dungeon_items;
 pub mod edit;
 pub mod fill;
 pub mod fit;
+pub(crate) mod gate_check;
 pub mod flow_pool;
 pub mod flow_rules;
 pub mod flow_wrap;
@@ -72,6 +73,6 @@ pub mod treasure;
 pub mod unsupported;
 pub mod watch;
 
-pub use edit::{build, build_for, build_for_with, BuildCounts, Built, ChestLine};
+pub use edit::{build, build_for, build_for_behaviors, build_for_with, BuildCounts, Built, ChestLine};
 pub use generate::{generate, generate_with, plando_options, Counts, GenOpts, Generated};
 pub use scan::scan;

@@ -15,7 +15,7 @@ const FIXED = new Set(["enemy", "vanilla"]);
 const COLOUR_ORDER = ["gate", "enemy", "gold", "skull", "other", "ootrr", "vanilla", "base"];
 const LOOK = {
   xray: ["Actors through walls", true],
-  labels: ["Names near the camera", true], boxes: ["Boxes round enemies", false], areas: ["Area trigger boxes", true], water: ["Water surfaces", false], mesh: ["Collision", true],
+  labels: ["Names near the camera", true], boxes: ["Boxes round enemies", true], areas: ["Area trigger boxes", true], water: ["Water surfaces", false], mesh: ["Collision", true],
 };
 const NAMED_COLOUR = "#3cff9a";
 const WALLS = {
@@ -67,7 +67,7 @@ function labelOf(r, kind = S.label) {
   const names = kind === "item" ? distinct(logicFirst(dataRows(r)).map(s => s.u ? "" : s.v)) : ootrrNames(r);
   if (!names.length) {
     const l = locNameOf(r.n);
-    return l ? [l, true] : [r.n, true];
+    return l ? [l, !isEnemy(r.n)] : [r.n, !isEnemy(r.n)];
   }
   return [names[0] + (names.length > 1 ? ` (+${names.length - 1} more)` : ""), false];
 }
@@ -77,7 +77,7 @@ const S = { label: "ootrr", maps: [], map: null, rows: [], shown: [], shownSet: 
   data: [], unmappable: [], dataOn: null, boxes: null, boxesWhy: "", boxesBusy: false, loc: null, locWhy: "", locBusy: false, water: null, waterMap: "", waterBusy: false, gameSeq: 0, multi: new Set(),
   vis: loadVis(), stack: { list: [], idx: 0, x: -999, y: -999, clientX: 0, clientY: 0 }, miniZoom: 1, miniBounds: null, miniArt: null };
 for (const k in TAGS) S.on[k] = true;
-for (const k of KINDS) S.on[kindTag(k.id)] = k.group === "Interesting";
+for (const k of KINDS) S.on[kindTag(k.id)] = k.group === "Interesting" || k.id === "marker";
 const allKeys = () => [...Object.keys(TAGS), ...KINDS.map(k => kindTag(k.id)), ...S.data.map(d => d.id)];
 const tagLabel = t => t in TAGS ? TAGS[t][0] : KIND_BY_TAG[t] ? KIND_BY_TAG[t].label : dataLabel(t);
 const dataLabel = id => { const d = S.data.find(x => x.id === id); return d ? d.label : id; };
@@ -93,17 +93,25 @@ const add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const eye = () => S.mode === "2d" ? [S.t[0], S.t[1] + 500, S.t[2]] : S.mode === "fly" ? S.t : add(S.t, fwd(), -S.d);
-const FOV = 60 * Math.PI / 180;
+let FOV = 60 * Math.PI / 180;
+function setFov(deg) {
+  const d = Math.max(20, Math.min(120, Number(deg) || 60));
+  FOV = d * Math.PI / 180;
+  const el = $("fov");
+  if (el && String(el.value) !== String(d)) el.value = String(d);
+  if (typeof changed === "function") changed();
+}
+if ($("fov")) $("fov").addEventListener("change", e => setFov(e.target.value));
 function frame() {
-  const w = gl.canvas.width, h = gl.canvas.height;
-  if (S.mode === "2d") {
+  const w = gl.canvas.width, h = gl.canvas.height, pov = window.OwlFlights ? window.OwlFlights.view() : null;
+  if (S.mode === "2d" && !pov) {
     const e = [S.t[0], S.t[1] + 500, S.t[2]], f = [0, -1, 0], r = [cos(S.yaw), 0, -sin(S.yaw)], u = [-sin(S.yaw), 0, -cos(S.yaw)];
     const oh = Math.max(0.5, S.d * Math.tan(FOV / 2)), ow = oh * w / h, near = -4000, far = 6000, sz = 2 / (far - near);
     return { ortho: true, e, f, r, u, w, h, ow, oh, k: 1 / oh, ax: 1 / ow, near, far,
       m: new Float32Array([r[0] / ow, u[0] / oh, f[0] * sz, 0, r[1] / ow, u[1] / oh, f[1] * sz, 0, r[2] / ow, u[2] / oh, f[2] * sz, 0, 0, 0, -(far + near) / (far - near), 1]) };
   }
-  const e = eye(), f = fwd(), r = rightv(), u = upv();
-  const k = 1 / Math.tan(FOV / 2), near = S.mode === "fly" ? 0.1 : Math.max(0.1, S.d * 0.01), far = 12000;
+  const { e, f, r, u } = pov || { e: eye(), f: fwd(), r: rightv(), u: upv() };
+  const k = 1 / Math.tan((pov ? pov.fov : FOV) / 2), near = pov || S.mode === "fly" ? 0.1 : Math.max(0.1, S.d * 0.01), far = 12000;
   return { ortho: false, e, f, r, u, w, h, k, ax: k * h / w, near, far,
     m: new Float32Array([r[0] * k * h / w, u[0] * k, f[0] * (far + near) / (far - near), f[0], r[1] * k * h / w, u[1] * k, f[1] * (far + near) / (far - near), f[1],
       r[2] * k * h / w, u[2] * k, f[2] * (far + near) / (far - near), f[2], 0, 0, -2 * far * near / (far - near), 0]) };
@@ -292,8 +300,10 @@ function draw() {
     gl.uniform1f(G.alpha, mainAlpha); gl.drawArrays(shape, 0, set.n);
     if (mainAlpha < 0.999) { gl.depthMask(true); gl.disable(gl.BLEND); }
   }
+  if (window.OwlFlights) window.OwlFlights.drawLines(F);
   gl.bindVertexArray(null);
   labels(F);
+  if (window.OwlFlights) window.OwlFlights.drawMarks(F, l2);
   drawMinimap(F);
   return drawn;
 }
@@ -328,6 +338,34 @@ function labels(F) {
       if (!b || taken.some(q => b.x < q.x + q.w + 8 && q.x < b.x + b.w + 8 && Math.abs(q.y - b.y) < 16 * devicePixelRatio)) continue;
       taken.push(b); put(b);
     }
+    if (typeof EM === "object" && EM && EM.open && EM.name === S.map.name && !EM.why && Array.isArray(EM.rows)) {
+      const seenHashes = new Set(taken.map(b => b.r && b.r.h).filter(Boolean));
+      const emNear = [];
+      for (const r of EM.rows) {
+        if (!r || !r.pos || (typeof emShown === "function" && !emShown(r))) continue;
+        if (r.hash && seenHashes.has(r.hash)) continue;
+        if (!visibleY({ p: r.pos })) continue;
+        const p = project(F, r.pos);
+        if (p && p[2] < 60 && p[0] > 0 && p[0] < F.w && p[1] > 0 && p[1] < F.h) emNear.push([p, r]);
+      }
+      emNear.sort((a, b) => a[0][2] - b[0][2]);
+      for (const [p, r] of emNear) {
+        if (taken.length >= 60) break;
+        const kinfo = Array.isArray(EM.kinds) ? EM.kinds.find(k => k.kind === r.kind) : null;
+        const baseName = S.label === "game" ? r.kind : (kinfo && kinfo.name ? kinfo.name : r.kind);
+        const isG = typeof emGuard === "function" && emGuard(r);
+        const t = isG ? `${baseName} [guard]` : baseName;
+        l2.font = `${11 * devicePixelRatio}px system-ui, sans-serif`;
+        const w = l2.measureText(t).width, x = p[0] + 9 * devicePixelRatio, y = p[1] + 4 * devicePixelRatio;
+        if (taken.some(q => x < q.x + q.w + 8 && q.x < x + w + 8 && Math.abs(q.y - y) < 16 * devicePixelRatio)) continue;
+        const col = isG ? (typeof EM_GUARD === "string" ? EM_GUARD : "#ff9f1a") : ((typeof EM_COLOUR === "object" && typeof emOrigin === "function" && EM_COLOUR[emOrigin(r)]) || "#f08c40");
+        l2.fillStyle = "#0008"; l2.fillRect(x - 3, y - 12 * devicePixelRatio, w + 6, 16 * devicePixelRatio);
+        l2.fillStyle = col; l2.fillText(t, x, y);
+        const b = { r: { col: "enemy" }, t, dim: false, strong: false, x, y, w };
+        taken.push(b);
+        S.drawnLabels.push({ text: t, dim: false, strong: false });
+      }
+    }
   }
   for (const i of new Set([S.sel, S.hover])) {
     const r = S.rows[i]; if (!r || !S.shown.includes(i)) continue;
@@ -342,7 +380,7 @@ function labels(F) {
       l2.beginPath(); l2.arc(mp[0], mp[1], 12 * devicePixelRatio, 0, 7); l2.stroke();
     }
   }
-  drawEnemyDots(F, l2); drawGs(F, l2); drawSilver(F, l2); if (window.LogicEditor && window.LogicEditor.drawUncovered) window.LogicEditor.drawUncovered(F, l2); compass(F); drawLink(F);
+  drawEnemyDots(F, l2); drawGs(F, l2); drawSilver(F, l2); if (typeof drawHazards === "function") drawHazards(F, l2); if (window.LogicEditor && window.LogicEditor.drawUncovered) window.LogicEditor.drawUncovered(F, l2); compass(F); drawLink(F);
   if (S.ground) { const p = project(F, S.ground); if (p) { l2.strokeStyle = "#ff0"; l2.lineWidth = 2 * devicePixelRatio; l2.beginPath(); l2.moveTo(p[0] - 9, p[1]); l2.lineTo(p[0] + 9, p[1]); l2.moveTo(p[0], p[1] - 9); l2.lineTo(p[0], p[1] + 9); l2.stroke(); } }
 }
 const AXES = [[[1, 0, 0], "+X", "#ff8080"], [[0, 1, 0], "+Y", "#9be38a"], [[0, 0, 1], "+Z", "#80b8ff"]];
@@ -418,6 +456,7 @@ async function openMap(name, view, keep) {
   const seq = ++S.seq, began = performance.now();
   if (S.check && !keep) { const c = typeof P !== "undefined" && P.byName.get(S.check); if (!c || !c.maps.includes(name)) S.check = ""; }
   if (typeof svOnMapChange === "function") svOnMapChange("");
+  if (typeof hzOnMapChange === "function") hzOnMapChange("");
   if (window.LogicEditor && window.LogicEditor.onMapChange) window.LogicEditor.onMapChange("");
   if (window.EditorModes && window.EditorModes.onMapChange) window.EditorModes.onMapChange("");
   drop(); S.map = null; S.rows = []; S.shown = []; S.shownSet = new Set(); S.layerMatches = new Map(); S.sel = S.hover = -1; S.ground = null; S.failed = []; S.empty = S.loaded = 0; S.loadMs = 0; S.wait = name; S.water = null; S.waterMap = ""; S.miniBounds = null; S.miniZoom = 1; S.miniArt = null; hideStackPop(); S.stack.list = [];
@@ -426,7 +465,7 @@ async function openMap(name, view, keep) {
   try { m = await get("/api/map?name=" + encodeURIComponent(name)); } catch (e) { if (seq === S.seq) { S.wait = ""; listMaps(); fail(`${name} can't be shown: ${e.message}`); status(); } return; }
   if (seq !== S.seq) return;
   S.map = m; S.rows = m.rows; S.wait = "";
-  for (const r of S.rows) { r.col = COLOUR_ORDER.find(t => r.tags.includes(t)); r.kind = kindOf(r.n); }
+  for (const r of S.rows) { r.col = COLOUR_ORDER.find(t => r.tags.includes(t)); r.kind = kindOfRow(r); }
   kindCheck();
   const ps = S.rows.map(r => r.p), mid = k => { const v = ps.map(p => p[k]).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : 0; };
   const st = S.rows.find(r => r.n === "StartPos");
@@ -438,6 +477,7 @@ async function openMap(name, view, keep) {
   if (!(S.cutOn && S.flOn && S.fl >= S.lo && S.fl < S.cut)) { S.flOn = false; S.fl = S.lo; }
   cutShow(); rebuild(); showMods(); notes(); absentShow(); modeShow(); changed(); needLoc();
   if (typeof svOnMapChange === "function") svOnMapChange(m.name);
+  if (typeof hzOnMapChange === "function") hzOnMapChange(m.name);
   if (window.LogicEditor && window.LogicEditor.onMapChange) window.LogicEditor.onMapChange(m.name);
   if (window.EditorModes && window.EditorModes.onMapChange) window.EditorModes.onMapChange(m.name);
   const mid2 = t => t.tile && m.tiles.length > 1 ? Math.hypot(t.at[0] + 125 - S.t[0], t.at[2] + 125 - S.t[2]) : 0;
@@ -447,7 +487,7 @@ async function openMap(name, view, keep) {
     while (seq === S.seq && todo.length) {
       const ids = todo.splice(0, batch).map(t => t.id);
       let got;
-      try { got = unpackTiles(await get(`/api/tiles?map=${encodeURIComponent(name)}&ids=${encodeURIComponent(ids.join(","))}`, "buffer")); }
+      try { got = await fetchTiles(name, ids, () => seq === S.seq); }
       catch (e) { got = ids.map(id => ({ id, why: e.message })); }
       if (seq !== S.seq) return;
       for (const g of got) {
@@ -831,7 +871,7 @@ function showFilters() {
     const t = kindTag(k.id), l = check("f_" + t, k.label, S.on[t], v => { S.on[t] = v; rebuild(); }, [el("span", { className: "dot" })]);
     l.querySelector(".dot").style.background = TAGS.base[1]; l.append(el("span", { className: "n", id: "n_" + t })); return l;
   };
-  const kindGroups = () => [el("h4", { textContent: "The game's own actors, by kind" }), ...KIND_GROUPS.map(g => el("div", { className: "kgroup" }, el("h5", { textContent: g + (g === "Interesting" ? " (on by default)" : " (off by default)") }), ...KINDS.filter(k => k.group === g).map(kindRow)))];
+  const kindGroups = () => [el("h4", { textContent: "The game's own actors, by kind" }), ...KIND_GROUPS.map(g => el("div", { className: "kgroup" }, el("h5", { textContent: g + (g === "Interesting" ? " (on by default)" : g === "Markers and triggers" ? "" : " (off by default)") }), ...KINDS.filter(k => k.group === g).map(kindRow)))];
   $("filters").replaceChildren(buttons(), ...kindGroups(), el("h4", { textContent: "OOTRR and other kinds" }), ...Object.keys(TAGS).filter(k => k !== "base" && !FIXED.has(k)).map(k => {
     const l = check("f_" + k, TAGS[k][0], S.on[k], v => { S.on[k] = v; rebuild(); }, [Object.assign(el("span", { className: "dot" }), {})]);
     l.querySelector(".dot").style.background = TAGS[k][1]; l.append(el("span", { className: "n", id: "n_" + k })); return l;
@@ -1011,11 +1051,12 @@ function updateMapBtn() {
 }
 function listMaps() {
   updateMapBtn();
+  const hnMap = m => (typeof window !== "undefined" && window.HumanNames && window.HumanNames.map(m)) || m;
   const q = $("mapq").value.toLowerCase().split(/\s+/).filter(Boolean), now = S.map ? S.map.name : S.wait;
   const showDream = !!($("map-dream") && $("map-dream").checked) || q.length > 0;
   const rows = S.maps.filter(m => {
     if (!showDream && isDreamMap(m) && m.name !== now) return false;
-    return q.every(w => (m.name + " " + m.area + " " + m.age).toLowerCase().includes(w));
+    return q.every(w => (hnMap(m.name) + " " + m.name + " " + m.area + " " + m.age).toLowerCase().includes(w));
   });
   const groups = new Map();
   for (const m of rows) {
@@ -1031,8 +1072,8 @@ function listMaps() {
       const m = list[0];
       const lbl = mapVariantLabel(m.name);
       const tag = (lbl || m.age) + (m.mods.length ? " *" : "");
-      const d = el("div", { className: "map-row" + (m.name === now ? " on" : ""), title: m.variant ? `the same files as ${m.variant}` : m.area },
-        el("span", { className: "map-name", textContent: m.name }),
+      const d = el("div", { className: "map-row" + (m.name === now ? " on" : ""), title: m.variant ? `${m.name} (same files as ${m.variant})` : `${m.name} (${m.area})` },
+        el("span", { className: "map-name", textContent: hnMap(m.name) }),
         tag ? el("span", { className: "map-vars" }, el("span", { className: "map-var" + (m.name === now ? " on" : ""), textContent: tag })) : "");
       d.addEventListener("click", () => openMap(m.name));
       items.push(d);
@@ -1048,7 +1089,7 @@ function listMaps() {
         return b;
       }));
       const d = el("div", { className: "map-row" + (hasNow ? " on" : ""), title: list[0].area || base },
-        el("span", { className: "map-name", textContent: base }),
+        el("span", { className: "map-name", textContent: hnMap(base) }),
         vars);
       d.addEventListener("click", () => {
         const cur = list.find(m => m.name === now);
@@ -1063,15 +1104,18 @@ function listMaps() {
   if (on) $("maps").scrollTop = on.offsetTop - $("maps").offsetTop - 60;
 }
 function status() {
-  if (!S.map) { $("status").textContent = S.wait ? `loading ${S.wait}...` : "pick a map"; return; }
+  const hnMap = m => (typeof window !== "undefined" && window.HumanNames && window.HumanNames.map(m)) || m;
+  if (!S.map) { $("status").textContent = S.wait ? `loading ${hnMap(S.wait)}...` : "pick a map"; return; }
   const total = S.map.tiles.length, e = eye();
-  $("status").textContent = `${S.map.name}: ${S.loaded < total ? `loading ${S.loaded} of ${total}, ` : ""}${S.tiles.reduce((n, t) => n + t.tris, 0).toLocaleString("en")} triangles` +
+  $("status").textContent = `${hnMap(S.map.name)}: ${S.loaded < total ? `loading ${S.loaded} of ${total}, ` : ""}${S.tiles.reduce((n, t) => n + t.tris, 0).toLocaleString("en")} triangles` +
     `${S.loadMs ? `, loaded in ${(S.loadMs / 1000).toFixed(1)} s` : ""} | ${S.shown.length} actors | camera ${e.map(v => v.toFixed(2)).join(", ")}`;
 }
 
 function hashText() {
   const n = v => +v.toFixed(3), p = new URLSearchParams();
   if (S.map) p.set("map", S.map.name);
+  const flight = window.OwlFlights ? window.OwlFlights.hashId() : "";
+  if (flight) p.set("flight", flight);
   p.set("cam", [S.mode, ...S.t.map(n), n(S.d), n(S.yaw), n(S.pitch)].join(","));
   p.set("show", Object.keys(TAGS).filter(k => k !== "base" && !FIXED.has(k) && S.on[k]).join(","));
   p.set("kinds", KINDS.filter(k => S.on[kindTag(k.id)]).map(k => k.id).join(","));
@@ -1085,6 +1129,14 @@ function hashText() {
   if (S.q) p.set("q", S.q);
   if (S.ltab !== "map") p.set("ltab", S.ltab);
   p.set("label", S.label);
+  if (typeof EM !== "undefined" && EM.open) {
+    p.set("em", "1");
+    if (typeof MV !== "undefined" && MV.picked && MV.picked.size === 1) {
+      const pid = [...MV.picked][0];
+      if (pid) p.set("placement", pid);
+    }
+    if (EM.gsel) p.set("gate", EM.gsel);
+  }
   if (D.on) { p.set("tab", "deps"); if (D.root) p.set("dep", D.root); }
   return "#" + p;
 }
@@ -1120,7 +1172,8 @@ function readHash() {
 }
 function applyMapHash() {
   const h = readHash(); showFilters(); rebuild(); showMods();
-  if (h.map && S.maps.length && (!S.map || h.map !== S.map.name)) openMap(h.map, h.view);
+  if (S.maps.length && window.OwlFlights && window.OwlFlights.wants()) window.OwlFlights.applyHash(h);
+  else if (h.map && S.maps.length && (!S.map || h.map !== S.map.name)) openMap(h.map, h.view);
   else { if (h.view) { Object.assign(S, h.view); modeShow(); cutShow(); touch(); } if (S.sel >= 0) select(S.sel); }
 }
 $("label").append(...Object.entries(LABELS).map(([value, text]) => el("option", { value, textContent: "Names: " + text })));
@@ -1156,18 +1209,17 @@ function pickGround(x, y) {
   const h = pickHit(x, y);
   return h ? h.at : null;
 }
-function pickHit(x, y) {
-  const F = frame();
-  let D, O;
+function screenRay(F, x, y) {
   if (F.ortho) {
     const ox = (x / F.w * 2 - 1) * F.ow, oy = (1 - y / F.h * 2) * F.oh;
-    O = add(add(F.e, F.r, ox), F.u, oy);
-    D = F.f;
-  } else {
-    const dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k;
-    D = add(add(F.f, F.r, dx), F.u, dy);
-    O = F.e;
+    return { o: add(add(F.e, F.r, ox), F.u, oy), d: F.f };
   }
+  const dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k;
+  return { o: F.e, d: add(add(F.f, F.r, dx), F.u, dy) };
+}
+function pickHit(x, y) {
+  const F = frame();
+  const { o: O, d: D } = screenRay(F, x, y);
   let best = 1e9, bn = null, bt = null, bk = -1;
   if (!S.look.mesh) return null;
   for (const t of S.tiles) for (const c of t.chunks) {
@@ -1345,13 +1397,15 @@ function select(i) {
   const hx = window.MapQuery && window.MapQuery.hashToHex ? window.MapQuery.hashToHex(r.h) : "";
   const logicName = names[0] || r.check || "";
   if (logicName && typeof lwSelect === "function") lwSelect({ kind: "location", id: logicName, label: logicName });
-  const dropSummary = [r.drop ? `Drop__DropActor: ${r.drop}` : "", r.dtab ? `Drop__DropTable: ${r.dtab}` : "", r.dsub ? `Substitute: ${r.dsub}` : "", r.dchk ? `CheckActor: ${r.dchk}` : ""].filter(Boolean).join("\n");
+  const hnAct = x => locNameOf(x) || (typeof window !== "undefined" && window.HumanNames && window.HumanNames.actorFallback(x)) || x;
+  const hnFld = x => (typeof window !== "undefined" && window.HumanNames && window.HumanNames.field(x)) || x;
+  const dropSummary = [r.drop ? `Drop actor: ${hnAct(r.drop)} (${r.drop})` : "", r.dtab ? `Drop table: ${hnFld(r.dtab)} (${r.dtab})` : "", r.dsub ? `Substitute: ${hnAct(r.dsub)}` : "", r.dchk ? `Check actor: ${hnAct(r.dchk)}` : ""].filter(Boolean).join("\n");
   card(title, [["game's name", title !== r.n ? r.n : ""], ["RomFS name", loc && loc !== title ? loc : ""], ["Banc name", r.bn || ""], ["Instance name", r.in || ""],
     ["hash", r.h ? (hx ? `${r.h} (${hx})` : r.h) : "none in the file"], ["position", two(r.p) + (r.nopos ? " (none in the file)" : "")], ["base drop", dropSummary], ["category", rowTags(r).filter(t => !isData(t)).map(tagLabel).join("; ")],
     ["named by the data", (r.dn || []).map(d => { const s = src[d]; return `${s.f}: ${s.n}${s.o && s.o !== s.n ? " / " + s.o : ""}${s.v ? " (vanilla: " + s.v + ")" : ""} [${s.k}]${s.t ? " - " + s.t : ""}${s.u ? " - the data has no logic location for it" : ""}`; }).join("\n")],
     ["data filters", (r.nf || []).map(dlab).join("\n")],
     ["mod", r.m !== undefined ? S.mods[r.m].name : "none (the game's own)"], ["what it does", r.s ? r.s.join(", ") : ""],
-    ["was at", r.was && r.s.includes("moved") ? two(r.was.p) : ""], ["was named", r.was && r.was.n !== r.n ? r.was.n : ""], ["changed", (r.keys || []).join(", ")],
+    ["was at", r.was && r.s.includes("moved") ? two(r.was.p) : ""], ["was named", r.was && r.was.n !== r.n ? hnAct(r.was.n) + ` (${r.was.n})` : ""], ["changed", (r.keys || []).map(hnFld).join(", ")],
     ["gate", rowTags(r).includes("gate") ? r.gatename : ""], ["check", r.check], ["file", r.f], ["turn", r.r ? r.r.join(", ") : ""], ["size", enemyBox(r) ? enemyBox(r)[1].map((v, i) => (v - enemyBox(r)[0][i]).toFixed(2)).join(" by ") : ""]], r.p, needsOf(r));
   if (S.stack.list.length > 1 && S.stack.list.includes(i)) {
     S.stack.idx = S.stack.list.indexOf(i);
@@ -1364,29 +1418,39 @@ function select(i) {
   const lines = stateLines(names); if (lines.length) $("card").querySelector(".row").after(...lines);
   $("card").querySelector(".row").append(...copies(names[0], r.h, r.p));
   if (window.DevTools) {
+    const dt = window.DevTools;
+    const mkNav = (label, href, fn, title) => typeof dt.navLink === "function"
+      ? dt.navLink(label, "dt-linkbtn", href, fn, title)
+      : (() => { const b = el("button", { className: "dt-linkbtn", textContent: label, title: title || "" }); b.addEventListener("click", fn); return b; })();
     const nav = el("div", { className: "row dt-navrow" });
     for (const gi of r.groups || []) {
       const g = S.map && S.map.groups && S.map.groups[gi];
       if (!g || g.k !== "ai") continue;
-      const b = el("button", { className: "dt-linkbtn", textContent: "Graph: " + (g.n || "AiGroup") });
-      b.addEventListener("click", () => window.DevTools.openGraph("", { hash: g.h, logic: g.n, map: S.map.area, actorHash: r.h }));
-      nav.append(b);
+      const gLbl = g.n ? ((typeof window !== "undefined" && window.HumanNames && window.HumanNames.field(g.n.replace(/\.logic\.module$/, ""))) || g.n) : "AiGroup";
+      nav.append(mkNav("Graph: " + gLbl, dt.hrefGraph ? dt.hrefGraph("", { map: S.map.area, actorHash: r.h }) : "#", () => dt.openGraph("", { hash: g.h, logic: g.n, map: S.map.area, actorHash: r.h }), "Open AiGroup in Graph (Ctrl+click for new tab)"));
     }
     if (r.n) {
-      const bp = el("button", { className: "dt-linkbtn", textContent: isEnemy(r.n) ? "Graph: Enemy Pack / AI" : "Graph: Actor Pack" });
-      bp.addEventListener("click", () => window.DevTools.openGraphKind(r.n));
-      nav.append(bp);
+      nav.append(mkNav(isEnemy(r.n) ? "Graph: Enemy Pack / AI" : "Graph: Actor Pack", dt.hrefGraphKind ? dt.hrefGraphKind(r.n) : "#", () => dt.openGraphKind(r.n), "Open Actor Pack in Graph (Ctrl+click for new tab)"));
     }
     if (isEnemy(r.n)) {
-      const bd = el("button", { className: "dt-linkbtn", textContent: "Data: Placements" });
-      bd.addEventListener("click", () => window.DevTools.openData("placements", r.h || r.n));
-      nav.append(bd);
+      const qVal = hx || r.h || r.n;
+      nav.append(mkNav("Data: Placement", dt.hrefData ? dt.hrefData("placements", qVal, { exact: true }) : "#", () => dt.openData("placements", qVal, { exact: true }), "Open this placement in Data (Ctrl+click for new tab)"));
+      nav.append(mkNav("Data: Kind", dt.hrefData ? dt.hrefData("kinds", r.n, { exact: true }) : "#", () => dt.openData("kinds", r.n, { exact: true }), "Open this enemy kind in Data (Ctrl+click for new tab)"));
     } else if (r.h && (r.groups || []).length) {
-      const bd = el("button", { className: "dt-linkbtn", textContent: "RomFS: AiGroups" });
-      bd.addEventListener("click", () => window.DevTools.openRomfs("groups", S.map ? S.map.name : ""));
-      nav.append(bd);
+      nav.append(mkNav("RomFS: AiGroups", "#", () => dt.openRomfs("groups", S.map ? S.map.name : "")));
+    }
+    if (rowTags(r).includes("gate") && r.gatename) {
+      nav.append(mkNav("Data: Gate", dt.hrefData ? dt.hrefData("gates", r.gatename, { exact: true }) : "#", () => dt.openData("gates", r.gatename, { exact: true }), "Open this gate in Data (Ctrl+click for new tab)"));
     }
     if (nav.childNodes.length) $("card").querySelector(".row").after(nav);
+  }
+  if (typeof EM !== "undefined" && EM.open && typeof MV !== "undefined" && !S._syncingFromEm && r.h) {
+    const match = (EM.rows || []).find(p => p.hash && (String(p.hash) === String(r.h) || (hx && String(p.hash).toLowerCase() === hx.toLowerCase())));
+    if (match && (!MV.picked || MV.picked.size !== 1 || !MV.picked.has(match.id))) {
+      MV.picked = new Set([match.id]);
+      MV.map = EM.name;
+      if (typeof mvRefresh === "function") mvRefresh();
+    }
   }
   const lk = linkedEl(r); if (lk) $("card").append(lk);
   if (window.CrossMap && window.CrossMap.attachCard && S.map && r.h) {
@@ -1408,7 +1472,7 @@ async function refreshMapActors(keepHash) {
     S.map.loc = m.loc || S.map.loc || {};
     S.map.rows = m.rows;
     S.rows = m.rows;
-    for (const r of S.rows) { r.col = COLOUR_ORDER.find(t => r.tags.includes(t)); r.kind = kindOf(r.n); }
+    for (const r of S.rows) { r.col = COLOUR_ORDER.find(t => r.tags.includes(t)); r.kind = kindOfRow(r); }
     kindCheck();
     if (sj && sj.checks && typeof P !== "undefined") {
       P.checks = sj.checks;
@@ -1674,7 +1738,7 @@ C.addEventListener("pointermove", e => {
   else { const k = S.mode === "fly" ? 0.003 : 0.006; S.yaw -= dx * k; S.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, S.pitch - dy * k)); }
   changed();
 });
-C.addEventListener("pointerup", e => { if (drag && drag.far < 4 && drag.b === 0 && !gsClick(...at(e), e.shiftKey) && !svClick(...at(e), e.shiftKey) && !(window.LogicEditor && window.LogicEditor.uncoveredClick && window.LogicEditor.uncoveredClick(...at(e)))) click(...at(e), e.shiftKey, e.clientX, e.clientY); drag = null; });
+C.addEventListener("pointerup", e => { if (drag && drag.far < 4 && drag.b === 0 && !gsClick(...at(e), e.shiftKey) && !svClick(...at(e), e.shiftKey) && !(typeof EM !== "undefined" && EM.open && typeof emPickGate === "function" && emPickGate(...at(e))) && !(window.LogicEditor && window.LogicEditor.uncoveredClick && window.LogicEditor.uncoveredClick(...at(e)))) click(...at(e), e.shiftKey, e.clientX, e.clientY); drag = null; });
 C.addEventListener("pointercancel", () => { drag = null; });
 C.addEventListener("wheel", e => {
   e.preventDefault(); const k = Math.sign(e.deltaY);
@@ -1728,6 +1792,7 @@ window.addEventListener("blur", () => keys.clear());
 C.addEventListener("webglcontextlost", e => { e.preventDefault(); fail("The graphics card dropped this page. Reload it."); });
 
 async function loadMaps() {
+  S.seq++; drop(); S.rows = []; S.failed = []; S.empty = 0;
   S.dataReady = false; S.map = null; S.gameSeq++; S.boxes = null; S.boxesWhy = ""; S.loc = null; S.locWhy = "";
   let r;
   try { r = await get("/api/maps"); } catch (e) { fail(`The list of maps can't be read: ${e.message}`); $("maps").textContent = "none"; return false; }

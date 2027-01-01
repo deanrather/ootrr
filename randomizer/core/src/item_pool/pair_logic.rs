@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::ainb::build::{Spec, QUERY};
+use crate::ainb::scene::{one_input, DELAY, LATCH};
 use crate::ainb::{audit, retitle, Ainb, Plug};
 use crate::enemy_insanity::give::{stem, tag_of};
-use crate::enemy_insanity::scene::{one_input, DELAY, LATCH};
 use crate::error::{Error as E, Res};
 use crate::gerudo_card::{bool_node, multi_node, AND, OR, TRUE_OUT};
 use crate::item_pool::need::{for_check, stock_flag, AmmoBound, AmmoKind, Cap, NeedRule, Owned, EMPTY_BOTTLE};

@@ -247,7 +247,7 @@ pub fn wrap(f: &mut Flow, family: &str) -> Res<()> {
         let form: String = crate::ocarina_hold::chest_form(x);
         let at: u16 = give(f, &form)?;
         if form != *x {
-            let added: u16 = crate::ocarina_hold::after(f, x, NONE)?;
+            let added: u16 = crate::ocarina_hold::after_saved(f, x, NONE)?;
             set_next(&mut f.events[usize::from(at)].kind, added)?;
         }
         subs.push(at);
@@ -344,6 +344,25 @@ pub(crate) fn chain(f: &mut Flow, a: u16, q: u16, family: &str, o: &[&str], give
         }
     }
     root.ok_or(Error::Format("progressive: a family needs at least two tiers"))
+}
+
+/// A new entry `name` that runs the entry `inner` of the same flow with the tier of `family` the
+/// player lacks as its ContentName.
+pub fn wrap_entry(f: &mut Flow, name: &str, inner: &str, family: &str) -> Res<()> {
+    if f.entries.iter().any(|e| e.name == name) {
+        return Ok(());
+    }
+    let pad: u16 = f.entries.iter().find(|e| e.name == inner).map(|e| e.pad).ok_or_else(|| Error::Msg(format!("progressive: the flow has no {inner} entry")))?;
+    let mut subs: Vec<u16> = Vec::new();
+    for x in tiers(family)? {
+        let form: String = crate::ocarina_hold::chest_form(x);
+        let next: u16 = if form == *x { NONE } else { crate::ocarina_hold::after(f, x, NONE)? };
+        subs.push(push(f, Kind::Sub { next, params: Some(Cont { items: vec![("ContentName".to_string(), Val::Str(form))] }), flow: String::new(), entry: inner.to_string() })?);
+    }
+    let root: Kind = chain_to(f, family, &subs)?;
+    let main: u16 = push(f, root)?;
+    f.entries.push(Entry { name: name.to_string(), subs, vars: Vec::new(), main, pad });
+    Ok(())
 }
 
 fn next_of(k: &Kind) -> Option<u16> {
@@ -450,7 +469,7 @@ fn wrap_with(f: &mut Flow, index: usize, event: &str, param: &str, family: &str,
         // followed by the tier item added like Saria's gift.
         if x != tier && crate::ocarina_hold::no_anim(tier) {
             let then: u16 = next_of(&give).ok_or(Error::Format("progressive: the grant event has no single next"))?;
-            let added: u16 = crate::ocarina_hold::after(f, tier, then)?;
+            let added: u16 = crate::ocarina_hold::after_saved(f, tier, then)?;
             set_next(&mut give, added)?;
         }
         // The Bow or Slingshot tier then adds its starting bag (crate::starter_bags).
@@ -970,7 +989,14 @@ mod tests {
             let eq = &f.events[usize::from(*equip)].kind;
             assert_eq!(eq.params().and_then(|c| c.get("GameDataName")), Some(&Val::Str(crate::ocarina_hold::EQUIP.to_string())));
             assert_eq!(eq.params().and_then(|c| c.get("Value")), Some(&Val::Str(tier.to_string())));
-            assert!(matches!(eq, Kind::Action { next: NONE, .. }));
+            let Kind::Action { next: save, .. } = eq else {
+                panic!("expected the equip write");
+            };
+            let Kind::Action { next, actor, act, .. } = &f.events[usize::from(*save)].kind else {
+                panic!("expected the save");
+            };
+            assert_eq!(f.actors[usize::from(*actor)].actions[usize::from(*act)], crate::difficulty::flows::AUTOSAVE);
+            assert_eq!(*next, NONE);
         }
     }
 

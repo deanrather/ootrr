@@ -22,6 +22,7 @@
   };
   const byId = id => document.getElementById(id);
   const mk = (tag, props, ...kids) => {
+    if (typeof window !== "undefined" && window.DtDom && window.DtDom.mk) return window.DtDom.mk(tag, props, ...kids);
     const e = document.createElement(tag);
     if (props) for (const [k, v] of Object.entries(props)) {
       if (k === "className") e.className = v;
@@ -33,12 +34,14 @@
   };
 
   function btn(text, cls, fn, title) {
+    if (typeof window !== "undefined" && window.DtDom && window.DtDom.btn) return window.DtDom.btn(text, cls, fn, title);
     const b = mk("button", { className: cls, textContent: text, title: title || "" });
     b.addEventListener("click", e => { e.stopPropagation(); fn(); });
     return b;
   }
 
   function isInside(node, root) {
+    if (typeof window !== "undefined" && window.DtDom && window.DtDom.isInside) return window.DtDom.isInside(node, root);
     let cur = node;
     while (cur) {
       if (cur === root) return true;
@@ -48,6 +51,7 @@
   }
 
   function cmp(a, b) {
+    if (typeof window !== "undefined" && window.DtTable && window.DtTable.cmp) return window.DtTable.cmp(a, b);
     if (typeof a === "number" && typeof b === "number") return a - b;
     return String(a || "").localeCompare(String(b || ""));
   }
@@ -83,10 +87,14 @@
     return SCOPES.includes(s) ? s : "all";
   }
 
+  function hnMap(m) {
+    return (typeof window !== "undefined" && window.HumanNames && window.HumanNames.map(m)) || m || "";
+  }
+
   const COLS = [
-    { k: "map", l: "Map", val: r => r.map || "" },
-    { k: "stem", l: "Logic Module", val: stem },
-    { k: "enemies", l: "Enemies", val: r => r.enemies || "", fmt: r => (r.enemies ? String(r.enemies) : mk("span", { className: "soft", textContent: "—" })) },
+    { k: "map", l: "Map", val: r => r.map_label || hnMap(r.map), fmt: r => mk("span", { textContent: r.map_label || hnMap(r.map), title: r.map || "" }) },
+    { k: "stem", l: "Logic Module", val: r => r.logic_label || stem(r), fmt: r => mk("span", { textContent: r.logic_label || stem(r), title: stem(r) }) },
+    { k: "enemies", l: "Enemies", val: r => r.enemies_label || r.enemies || "", fmt: r => (r.enemies_label || r.enemies ? mk("span", { textContent: String(r.enemies_label || r.enemies), title: r.enemies || "" }) : mk("span", { className: "soft", textContent: "—" })) },
     { k: "actors", l: "Actors", val: r => Number(actors(r)) || 0, fmt: r => String(actors(r)) },
     { k: "in_gates", l: "In Gates", val: r => (r.in_gates ? 1 : 0), fmt: r => mk("span", { className: "dt-pill " + (r.in_gates ? "ok" : "dim"), textContent: r.in_gates ? "yes" : "no" }) },
     { k: "_act", l: "Open in", nosort: true, fmt: r => {
@@ -148,7 +156,7 @@
     if (!sel) return;
     const maps = new Set();
     G.rows.forEach(r => { if (r.map) maps.add(r.map); });
-    sel.replaceChildren(mk("option", { value: "", textContent: "All maps" }), ...[...maps].sort().map(m => mk("option", { value: m, textContent: m })));
+    sel.replaceChildren(mk("option", { value: "", textContent: "All maps" }), ...[...maps].sort().map(m => mk("option", { value: m, textContent: hnMap(m), title: m })));
     sel.value = G.map;
   }
 
@@ -177,7 +185,7 @@
     if (!G.loaded) return;
     renderChips();
     const q = G.q.trim().toLowerCase();
-    const rows = G.rows.filter(r => passScope(r) && (!G.map || r.map === G.map) && (!q || (stem(r) + " " + (r.map || "") + " " + (r.enemies || "") + " " + graphKey(r) + " " + (r.in_gates ? "in gates" : "")).toLowerCase().includes(q)));
+    const rows = G.rows.filter(r => passScope(r) && (!G.map || r.map === G.map) && (!q || ((r.logic_label || "") + " " + stem(r) + " " + (r.map_label || hnMap(r.map)) + " " + (r.map || "") + " " + (r.enemies_label || "") + " " + (r.enemies || "") + " " + graphKey(r) + " " + (r.in_gates ? "in gates" : "")).toLowerCase().includes(q)));
     const col = COLS.find(c => c.k === G.sort && !c.nosort);
     if (col) rows.sort((a, b) => (G.asc ? 1 : -1) * cmp(col.val(a), col.val(b)));
     const shown = rows.slice(0, 400);
