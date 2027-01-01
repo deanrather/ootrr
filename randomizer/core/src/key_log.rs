@@ -686,13 +686,14 @@ mod tests {
             let mut sim: Sim = Sim::new(Db::from_list(&y).unwrap(), Box::new(mem), Opts::default());
             let need: usize = usize::from(bridge.n());
             for n in [0, need - 1, need] {
-                for (crossed, played) in [(false, false), (false, true), (true, false), (true, true)] {
+                for (grown, crossed, played) in (0..8).map(|i| (i & 1 != 0, i & 2 != 0, i & 4 != 0)) {
                     let mut st: State = State::new();
                     if bridge.is_triforce() {
                         st.v.insert(hash_name(crate::triforce::COUNTER), V::I(n as i64));
                     } else {
                         st.v.extend(bridge.flags().iter().take(n).map(|f| (hash_name(f), V::B(true))));
                     }
+                    st.v.insert(hash_name(crate::sot_swap::TRAVELED), V::B(grown));
                     st.v.insert(hash_name(crate::rainbow_bridge::PLAYED), V::B(crossed));
                     st.v.insert(hash_name(crate::medal_gate::LACS_PLAYED), V::B(played));
                     let ids: [&str; 2] = ["OOTRR_RainbowBridge", "OOTRR_LightArrows"];
@@ -702,10 +703,13 @@ mod tests {
                         let fins: Vec<Fin> = sim.explore(m);
                         let [fin] = fins.as_slice() else { panic!("{entry} has {} ways", fins.len()) };
                         assert_eq!(fin.end, End::Done, "{entry}");
-                        for (id, done) in ids.into_iter().zip([crossed, played]) {
+                        for (id, done) in ids.into_iter().zip([grown && crossed, played]) {
                             let want: V = V::E(hash_name(if done { DONE } else { STEP }));
-                            assert_eq!(sim.db.get(&fin.m.st, hash_name(&flag(id))), Some(want), "{id} {bridge:?} {n} {entry}");
+                            assert_eq!(sim.db.get(&fin.m.st, hash_name(&flag(id))), Some(want), "{id} {bridge:?} {n} {grown} {crossed} {entry}");
                         }
+                        let card: &Card = v.iter().find(|c| c.id == ids[0]).unwrap();
+                        let shut: Vec<bool> = card.gates().iter().map(|g| expr::truth(&sim.db, &fin.m.st, hash_name(g), 0).unwrap()).collect();
+                        assert_eq!(shut, [false, grown, crossed, true, true], "{bridge:?} {n} {entry}");
                         let goal: &str = if bridge.is_triforce() { "OOTRR_Pieces_Bridge_Goal_Exp" } else { "OOTRR_Tally_Bridge_Goal_Exp" };
                         assert_eq!(expr::truth(&sim.db, &fin.m.st, hash_name(goal), 0), Some(n >= need), "{bridge:?} {n} {entry}");
                     }
