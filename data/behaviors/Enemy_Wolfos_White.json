@@ -6,26 +6,26 @@
   "enhanced": [
     {
       "op": "behavior",
-      "id": "frost_bolt",
+      "id": "frost_field",
       "card": "projectile_attack",
       "values": {
         "trigger": "BasicAttack",
-        "variation": "FrostBolt",
-        "chance": 32,
-        "donor_actor": "Enemy_Poe_Hyrule",
-        "donor_projectile": "PoeHyrule_Bullet_FireBall",
-        "slot": "FireBall",
-        "bone": "Head",
-        "lead_step": "BackFlip",
-        "charge": 42,
-        "charge_as": "GuardShock",
-        "charge_fx": "OmenAttackIce_1st",
-        "speed": 11.0,
+        "variation": "FrostField",
+        "chance": 28,
+        "donor_actor": "Twinrova_Bullet_IceBeam",
+        "donor_projectile": "Twinrova_Bullet_IceField",
+        "slot": "FrostField",
+        "bone": "Root",
+        "charge": 110,
+        "charge_as": "Appear",
+        "charge_as_seq": ["Appear:22", "AfterAttack:22", "Appear:22", "AfterAttack:22", "Appear:22"],
+        "charge_fx": "OmenAttackIce_2nd",
+        "charge_fx_pulse": 22,
+        "speed": 1.0,
         "recovery": 48,
-        "recover_as": "Wait",
+        "recover_as": "AfterAttack",
         "element": "ice",
-        "damage": 4,
-        "elink_user": "Twinrova_Bullet_IceBullet"
+        "damage": 2
       }
     },
     {
@@ -52,14 +52,38 @@
         "command": "BasicAttack",
         "variation": "Feint",
         "chance": 45,
-        "at": 10,
+        "at": 26,
         "hold": 32,
         "hold_long": 56,
         "mode": "sway",
         "react_as": "GuardShock",
         "react_frames": 45,
-        "react_on": "hit",
+        "react_on": "swing_or_hit",
         "cut": 220
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "guard_frost_field",
+      "card": "selector_row",
+      "values": {
+        "selector": "ReturnFromGuard",
+        "command": "BasicAttack:FrostField",
+        "weight": 0.6,
+        "add_weight": 0.2,
+        "min_dist": 0.0,
+        "max_dist": 4.5,
+        "los": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "arrow_dodge",
+      "card": "arrow_dodge",
+      "values": {
+        "command": "BackFlip",
+        "chance": 50,
+        "cooldown": 180
       }
     }
   ]
