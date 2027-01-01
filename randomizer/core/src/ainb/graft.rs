@@ -53,10 +53,13 @@ pub fn graft(dst: &mut Ainb, src: &Ainb, ids: &[usize], seed: &str) -> Res<Vec<u
         let mut p = src.params[t].clone();
         let consumes: usize = u16::from_le_bytes([e[0x26], e[0x27]]) as usize;
         if consumes > 0 {
+            if links > 0xffff {
+                return Err(Error::Format("ainb graft: query list too long"));
+            }
             w16(&mut e, LINKS, links as i16);
             links += consumes;
-            for k in 0..consumes {
-                dst.qids.extend_from_slice(&((links - consumes + k) as u32).to_le_bytes());
+            for _ in 0..consumes {
+                dst.qids.extend_from_slice(&0u32.to_le_bytes());
             }
         }
         for k in 0..6 {
@@ -127,6 +130,9 @@ pub fn graft(dst: &mut Ainb, src: &Ainb, ids: &[usize], seed: &str) -> Res<Vec<u
             dst.set_el_atts(first + n, &mine)?;
         }
         fresh.push(first + n);
+    }
+    for &id in &fresh {
+        dst.sync_queries(id)?;
     }
     Ok(fresh)
 }
@@ -260,7 +266,6 @@ pub fn clone_leaf(a: &mut Ainb, t: usize, seed: &str) -> Res<usize> {
     }
     Ok(first)
 }
-
 pub const SEQUENTIAL: u16 = 2;
 pub const SIMULTANEOUS: u16 = 3;
 const ROOT_AT: usize = 0x14;
@@ -421,5 +426,32 @@ mod tests {
         assert!(audit(&back).is_empty(), "{:?}", audit(&back));
         assert_eq!(back.cmd_root("BasicAttack:Feint"), Some(basic));
         assert_eq!(back.write().unwrap(), out);
+    }
+
+    #[test]
+    fn bug_graft_writes_query_pos_not_list_index() {
+        let mut src: Ainb = super::super::tests::synth();
+        let mut q0_spec: crate::ainb::build::Spec = crate::ainb::build::Spec::node("Q0", "gq0").out(1, "Out");
+        q0_spec.role = crate::ainb::build::QUERY;
+        let q0: usize = src.add_node(&q0_spec).unwrap();
+        let mut u0_spec: crate::ainb::build::Spec = crate::ainb::build::Spec::node("U0", "gu0").linked(1, "In", q0, 0);
+        u0_spec.role = crate::ainb::build::QUERY;
+        let u0: usize = src.add_node(&u0_spec).unwrap();
+        let mut dst: Ainb = super::super::tests::synth();
+        let mut pq1: crate::ainb::build::Spec = crate::ainb::build::Spec::node("PreQ", "preq").out(1, "Out");
+        pq1.role = crate::ainb::build::QUERY;
+        let _: usize = dst.add_node(&pq1).unwrap();
+        let mut pq2: crate::ainb::build::Spec = crate::ainb::build::Spec::node("PreQ2", "preq2").out(1, "Out");
+        pq2.role = crate::ainb::build::QUERY;
+        let _: usize = dst.add_node(&pq2).unwrap();
+        let fresh: Vec<usize> = graft(&mut dst, &src, &[q0, u0], "graft-qpos").unwrap();
+        let new_q: usize = fresh[0];
+        let new_u: usize = fresh[1];
+        let want_qpos: u32 = dst.query_pos(new_q).unwrap() as u32;
+        let base: usize = u16::from_le_bytes([dst.els[new_u][LINKS], dst.els[new_u][LINKS + 1]]) as usize;
+        let count: usize = u16::from_le_bytes([dst.els[new_u][LINKS + 2], dst.els[new_u][LINKS + 3]]) as usize;
+        assert_eq!(count, 1);
+        let got_qpos: u32 = r32(&dst.qids, base * 4);
+        assert_eq!(got_qpos, want_qpos);
     }
 }

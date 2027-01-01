@@ -108,7 +108,6 @@ mod tests {
             assert!(k.can_be_randomly_placed && !v.can_be_randomly_placed, "{c}");
             assert_eq!(k.base.as_deref(), Some(b));
             assert_eq!((k.dies_by.clone(), k.rank, k.can_kill.clone(), k.soul.clone(), k.body.clone(), k.needs.clone()), (v.dies_by.clone(), v.rank, v.can_kill.clone(), v.soul.clone(), v.body.clone(), v.needs.clone()), "{c}");
-            assert!(k.max_per_room.is_some() && v.max_per_room.is_some(), "{c}");
             assert!(k.outputs.as_ref().is_some_and(|o| o.iter().any(|x| x == "Dead") && o.iter().any(|x| x == "Logic_Alive")), "{c}");
         }
     }
@@ -128,7 +127,7 @@ mod tests {
             let was: Vec<Entry> = sarc::parse(&rf.read_zs(&tektites::pack_of(b)).unwrap()).unwrap();
             let o: &Out = m.outs.iter().find(|o| o.path == tektites::pack_of(c)).unwrap();
             let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
-            for e in was.iter().filter(|e| !e.name.ends_with(".engine__actor__ActorParam.bgyml")) {
+            for e in &was {
                 assert_eq!(sarc::get(&now, &e.name).unwrap().data, e.data, "{c} mutated {}", e.name);
             }
             let sit_e: &Entry = now
@@ -146,7 +145,7 @@ mod tests {
             let rows: &[Node] = tbl.root.get(wake::BOOLS).and_then(Node::as_arr).unwrap();
             assert!(rows.iter().any(|r| r.get("BBKey").and_then(Node::as_str) == Some(wake::KEY)), "{c}");
             let a: Byml = Byml::parse(&sarc::get(&now, &tektites::actor_file(c)).unwrap().data).unwrap();
-            assert_eq!(a.root.get("$parent"), None, "{c}");
+            assert_eq!(a.root.get("$parent").and_then(Node::as_str), Some(format!("Work/Actor/{b}.engine__actor__ActorParam.gyml").as_str()));
             assert!(a.root.get("Components").and_then(|cp| cp.get("BSARef")).and_then(Node::as_str).is_some_and(|s| s.contains(c)), "{c}");
             assert!(a.root.get("Components").and_then(|cp| cp.get("BlackboardRef")).and_then(Node::as_str).is_some_and(|s| s.contains(c)), "{c}");
         }

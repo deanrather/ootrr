@@ -229,11 +229,16 @@ fn overboard(k: &Kind, p: &Pl) -> bool {
     p.moving_floor && k.id != p.kind && k.rides_moving_floor != Some(true)
 }
 
+fn grounded(k: &Kind) -> bool {
+    k.anchors.contains(&A::Floor) && !k.anchors.iter().any(|a| matches!(a, A::Air | A::Wall | A::Ceiling))
+}
+
 pub fn seat<'a>(k: &Kind, p: &'a Pl, scale: f64) -> Result<(Pose, Option<&'a AltSpot>), W> {
     if overboard(k, p) {
         return Err(W::FitMoving);
     }
     let got: Result<Pose, W> = match points().map_err(|_| W::PointBlank)?.get(&p.id) {
+        Some(row) if row.wall && k.id != p.kind && grounded(k) && p.alt_spot.as_ref().is_some_and(|a| fits_at(k, Some(&a.spot), scale)) => Err(W::FitWall),
         None => fit_why(k, p.spot.as_ref(), scale).map(|()| Pose { pos: p.pos, group: Group::Today }),
         Some(row) => pose(k, p, row, scale).and_then(|q| {
             if !is_open(q.group) || (p.alt_spot.is_some() && matches!(q.group, Group::Below | Group::Moved)) {
@@ -253,6 +258,11 @@ pub fn seat<'a>(k: &Kind, p: &'a Pl, scale: f64) -> Result<(Pose, Option<&'a Alt
 
 pub fn pose_for(k: &Kind, p: &Pl, scale: f64) -> Result<Pose, W> {
     seat(k, p, scale).map(|(q, _)| q)
+}
+
+pub fn stands_on<'a>(k: &Kind, p: &'a Pl) -> Option<&'a Spot> {
+    let alt: Option<&'a AltSpot> = seat(k, p, 1.0).or_else(|_| seat(k, p, 0.0)).ok().and_then(|(_, a)| a);
+    alt.map(|a| &a.spot).or(p.spot.as_ref())
 }
 
 fn hanging(p: &Pl, row: &Row, s: &Spot, n: Need) -> Result<Pose, W> {
@@ -347,7 +357,7 @@ mod tests {
 
     fn place(offers: Vec<Of>) -> Pl {
         let s: Spot = Spot { offers, floor_drop: Some(0.0), water_depth: None, nearest_open: None, has_voids: None, offers_from: "region".to_string(), water_near: None, measured: None };
-        Pl { id: "made-up".to_string(), kind: "Enemy_Keese".to_string(), pos: [10.0, 8.0, 20.0], spot: Some(s), ..data().unwrap().placement("9b68efc6a861c030").unwrap().clone() }
+        Pl { id: "made-up".to_string(), kind: "Enemy_Keese".to_string(), pos: [10.0, 8.0, 20.0], spot: Some(s), alt_spot: None, ..data().unwrap().placement("9b68efc6a861c030").unwrap().clone() }
     }
 
     fn offer(a: A, r: f64, h: f64) -> Of {

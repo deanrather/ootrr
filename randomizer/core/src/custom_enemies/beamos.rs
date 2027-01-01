@@ -230,6 +230,7 @@ pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
     let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("temple beamos recipe: {e}")))?;
     let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
     let mut ap: fa::Applied = fa::apply_with_cards(&base, &r, rf, have, layers.cards.as_ref()).map_err(|f| E::Msg(f.to_string()))?;
+    m.outs.extend(crate::difficulty::fx::bone_stage(rf, have, &ap.elink_adds)?);
     apply_reskin_pack(&base, &mut ap.entries)?;
     let raw: Vec<u8> = sarc::write(&ap.entries)?;
     let mut near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
@@ -371,8 +372,8 @@ mod tests {
         let t: Rst = rsizetable::load(&mut rf).unwrap();
         let m: Made = stage(&mut rf, &none, &t).unwrap();
         let packed: Vec<Entry> = sarc::parse(&rf.zs.decompress(&m.outs.iter().find(|o| o.path == pack_of(CLASS)).unwrap().z).unwrap()).unwrap();
-        assert_eq!(packed.len(), b.len() + 6);
-        for e in b.iter().filter(|e| e.name != actor_file(BASE)) {
+        assert_eq!(packed.len(), b.len() + 7);
+        for e in &b {
             assert_eq!(get(&packed, &e.name).unwrap().data, e.data, "{}", e.name);
         }
         let was: Byml = Byml::parse(&get(&b, &sight_file(BASE)).unwrap().data).unwrap();

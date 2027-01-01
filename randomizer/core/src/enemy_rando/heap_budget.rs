@@ -82,9 +82,10 @@ mod tests {
         }
     }
 
-    const LOADS_WITH: [(&str, &str, i32); 4] = [
+    const LOADS_WITH: [(&str, &str, i32); 5] = [
         ("Enemy_Scrub_Mad", "Enemy_Scrub_Mad_Leaf", 1),
         ("Enemy_DeadHand", "Enemy_DeadHand_Hand", 4),
+        ("Enemy_C_DeadHandMob", "Enemy_C_DeadHandMobHand", 4),
         ("Enemy_Dekubaba", "Enemy_Dekubaba_DekuStickDrop", 1),
         ("Enemy_Dekubaba_Withered", "Enemy_Dekubaba_Withered_DekuStickDrop", 1),
     ];

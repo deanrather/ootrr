@@ -155,7 +155,7 @@ impl Kind {
             1 => 2,
             _ => 4,
         };
-        Kind { of, class, lift: lift as f32, group: flock.min(of.max_per_room.unwrap_or(flock)) }
+        Kind { of, class, lift: lift as f32, group: flock }
     }
 
     pub fn id(&self) -> &'static str {

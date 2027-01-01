@@ -224,6 +224,7 @@ pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
     let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("mega like likes recipe: {e}")))?;
     let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
     let mut ap: fa::Applied = fa::apply_with_cards(&base, &r, rf, have, layers.cards.as_ref()).map_err(|f| E::Msg(f.to_string()))?;
+    m.outs.extend(crate::difficulty::fx::bone_stage(rf, have, &ap.elink_adds)?);
     apply_reskin_pack(&base, &mut ap.entries)?;
     let raw: Vec<u8> = sarc::write(&ap.entries)?;
     let mut near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
@@ -381,7 +382,7 @@ mod tests {
     #[test]
     fn the_clone_adds_own_files_and_clones_three_graphs() {
         let Some((_, b, es)) = built() else { return };
-        for e in b.iter().filter(|e| e.name != actor_file(BASE)) {
+        for e in &b {
             assert_eq!(sarc::get(&es, &e.name).unwrap().data, e.data, "mutated {}", e.name);
         }
         for p in [actor_file(CLASS), table_file(CLASS), life_ref(CLASS), life_file(CLASS), grip_file(CLASS), attack_file(CLASS), model_file(CLASS), move_file(CLASS), present_file(CLASS)] {
@@ -492,20 +493,20 @@ mod tests {
 
     #[test]
     fn the_copy_has_a_quiet_presentation_of_its_own_and_plain_like_likes_keep_their_music() {
-        let Some((_, b, es)) = built() else { return };
-        let link = |from: &[Entry], name: &str| -> String {
-            let y: Byml = Byml::parse(&sarc::get(from, &actor_file(name)).unwrap().data).unwrap();
+        let Some((_, _, es)) = built() else { return };
+        let link = |name: &str| -> String {
+            let y: Byml = Byml::parse(&sarc::get(&es, &actor_file(name)).unwrap().data).unwrap();
             y.root.get("Components").and_then(|c| c.get(bgm::REF)).and_then(|v| v.as_str()).unwrap().trim_start_matches('?').to_string()
         };
-        assert_eq!(link(&b, BASE), present_file(LOUD));
-        assert_eq!(link(&es, CLASS), present_file(CLASS));
+        assert_eq!(link(BASE), present_file(LOUD));
+        assert_eq!(link(CLASS), present_file(CLASS));
         assert!(!bgm::silent(&es, &present_file(LOUD), 0).unwrap());
         assert!(bgm::silent(&es, &present_file(CLASS), 0).unwrap());
         let loud: Byml = Byml::parse(&sarc::get(&es, &present_file(LOUD)).unwrap().data).unwrap();
         assert_eq!(loud.root.get(bgm::BGM).and_then(|v| v.as_str()), Some(bgm::THEME));
         let own: Byml = Byml::parse(&sarc::get(&es, &present_file(CLASS)).unwrap().data).unwrap();
         assert!(own.root.get(bgm::BGM).is_none() && own.root.get(bgm::PARENT).is_none());
-        assert_eq!(bgm::linked(&es).unwrap(), vec![present_file(CLASS)]);
+        assert_eq!(bgm::linked(&es).unwrap(), vec![present_file(LOUD), present_file(CLASS)]);
     }
 
     #[test]

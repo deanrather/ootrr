@@ -248,7 +248,7 @@ pub fn placements_goal_summary(rows: &[Json]) -> Json {
         )
 }
 
-const GOAL_LOCKS: [&str; 2] = ["enemies", "silver_rupees"];
+const GOAL_LOCKS: [&str; 1] = ["enemies"];
 const KEPT: [&str; 4] = ["every guard is kept", "every guard is left", "kept room", "out of scope"];
 
 fn gate_eval<'a>(mk_g: Option<&'a Json>, map: &str, default_is_gate: bool) -> (bool, &'static str, &'a str) {
@@ -310,6 +310,144 @@ pub fn in_goal(rec: Option<&Json>, gy: &str, not_goal: &BS<String>) -> bool {
     }
 }
 
+fn alt_pos_of(rec: Option<&Json>) -> Json {
+    let Some(arr) = rec.and_then(|r| r.get("alt_spot")).and_then(|a| a.get("pos")).and_then(Json::as_arr) else {
+        return Json::Null;
+    };
+    if arr.len() != 3 {
+        return Json::Null;
+    }
+    let mut out: Vec<Json> = Vec::with_capacity(3);
+    for v in arr {
+        let Some(n) = v.as_f64() else {
+            return Json::Null;
+        };
+        out.push(Json::Num((n * 100.0).round() / 100.0));
+    }
+    Json::Arr(out)
+}
+
+fn fit_counts(from: &Tables) -> HM<String, (usize, Vec<String>)> {
+    let mut out: HM<String, (usize, Vec<String>)> = HM::new();
+    let (Some(k_json), Some(p_json)) = (&from.kinds, &from.placements) else {
+        return out;
+    };
+    let Ok(ed) = ootrr_core::enemy_rando::data::Data::parse(&k_json.to_string(), &p_json.to_string(), "{}") else {
+        return out;
+    };
+    let rand_kinds: Vec<(&str, &ootrr_core::enemy_rando::data::Kind)> = ed
+        .kinds
+        .iter()
+        .filter(|(_, k)| k.can_be_randomly_placed)
+        .map(|(n, k)| (n.as_str(), k))
+        .collect();
+    for p in &ed.placements {
+        let mut names: Vec<String> = rand_kinds
+            .iter()
+            .filter(|(n, k)| *n != p.kind.as_str() && ootrr_core::enemy_rando::pose::pose_for(k, p, 1.0).is_ok())
+            .map(|(n, _)| (*n).to_string())
+            .collect();
+        names.sort();
+        let entry: (usize, Vec<String>) = (names.len(), names);
+        if let Some(h) = p.hash {
+            out.insert(format!("{h:016x}"), entry.clone());
+        }
+        out.insert(p.id.to_lowercase(), entry);
+    }
+    out
+}
+
+pub fn kind_fits(from: &Tables, not_goal: &BS<String>, data_dir: Option<&std::path::Path>, kind_name: &str) -> Res<Json> {
+    let (Some(k_json), Some(p_json)) = (&from.kinds, &from.placements) else {
+        return Err(ootrr_core::error::Error::Msg("enemy_kinds.json or enemy_placements.json not loaded".to_string()));
+    };
+    let ed: ootrr_core::enemy_rando::data::Data =
+        ootrr_core::enemy_rando::data::Data::parse(&k_json.to_string(), &p_json.to_string(), "{}")
+            .map_err(|e| ootrr_core::error::Error::Msg(e.to_string()))?;
+    let kind: &ootrr_core::enemy_rando::data::Kind = ed
+        .kind(kind_name)
+        .ok_or_else(|| ootrr_core::error::Error::Msg(format!("unknown enemy kind: {kind_name}")))?;
+
+    let sizes_json: Option<Json> = data_dir
+        .map(|d| d.join("enemy_sizes.json"))
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|s| ootrr_core::json::parse(&s).ok());
+    let kind_tiers: Option<&Json> = sizes_json.as_ref().and_then(|j| j.get("kinds")).and_then(|k| k.get(kind_name));
+    let scale_min: f64 = kind.scale.map_or(0.5, |s| s.min);
+    let scale_max: f64 = kind.scale.map_or(2.0, |s| s.max);
+    let tier_scale = |tier: &str, fallback: f64| -> f64 {
+        kind_tiers
+            .and_then(|t| t.get(tier))
+            .and_then(|e| e.get("scale"))
+            .and_then(Json::as_f64)
+            .unwrap_or(fallback)
+    };
+    let tiers_def: [(&str, f64); 5] = [
+        ("XS", tier_scale("XS", scale_min)),
+        ("S", tier_scale("S", scale_min.sqrt())),
+        ("M", 1.0),
+        ("L", tier_scale("L", scale_max.sqrt())),
+        ("XL", tier_scale("XL", scale_max)),
+    ];
+
+    let mut raw_by_hex: HM<String, &Json> = HM::new();
+    if let Some(arr) = p_json.as_arr() {
+        for r in arr {
+            if let Some(h) = r.get("hash").and_then(Json::as_str) {
+                raw_by_hex.insert(h.to_lowercase(), r);
+            }
+        }
+    }
+    let vanilla_goal: Vec<(&ootrr_core::enemy_rando::data::Placement, String)> = ed
+        .placements
+        .iter()
+        .filter_map(|p| {
+            let h: u64 = p.hash?;
+            let hex: String = format!("{h:016x}");
+            let rec: Option<&Json> = raw_by_hex.get(&hex).copied();
+            let src: &str = rec.and_then(|r| r.get("source")).and_then(Json::as_str).unwrap_or("vanilla");
+            if src != "vanilla" {
+                return None;
+            }
+            if !in_goal(rec, &p.kind, not_goal) {
+                return None;
+            }
+            Some((p, hex))
+        })
+        .collect();
+
+    let total_in_goal: usize = vanilla_goal.len();
+    let mut tiers_out: Vec<Json> = Vec::with_capacity(5);
+    for (tier, sc) in tiers_def {
+        let mut ids: Vec<String> = Vec::new();
+        for (p, hex) in &vanilla_goal {
+            if p.kind != kind_name && ootrr_core::enemy_rando::pose::pose_for(kind, p, sc).is_ok() {
+                ids.push(hex.clone());
+            }
+        }
+        tiers_out.push(
+            Json::obj()
+                .with("tier", tier.into())
+                .with("scale", Json::Num((sc * 1000.0).round() / 1000.0))
+                .with("count", Json::Int(ids.len() as i64))
+                .with("ids", Json::strs(ids.iter().map(String::as_str))),
+        );
+    }
+    Ok(Json::obj()
+        .with("kind", kind_name.into())
+        .with("total_in_goal", Json::Int(total_in_goal as i64))
+        .with("tiers", Json::Arr(tiers_out)))
+}
+
+fn with_fit_fields(row: Json, fit: Option<&(usize, Vec<String>)>) -> Json {
+    match fit {
+        Some((n, kinds)) => row
+            .with("can_fit", Json::Int(*n as i64))
+            .with("can_fit_kinds", Json::strs(kinds.iter().map(String::as_str))),
+        None => row,
+    }
+}
+
 fn with_goal_fields(row: Json, rec: Option<&Json>, gy: &str, in_goal: bool) -> Json {
     let text = |f: &str, or: &'static str| -> Json { rec.and_then(|r| r.get(f)).and_then(Json::as_str).unwrap_or(or).into() };
     row.with("scope", scope_of(rec, gy).into())
@@ -320,6 +458,12 @@ fn with_goal_fields(row: Json, rec: Option<&Json>, gy: &str, in_goal: bool) -> J
         .with("spot_geometry_status", spot_geometry_status_of(rec).into())
         .with("status", placement_status(rec, in_goal).into())
         .with("reason", text("cannot_be_swapped_reason", ""))
+        .with("room", rec.and_then(|r| r.get("room")).cloned().unwrap_or(Json::Null))
+        .with("age", text("age", ""))
+        .with("origin", text("origin", "vanilla"))
+        .with("spot", rec.and_then(|r| r.get("spot")).cloned().unwrap_or(Json::Null))
+        .with("alt_spot_info", rec.and_then(|r| r.get("alt_spot")).and_then(|a| a.get("spot")).cloned().unwrap_or(Json::Null))
+        .with("alt_pos", alt_pos_of(rec))
 }
 
 fn added_row(defs: &[Def], rec: &Json, not_goal: &BS<String>) -> Json {
@@ -341,6 +485,164 @@ fn added_row(defs: &[Def], rec: &Json, not_goal: &BS<String>) -> Json {
     with_goal_fields(row, Some(rec), gy, in_goal(Some(rec), gy, not_goal))
         .with("pos", rec.get("pos").cloned().unwrap_or(Json::Arr(Vec::new())))
         .with("groups", Json::Arr(Vec::new()))
+}
+
+fn hazard_pos(rec: &Json) -> Json {
+    for key in ["pos", "center", "start", "area"] {
+        if let Some(v) = rec.get(key)
+            && v.as_arr().is_some_and(|a| a.len() == 3)
+        {
+            return v.clone();
+        }
+    }
+    Json::Arr(Vec::new())
+}
+
+fn hazard_geom_summary(rec: &Json) -> String {
+    let kind: &str = rec.get("kind").and_then(Json::as_str).unwrap_or("");
+    let num = |k: &str| rec.get(k).and_then(Json::as_f64);
+    let dist_xz = |a: &str, b: &str| -> Option<f64> {
+        let pa: &[Json] = rec.get(a).and_then(Json::as_arr)?;
+        let pb: &[Json] = rec.get(b).and_then(Json::as_arr)?;
+        let dx: f64 = pb.first()?.as_f64()? - pa.first()?.as_f64()?;
+        let dz: f64 = pb.get(2)?.as_f64()? - pa.get(2)?.as_f64()?;
+        Some(dx.hypot(dz))
+    };
+    match kind {
+        "giant_fireball" => {
+            let d: f64 = dist_xz("start", "end").unwrap_or(0.0);
+            let sp: f64 = num("speed").unwrap_or(7.0);
+            let cd: f64 = num("cooldown").unwrap_or(90.0);
+            format!("{d:.1}m, speed {sp:.1}, cd {cd:.0}")
+        }
+        "sliding_spike" => {
+            let d: f64 = dist_xz("start", "end").unwrap_or(0.0);
+            let sp: f64 = num("speed").unwrap_or(6.0);
+            format!("{d:.1}m, speed {sp:.1}")
+        }
+        "orbit_spike" => {
+            let rx: f64 = num("radius_x").unwrap_or(0.0);
+            let rz: f64 = num("radius_z").unwrap_or(0.0);
+            let sp: f64 = num("speed").unwrap_or(6.0);
+            if (rx - rz).abs() < 0.05 {
+                format!("r={rx:.1}m, speed {sp:.1}")
+            } else {
+                format!("{rx:.1}x{rz:.1}m, speed {sp:.1}")
+            }
+        }
+        "flame_wall" => {
+            let yaw: f64 = num("yaw").unwrap_or(0.0);
+            let fake: bool = rec.get("fake").and_then(Json::as_bool).unwrap_or(false);
+            if fake {
+                format!("yaw {yaw:.2}, fake")
+            } else {
+                format!("yaw {yaw:.2}")
+            }
+        }
+        "spinning_blade" => {
+            let sp: f64 = num("speed").unwrap_or(55.0);
+            format!("speed {sp:.1}")
+        }
+        "fireball_storm" => {
+            let n: usize = rec.get("anchors").and_then(Json::as_arr).map_or(0, <[Json]>::len);
+            let iv: f64 = num("interval").unwrap_or(45.0);
+            format!("{n} anchors, every {iv:.0}f")
+        }
+        "roaming_volvagia" => {
+            let sc: f64 = num("scale").unwrap_or(1.0);
+            format!("scale {sc:.2}")
+        }
+        "floor_spikes" => {
+            let yaw: f64 = num("yaw").unwrap_or(0.0);
+            let sc: f64 = num("scale").unwrap_or(1.0);
+            format!("yaw {yaw:.2}, scale {sc:.2}")
+        }
+        _ => String::new(),
+    }
+}
+
+pub fn hazards_summary(doc: Option<&Json>) -> Json {
+    const KINDS_LIST: [&str; 8] = [
+        "giant_fireball",
+        "sliding_spike",
+        "orbit_spike",
+        "flame_wall",
+        "spinning_blade",
+        "fireball_storm",
+        "roaming_volvagia",
+        "floor_spikes",
+    ];
+    let items: &[Json] = doc
+        .and_then(|d| d.get("hazards"))
+        .and_then(Json::as_arr)
+        .unwrap_or(&[]);
+    let mut total: i64 = 0;
+    let mut usable: i64 = 0;
+    let mut unusable: i64 = 0;
+    let mut by_kind: BM<&str, (i64, i64, i64)> = KINDS_LIST.iter().map(|k| (*k, (0, 0, 0))).collect();
+    let mut rows: Vec<Json> = Vec::with_capacity(items.len());
+    for rec in items {
+        let id: &str = rec.get("id").and_then(Json::as_str).unwrap_or("");
+        let kind: &str = rec.get("kind").and_then(Json::as_str).unwrap_or("");
+        let can: bool = rec.get("can_be_used").and_then(Json::as_bool).unwrap_or(false);
+        let reason: Json = rec.get("cannot_be_used_reason").cloned().unwrap_or(Json::Null);
+        let note: Json = rec.get("note").cloned().unwrap_or(Json::Null);
+        let room: Json = rec.get("room").cloned().unwrap_or(Json::Null);
+        let maps: Vec<String> = if let Some(m) = rec.get("map").and_then(Json::as_str) {
+            vec![m.to_string()]
+        } else {
+            rec.get("maps")
+                .and_then(Json::as_arr)
+                .map(|a| a.iter().filter_map(Json::as_str).map(str::to_string).collect())
+                .unwrap_or_default()
+        };
+        let map_label: String = maps.join(", ");
+        total += 1;
+        if can {
+            usable += 1;
+        } else {
+            unusable += 1;
+        }
+        if let Some(entry) = by_kind.get_mut(kind) {
+            entry.0 += 1;
+            if can {
+                entry.1 += 1;
+            } else {
+                entry.2 += 1;
+            }
+        }
+        rows.push(
+            Json::obj()
+                .with("id", id.into())
+                .with("kind", kind.into())
+                .with("map", map_label.as_str().into())
+                .with("maps", Json::strs(maps.iter().map(String::as_str)))
+                .with("room", room)
+                .with("can_be_used", Json::Bool(can))
+                .with("cannot_be_used_reason", reason)
+                .with("note", note)
+                .with("summary", hazard_geom_summary(rec).as_str().into())
+                .with("pos", hazard_pos(rec))
+                .with("record", rec.clone()),
+        );
+    }
+    let mut kind_obj: Json = Json::obj();
+    for k in KINDS_LIST {
+        let (kt, ku, kn): (i64, i64, i64) = by_kind.get(k).copied().unwrap_or((0, 0, 0));
+        kind_obj.put(
+            k,
+            Json::obj()
+                .with("total", Json::Int(kt))
+                .with("can_be_used", Json::Int(ku))
+                .with("cannot_be_used", Json::Int(kn)),
+        );
+    }
+    Json::obj()
+        .with("total", Json::Int(total))
+        .with("can_be_used", Json::Int(usable))
+        .with("cannot_be_used", Json::Int(unusable))
+        .with("by_kind", kind_obj)
+        .with("rows", Json::Arr(rows))
 }
 
 pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save_kinds: bool) -> Res<Json> {
@@ -376,6 +678,7 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
         }
     }
     let has_modkit: bool = modkit_kinds.is_some() || !modkit_placements.is_empty() || !modkit_gates.is_empty();
+    let fits_by_key: HM<String, (usize, Vec<String>)> = fit_counts(from);
 
     let has_goal: bool = from.has_placements_goal();
     let mut kind_counts: BM<String, i64> = BM::new();
@@ -515,16 +818,18 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
                     .with("map_label", human::map_name(&d.base).into())
                     .with("area", d.area.as_str().into())
                     .with("file", file_kind.into());
-                placements.push(
-                    with_goal_fields(row, mk_p, gy, in_goal)
-                        .with("pos", Json::Arr(pos.iter().map(|v| Json::Num((v * 100.0).round() / 100.0)).collect()))
-                        .with("groups", Json::Arr(gkeys)),
-                );
+                let base_row: Json = with_goal_fields(row, mk_p, gy, in_goal)
+                    .with("pos", Json::Arr(pos.iter().map(|v| Json::Num((v * 100.0).round() / 100.0)).collect()))
+                    .with("groups", Json::Arr(gkeys));
+                placements.push(with_fit_fields(base_row, fits_by_key.get(&hex_h)));
             }
         }
     }
 
-    placements.extend(all_rows.iter().filter(|r| r.get("source").and_then(Json::as_str) == Some("extra")).map(|r| added_row(&lib.defs, r, not_goal)));
+    placements.extend(all_rows.iter().filter(|r| r.get("source").and_then(Json::as_str) == Some("extra")).map(|r| {
+        let key: String = r.get("id").and_then(Json::as_str).unwrap_or("").to_lowercase();
+        with_fit_fields(added_row(&lib.defs, r, not_goal), fits_by_key.get(&key))
+    }));
 
     let mut kinds_out: Vec<Json> = Vec::new();
     let mut all_kinds: BM<String, bool> = BM::new();
@@ -592,9 +897,20 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
             })
             .unwrap_or_default();
         let mut kills_obj: Json = Json::obj();
-        for w in ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow", "fire_arrow"] {
-            let field: String = format!("dies_by_{w}");
-            let v: Json = match mk_rec.and_then(|r| r.get(&field)) {
+        for (w, field) in [
+            ("sword", "dies_by_sword"),
+            ("bomb", "dies_by_bomb"),
+            ("boomerang", "dies_by_boomerang"),
+            ("stick", "dies_by_stick"),
+            ("slingshot", "dies_by_slingshot"),
+            ("hammer", "dies_by_hammer"),
+            ("dins_fire", "dies_by_dins_fire"),
+            ("hookshot", "dies_by_hookshot"),
+            ("shield", "dies_by_shield"),
+            ("bow", "dies_by_bow"),
+            ("fire_arrow", "dies_by_fire_arrows"),
+        ] {
+            let v: Json = match mk_rec.and_then(|r| r.get(field)) {
                 Some(Json::Bool(b)) => Json::Bool(*b),
                 _ => Json::Null,
             };
@@ -615,6 +931,8 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
                 .with("movement", movement.into())
                 .with("can_be_randomly_placed", flag(mk_rec, "can_be_randomly_placed").into())
                 .with("can_be_hand_placed", flag(mk_rec, "can_be_hand_placed").into())
+                .with("can_guard", mk_rec.and_then(|r| r.get("can_guard")).and_then(Json::as_bool).unwrap_or(true).into())
+                .with("cannot_guard_reason", mk_rec.and_then(|r| r.get("cannot_guard_reason")).and_then(Json::as_str).unwrap_or("").into())
                 .with("in_goal", in_goal.into())
                 .with("status", status.into())
                 .with("reason", reason.into())
@@ -660,6 +978,19 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
             None => Json::strs(["gates.json"]),
         };
         let graph_key_json: Json = graph_key.map_or(Json::Null, Json::from);
+        let guard_ids_json: Json = Json::strs(guard_ids.iter().copied());
+        let guard_kind_json: Json = crate::gates::enemies(rec).and_then(|e| e.get("guard_kind")).cloned().unwrap_or(Json::Null);
+        let opens_json: Json = rec.get("opens").cloned().unwrap_or(Json::Null);
+        let cannot_use_json: Json = rec.get("cannot_be_used_reason").cloned().unwrap_or(Json::Null);
+        let can_swap: bool = rec.get("can_be_swapped").and_then(Json::as_bool).unwrap_or(false);
+        let cannot_swap_json: Json = rec.get("cannot_be_swapped_reason").cloned().unwrap_or(Json::Null);
+        let room_json: Json = rec.get("room").cloned().unwrap_or(Json::Null);
+        let setting_json: Json = rec.get("setting").cloned().unwrap_or(Json::Null);
+        let special_json: Json = rec.get("special").cloned().unwrap_or(Json::Null);
+        let timed: bool = rec.get("timed").and_then(Json::as_bool).unwrap_or(false);
+        let cameras_json: Json = rec.get("cameras").cloned().unwrap_or(Json::Null);
+        let playtest_json: Json = rec.get("playtest").cloned().unwrap_or(Json::Null);
+        let targets_json: Json = rec.get("targets").cloned().unwrap_or(Json::Arr(Vec::new()));
         gates_out.push(
             Json::obj()
                 .with("id", id.as_str().into())
@@ -667,9 +998,23 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
                 .with("map", map.into())
                 .with("custom", Json::Bool(custom))
                 .with("held", Json::Bool(held))
+                .with("can_be_used", Json::Bool(!held))
+                .with("cannot_be_used_reason", cannot_use_json)
+                .with("can_be_swapped", Json::Bool(can_swap))
+                .with("cannot_be_swapped_reason", cannot_swap_json)
+                .with("opens", opens_json)
                 .with("walls", Json::Int(walls as i64))
                 .with("has_zone", Json::Bool(has_zone))
                 .with("guards", Json::Int(guards as i64))
+                .with("guard_ids", guard_ids_json)
+                .with("guard_kind", guard_kind_json)
+                .with("room", room_json)
+                .with("setting", setting_json)
+                .with("special", special_json)
+                .with("timed", Json::Bool(timed))
+                .with("cameras", cameras_json)
+                .with("playtest", playtest_json)
+                .with("targets", targets_json)
                 .with("in_goal", Json::Bool(in_goal))
                 .with("status", status.into())
                 .with("reason", reason.into())
@@ -685,6 +1030,7 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
         from.no_goal()
     };
     let gates_goal: Json = if from.has_gates_goal() { gates_goal_summary(&modkit_gates) } else { from.no_goal() };
+    let hazards: Json = hazards_summary(from.hazards.as_ref());
     let sources: Json = Json::obj()
         .with("romfs", true.into())
         .with("mod", lib.mods.first().map(|m| Json::from(m.name.as_str())).unwrap_or(Json::Null))
@@ -699,7 +1045,8 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>, can_save
         .with("kinds", Json::Arr(kinds_out))
         .with("placements", Json::Arr(placements))
         .with("groups", Json::Arr(aigroups))
-        .with("gates", Json::Arr(gates_out)))
+        .with("gates", Json::Arr(gates_out))
+        .with("hazards", hazards))
 }
 
 fn set_obj_field(pairs: &mut Vec<(String, Json)>, key: &str, val: Option<Json>) {
@@ -894,7 +1241,7 @@ mod tests {
             ootrr_core::json::parse(&format!(r#"{{"source":"{src}","locks":[{lock}],"can_be_swapped":{can},"cannot_be_swapped_reason":{}}}"#, why.map_or("null".to_string(), |w| format!("\"{w}\"")))).unwrap()
         };
         assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"enemies"}"#, true, None)), "HyruleField", false), (true, "swapped", ""));
-        assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"silver_rupees"}"#, false, Some("the silver rupee shuffle does not handle this room yet"))), "IceCavern", false), (true, "in scope, not yet", "the silver rupee shuffle does not handle this room yet"));
+        assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"silver_rupees"}"#, false, Some("the silver rupee shuffle does not handle this room yet"))), "IceCavern", false), (false, "out of scope", "the silver rupee shuffle does not handle this room yet"));
         assert_eq!(gate_eval(Some(&row("extra", "", false, Some("needs fixing: held"))), "LostWood", false), (true, "needs fixing", "needs fixing: held"));
         assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"enemies"},{"type":"switch"}"#, false, Some("handson-7 FAIL"))), "Jabu", false).1, "needs fixing");
         assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"small_key"}"#, false, Some("not this work"))), "ForestTemple", true), (false, "out of scope", "not this work"));
@@ -1268,6 +1615,37 @@ mod tests {
         assert_eq!(oo.get("vanilla_enemy_exceptions").and_then(Json::as_i64), Some(1));
         assert_eq!(oo.get("extra").and_then(Json::as_i64), Some(1));
         assert_eq!(oo.get("non_enemy_scope").and_then(Json::as_i64), Some(1));
+    }
+
+    #[test]
+    fn hazards_summary_counts_embedded_data_and_per_kind_readiness() {
+        let embedded: Json = ootrr_core::json::parse(ootrr_core::difficulty::hazard_data::JSON).unwrap();
+        let sum: Json = hazards_summary(Some(&embedded));
+        let total: i64 = sum.get("total").and_then(Json::as_i64).unwrap();
+        let usable: i64 = sum.get("can_be_used").and_then(Json::as_i64).unwrap();
+        let unusable: i64 = sum.get("cannot_be_used").and_then(Json::as_i64).unwrap();
+        assert!(total > 0);
+        assert_eq!(usable + unusable, total);
+        let bk: &Json = sum.get("by_kind").unwrap();
+        assert!(bk.get("orbit_spike").is_some());
+        assert!(bk.get("fireball_storm").is_some());
+        assert!(bk.get("roaming_volvagia").is_some());
+        assert!(bk.get("floor_spikes").is_some());
+        assert_eq!(sum.get("rows").and_then(Json::as_arr).map(|r| r.len() as i64), Some(total));
+
+        let mixed: Json = ootrr_core::json::parse(
+            r#"{"version":1,"hazards":[{"id":"a","kind":"sliding_spike","map":"SpiritTemple","room":0,"can_be_used":false,"cannot_be_used_reason":"draft","start":[0,0,0],"end":[4,0,0]},{"id":"b","kind":"flame_wall","map":"FireTemple","room":1,"can_be_used":true,"cannot_be_used_reason":null,"pos":[0,0,0],"yaw":0.5,"fake":true},{"id":"c","kind":"floor_spikes","map":"ShadowTemple","room":5,"can_be_used":true,"cannot_be_used_reason":null,"pos":[1,2,3],"yaw":0.0,"scale":0.8}]}"#,
+        )
+        .unwrap();
+        let msum: Json = hazards_summary(Some(&mixed));
+        assert_eq!(msum.get("total").and_then(Json::as_i64), Some(3));
+        assert_eq!(msum.get("can_be_used").and_then(Json::as_i64), Some(2));
+        assert_eq!(msum.get("cannot_be_used").and_then(Json::as_i64), Some(1));
+        assert_eq!(msum.get("by_kind").and_then(|k| k.get("sliding_spike")).and_then(|k| k.get("cannot_be_used")).and_then(Json::as_i64), Some(1));
+        assert_eq!(msum.get("by_kind").and_then(|k| k.get("floor_spikes")).and_then(|k| k.get("can_be_used")).and_then(Json::as_i64), Some(1));
+        let mrows: &[Json] = msum.get("rows").and_then(Json::as_arr).unwrap();
+        assert_eq!(mrows[1].get("summary").and_then(Json::as_str), Some("yaw 0.50, fake"));
+        assert_eq!(mrows[2].get("summary").and_then(Json::as_str), Some("yaw 0.00, scale 0.80"));
     }
 
     #[test]

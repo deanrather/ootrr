@@ -142,6 +142,10 @@ impl<'a> Budgets<'a> {
         self.heap.put(&p.map, p.age, pos, cost.heap);
     }
 
+    pub(crate) fn put_joints(&mut self, map: &'a str, age: Age, pos: [f64; 3], joints: u32) {
+        self.joints.put(map, age, pos, joints);
+    }
+
     pub(crate) fn swap(&mut self, p: &'a Placement, old: Cost, new: Cost) -> Res<()> {
         self.joints.swap(&p.map, p.age, p.pos, old.joints, new.joints)?;
         self.heap.swap(&p.map, p.age, p.pos, old.heap, new.heap)

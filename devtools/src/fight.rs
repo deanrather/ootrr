@@ -517,7 +517,7 @@ pub(crate) mod tests {
                 .any(|c| {
                     c.get("fields")
                         .and_then(Json::as_arr)
-                        .is_some_and(|fs| fs.iter().any(|f| f.get("key").and_then(Json::as_str) == Some("ActionVerbVariation") && f.get("value").and_then(Json::as_str) == Some("FeintShort")))
+                        .is_some_and(|fs| fs.iter().any(|f| f.get("key").and_then(Json::as_str) == Some("ActionVerbVariation") && f.get("value").and_then(Json::as_str) == Some("Feint")))
                 });
             assert_eq!(has_feint_invoke, expected);
         }
@@ -546,13 +546,33 @@ pub(crate) mod tests {
             assert_eq!(feint.is_some(), expected);
             if let Some(f) = feint {
                 let keys: Vec<&str> = f.get("params").and_then(Json::as_arr).unwrap().iter().filter_map(|p| p.get("key").and_then(Json::as_str)).collect();
-                assert_eq!(keys, ["command", "variation", "chance", "at", "hold", "hold_long", "mode", "react_as", "react_frames"]);
+                assert_eq!(
+                    keys,
+                    [
+                        "command",
+                        "variation",
+                        "chance",
+                        "at",
+                        "hold",
+                        "hold_long",
+                        "mode",
+                        "slow_rate",
+                        "close_within",
+                        "close_weight",
+                        "react_as",
+                        "react_frames",
+                        "react_on",
+                        "cut",
+                        "in_action_root",
+                    ]
+                );
             }
             let cards: &[Json] = v.get("behavior_cards").and_then(Json::as_arr).unwrap();
-            let chain: &Json = cards.iter().find(|c| c.get("id").and_then(Json::as_str) == Some("attack_chain")).unwrap();
-            let steps: &Json = chain.get("params").and_then(Json::as_arr).unwrap().iter().find(|p| p.get("key").and_then(Json::as_str) == Some("steps")).unwrap();
-            assert_eq!(steps.get("type").and_then(Json::as_str), Some("str_list"));
+            assert_eq!(behaviors.iter().any(|b| b.get("card").and_then(Json::as_str) == Some("attack_chain")), expected);
             if !expected {
+                let chain: &Json = cards.iter().find(|c| c.get("id").and_then(Json::as_str) == Some("attack_chain")).unwrap();
+                let steps: &Json = chain.get("params").and_then(Json::as_arr).unwrap().iter().find(|p| p.get("key").and_then(Json::as_str) == Some("steps")).unwrap();
+                assert_eq!(steps.get("type").and_then(Json::as_str), Some("str_list"));
                 normal_views.push(v.clone());
             }
         }
@@ -572,14 +592,15 @@ pub(crate) mod tests {
         let mut rec: Json = jn::parse(SHIPPED).unwrap();
         let delta: Json = jn::parse(r#"[{"op":"override","id":"shockwave","card":"shockwave_hitbox","values":{"hits_enemies":false}}]"#).unwrap();
         rec.put("enhanced", delta);
+        let base_enh: Json = jn::parse(&rc::write(&resolve_enhanced(Some(&d), &rc::parse(SHIPPED).unwrap(), &[]).unwrap())).unwrap();
         let (status, saved): Out = edit(Some(&g), Some(&d), &rec, Some(&[Json::from("shockwave")]), true).unwrap();
         assert_eq!(status, 200, "{saved}");
-        assert_eq!(saved.get("recipe"), Some(&jn::parse(SHIPPED).unwrap()));
+        assert_eq!(saved.get("recipe"), Some(&base_enh));
         let back: Json = view(Some(&g), Some(&d), ENEMY).unwrap().1;
         assert_eq!(back.get("recipe"), Some(&rec));
         let full: Out = edit(Some(&g), Some(&d), &rec, Some(&[]), false).unwrap();
         assert_eq!(full.0, 200);
-        assert_eq!(full.1.get("recipe"), Some(&jn::parse(&SHIPPED.replace("\"hits_enemies\": true", "\"hits_enemies\": false")).unwrap()));
+        assert_eq!(full.1.get("recipe"), Some(&jn::parse(&base_enh.pretty().replace("\"hits_enemies\": true", "\"hits_enemies\": false")).unwrap()));
         let bad: Json = jn::parse(&rec.to_string().replace("hits_enemies\":false", "unknown\":false")).unwrap();
         assert_eq!(save(Some(&g), Some(&d), &bad).unwrap().0, 422);
         assert_eq!(view(Some(&g), Some(&d), ENEMY).unwrap().1.get("recipe"), Some(&rec));

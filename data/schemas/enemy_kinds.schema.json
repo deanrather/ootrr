@@ -11,7 +11,7 @@
     "kind": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "source", "type", "base", "family", "soul", "can_kill", "dies_by_sword", "dies_by_bomb", "dies_by_boomerang", "dies_by_stick", "dies_by_slingshot", "dies_by_hammer", "dies_by_dins_fire", "dies_by_hookshot", "dies_by_shield", "dies_by_bow", "dies_by_fire_arrows", "movement", "anchors", "body", "scale", "needs", "enters_voids", "spawns_alone", "companions", "max_per_room", "joint_count", "heap_bytes", "drops", "outputs", "can_be_randomly_placed", "can_be_hand_placed"],
+      "required": ["name", "source", "type", "base", "family", "soul", "can_kill", "dies_by_sword", "dies_by_bomb", "dies_by_boomerang", "dies_by_stick", "dies_by_slingshot", "dies_by_hammer", "dies_by_dins_fire", "dies_by_hookshot", "dies_by_shield", "dies_by_bow", "dies_by_fire_arrows", "movement", "anchors", "body", "scale", "needs", "enters_voids", "spawns_alone", "companions", "joint_count", "heap_bytes", "drops", "outputs", "can_be_randomly_placed", "can_be_hand_placed"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "rank": { "type": "integer", "minimum": 1, "maximum": 10, "description": "How hard the kind is to fight, 1 (easiest) to 10. The Enemy mix settings weigh kinds by it. A kind with no rank counts as rank 5." },
@@ -72,7 +72,6 @@
         "rides_moving_floor_note": { "type": ["string", "null"], "minLength": 1, "description": "Required when rides_moving_floor is true or false: what was seen, or why the kind is expected to stay aboard." },
         "spawns_alone": { "type": ["boolean", "null"] },
         "companions": { "type": "array", "items": { "type": "string" } },
-        "max_per_room": { "type": ["integer", "null"], "minimum": 1 },
         "joint_count": { "type": "integer", "minimum": 0, "description": "Ragdoll joints one of this kind takes in the game's shared joint table, counting every actor it brings with it: 2 x ragdoll bones - 1 per actor, plus 1 per rider. Enemy_C_ copies take their base kind's value." },
         "heap_bytes": { "type": "integer", "minimum": 0, "description": "Bytes one of this kind takes in the game's 325 MiB actor heap: its InstanceHeapSize in RSDB/ActorInfo of a built mod, plus that of every actor that loads with it (the hands of a Dead Hand, the leaf of a Mad Scrub, the hidden stick drop of a Deku Baba)." },
         "enhanced_heap_bytes": { "type": "integer", "minimum": 0, "description": "Optional. heap_bytes with Enhanced Enemies on, when that is larger." },
@@ -95,6 +94,14 @@
           "description": "Required when can_be_hand_placed is false: what was seen, or \"untested\", or \"still in development\".",
           "type": "string",
           "minLength": 1
+        },
+        "can_guard": {
+          "description": "Optional (default true). False when this kind should not be rolled as a gate guard (e.g. roams too far or annoying).",
+          "type": "boolean"
+        },
+        "cannot_guard_reason": {
+          "description": "Required when can_guard is false: why this kind should not guard gates.",
+          "type": ["string", "null"]
         },
         "ground_lift": {
           "description": "Present when the kind was seen stuck in or under the floor where the randomizer put it at another kind's spot, or when the game puts its body (the physics controller files of its pack, or of its base) only well above a floor: how far above the floor under that spot it is placed instead (metres). A spot higher than that keeps its own height. Missing: the spot's own height.",
@@ -141,6 +148,7 @@
         { "if": { "properties": { "soul_exempt": { "const": true } }, "required": ["soul_exempt"] }, "then": { "required": ["soul_exempt_reason"] } },
         { "if": { "properties": { "can_be_invisible": { "const": false } }, "required": ["can_be_invisible"] }, "then": { "required": ["cannot_be_invisible_reason"] } },
         { "if": { "properties": { "can_be_hand_placed": { "const": false } } }, "then": { "required": ["cannot_be_placed_reason"] } },
+        { "if": { "properties": { "can_guard": { "const": false } }, "required": ["can_guard"] }, "then": { "properties": { "cannot_guard_reason": { "type": "string", "minLength": 1 } }, "required": ["cannot_guard_reason"] } },
         { "if": { "properties": { "can_be_randomly_placed": { "const": true } } }, "then": { "properties": { "can_be_hand_placed": { "const": true } } } },
         { "if": { "properties": { "enters_voids": { "type": "boolean" } } }, "then": { "required": ["enters_voids_note"] } },
         { "if": { "properties": { "enters_water": { "type": "boolean" } }, "required": ["enters_water"] }, "then": { "required": ["enters_water_note"] } },

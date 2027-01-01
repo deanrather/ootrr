@@ -25,7 +25,7 @@ use words::Tt;
 const MODULE_END: &str = ".action.basicattack.module.ainb";
 const FIGHT_END: &str = "_LandBattle.actionseq.root.ainb";
 const NO_ANIMATION: &str = "Missing required animation clip";
-const NOT_READ: &str = "Could not read back the edited fight; showing the unmodified fight";
+const NOT_READ: &str = "Could not read back the edited fight, showing the unmodified fight";
 const FOLLOW: &str = "Aims the shockwave along current facing direction every frame of this action";
 
 pub struct Inputs<'a> {
@@ -1291,7 +1291,7 @@ mod tests {
             }
         }
         eprintln!("{n} fields checked, tried in the cards file: {tried}, tried on the graph cards: {yes:?}");
-        assert_eq!(tried, 5);
+        assert_eq!(tried, 6);
         assert!(yes.iter().all(|y| y.ends_with(".angle") || y.ends_with(".clip") || y.ends_with(".distance")), "{yes:?}");
         assert!(es.len() > 5);
     }
@@ -2101,10 +2101,11 @@ mod tests {
     }
 
     #[test]
-    fn feat_wave2a_six_custom_enemies_open_cleanly_in_view() {
+    fn feat_wave2a_seven_custom_enemies_open_cleanly_in_view() {
         let Some(mut rf) = game() else { return };
-        let recipes: [(&str, usize); 6] = [
+        let recipes: [(&str, usize); 7] = [
             (include_str!("../../../../data/behaviors/Enemy_C_Dodongo.json"), 2),
+            (include_str!("../../../../data/behaviors/Enemy_LikeLike.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_TektiteBlue.json"), 2),
             (include_str!("../../../../data/behaviors/Enemy_C_TektiteRed.json"), 2),
             (include_str!("../../../../data/behaviors/Enemy_C_BubbleBlue.json"), 3),
@@ -2222,7 +2223,7 @@ mod tests {
             (include_str!("../../../../data/behaviors/Enemy_C_MoblinSpear.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_Leever.json"), 4),
             (include_str!("../../../../data/behaviors/Enemy_C_LeeverGiant.json"), 4),
-            (include_str!("../../../../data/behaviors/Enemy_C_Gerudo.json"), 5),
+            (include_str!("../../../../data/behaviors/Enemy_C_Gerudo.json"), 7),
             (include_str!("../../../../data/behaviors/Enemy_C_MoblinClub.json"), 1),
         ];
         let c: Cards = Cards::load().unwrap();
@@ -2254,7 +2255,7 @@ mod tests {
             (include_str!("../../../../data/behaviors/Enemy_C_Anubis.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_FlareDancer.json"), 0),
             (include_str!("../../../../data/behaviors/Enemy_C_MiddleBossLizalfos.json"), 2),
-            (include_str!("../../../../data/behaviors/Enemy_C_BigOcto.json"), 5),
+            (include_str!("../../../../data/behaviors/Enemy_C_BigOcto.json"), 6),
         ];
         let c: Cards = Cards::load().unwrap();
         let n: Names = Names::load().unwrap();
@@ -2324,7 +2325,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_all_42_custom_enemies_have_recipes_and_open_cleanly_in_view() {
+    fn feat_all_43_custom_enemies_have_recipes_and_open_cleanly_in_view() {
         let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
         let customs: Vec<&str> = d
             .kinds
@@ -2332,7 +2333,7 @@ mod tests {
             .filter(|k| k.source == crate::enemy_rando::data::Source::Custom)
             .map(|k| k.id.as_str())
             .collect();
-        assert_eq!(customs.len(), 42, "expected 42 custom enemies, got {}", customs.len());
+        assert_eq!(customs.len(), 48, "expected 48 custom enemies, got {}", customs.len());
         let dir: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../data/behaviors");
         let mut parsed: Vec<Recipe> = Vec::with_capacity(customs.len());
         for id in &customs {

@@ -93,17 +93,25 @@ const add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const eye = () => S.mode === "2d" ? [S.t[0], S.t[1] + 500, S.t[2]] : S.mode === "fly" ? S.t : add(S.t, fwd(), -S.d);
-const FOV = 60 * Math.PI / 180;
+let FOV = 60 * Math.PI / 180;
+function setFov(deg) {
+  const d = Math.max(20, Math.min(120, Number(deg) || 60));
+  FOV = d * Math.PI / 180;
+  const el = $("fov");
+  if (el && String(el.value) !== String(d)) el.value = String(d);
+  if (typeof changed === "function") changed();
+}
+if ($("fov")) $("fov").addEventListener("change", e => setFov(e.target.value));
 function frame() {
-  const w = gl.canvas.width, h = gl.canvas.height;
-  if (S.mode === "2d") {
+  const w = gl.canvas.width, h = gl.canvas.height, pov = window.OwlFlights ? window.OwlFlights.view() : null;
+  if (S.mode === "2d" && !pov) {
     const e = [S.t[0], S.t[1] + 500, S.t[2]], f = [0, -1, 0], r = [cos(S.yaw), 0, -sin(S.yaw)], u = [-sin(S.yaw), 0, -cos(S.yaw)];
     const oh = Math.max(0.5, S.d * Math.tan(FOV / 2)), ow = oh * w / h, near = -4000, far = 6000, sz = 2 / (far - near);
     return { ortho: true, e, f, r, u, w, h, ow, oh, k: 1 / oh, ax: 1 / ow, near, far,
       m: new Float32Array([r[0] / ow, u[0] / oh, f[0] * sz, 0, r[1] / ow, u[1] / oh, f[1] * sz, 0, r[2] / ow, u[2] / oh, f[2] * sz, 0, 0, 0, -(far + near) / (far - near), 1]) };
   }
-  const e = eye(), f = fwd(), r = rightv(), u = upv();
-  const k = 1 / Math.tan(FOV / 2), near = S.mode === "fly" ? 0.1 : Math.max(0.1, S.d * 0.01), far = 12000;
+  const { e, f, r, u } = pov || { e: eye(), f: fwd(), r: rightv(), u: upv() };
+  const k = 1 / Math.tan((pov ? pov.fov : FOV) / 2), near = pov || S.mode === "fly" ? 0.1 : Math.max(0.1, S.d * 0.01), far = 12000;
   return { ortho: false, e, f, r, u, w, h, k, ax: k * h / w, near, far,
     m: new Float32Array([r[0] * k * h / w, u[0] * k, f[0] * (far + near) / (far - near), f[0], r[1] * k * h / w, u[1] * k, f[1] * (far + near) / (far - near), f[1],
       r[2] * k * h / w, u[2] * k, f[2] * (far + near) / (far - near), f[2], 0, 0, -2 * far * near / (far - near), 0]) };
@@ -292,8 +300,10 @@ function draw() {
     gl.uniform1f(G.alpha, mainAlpha); gl.drawArrays(shape, 0, set.n);
     if (mainAlpha < 0.999) { gl.depthMask(true); gl.disable(gl.BLEND); }
   }
+  if (window.OwlFlights) window.OwlFlights.drawLines(F);
   gl.bindVertexArray(null);
   labels(F);
+  if (window.OwlFlights) window.OwlFlights.drawMarks(F, l2);
   drawMinimap(F);
   return drawn;
 }
@@ -370,7 +380,7 @@ function labels(F) {
       l2.beginPath(); l2.arc(mp[0], mp[1], 12 * devicePixelRatio, 0, 7); l2.stroke();
     }
   }
-  drawEnemyDots(F, l2); drawGs(F, l2); drawSilver(F, l2); if (window.LogicEditor && window.LogicEditor.drawUncovered) window.LogicEditor.drawUncovered(F, l2); compass(F); drawLink(F);
+  drawEnemyDots(F, l2); drawGs(F, l2); drawSilver(F, l2); if (typeof drawHazards === "function") drawHazards(F, l2); if (window.LogicEditor && window.LogicEditor.drawUncovered) window.LogicEditor.drawUncovered(F, l2); compass(F); drawLink(F);
   if (S.ground) { const p = project(F, S.ground); if (p) { l2.strokeStyle = "#ff0"; l2.lineWidth = 2 * devicePixelRatio; l2.beginPath(); l2.moveTo(p[0] - 9, p[1]); l2.lineTo(p[0] + 9, p[1]); l2.moveTo(p[0], p[1] - 9); l2.lineTo(p[0], p[1] + 9); l2.stroke(); } }
 }
 const AXES = [[[1, 0, 0], "+X", "#ff8080"], [[0, 1, 0], "+Y", "#9be38a"], [[0, 0, 1], "+Z", "#80b8ff"]];
@@ -446,6 +456,7 @@ async function openMap(name, view, keep) {
   const seq = ++S.seq, began = performance.now();
   if (S.check && !keep) { const c = typeof P !== "undefined" && P.byName.get(S.check); if (!c || !c.maps.includes(name)) S.check = ""; }
   if (typeof svOnMapChange === "function") svOnMapChange("");
+  if (typeof hzOnMapChange === "function") hzOnMapChange("");
   if (window.LogicEditor && window.LogicEditor.onMapChange) window.LogicEditor.onMapChange("");
   if (window.EditorModes && window.EditorModes.onMapChange) window.EditorModes.onMapChange("");
   drop(); S.map = null; S.rows = []; S.shown = []; S.shownSet = new Set(); S.layerMatches = new Map(); S.sel = S.hover = -1; S.ground = null; S.failed = []; S.empty = S.loaded = 0; S.loadMs = 0; S.wait = name; S.water = null; S.waterMap = ""; S.miniBounds = null; S.miniZoom = 1; S.miniArt = null; hideStackPop(); S.stack.list = [];
@@ -466,6 +477,7 @@ async function openMap(name, view, keep) {
   if (!(S.cutOn && S.flOn && S.fl >= S.lo && S.fl < S.cut)) { S.flOn = false; S.fl = S.lo; }
   cutShow(); rebuild(); showMods(); notes(); absentShow(); modeShow(); changed(); needLoc();
   if (typeof svOnMapChange === "function") svOnMapChange(m.name);
+  if (typeof hzOnMapChange === "function") hzOnMapChange(m.name);
   if (window.LogicEditor && window.LogicEditor.onMapChange) window.LogicEditor.onMapChange(m.name);
   if (window.EditorModes && window.EditorModes.onMapChange) window.EditorModes.onMapChange(m.name);
   const mid2 = t => t.tile && m.tiles.length > 1 ? Math.hypot(t.at[0] + 125 - S.t[0], t.at[2] + 125 - S.t[2]) : 0;
@@ -475,7 +487,7 @@ async function openMap(name, view, keep) {
     while (seq === S.seq && todo.length) {
       const ids = todo.splice(0, batch).map(t => t.id);
       let got;
-      try { got = unpackTiles(await get(`/api/tiles?map=${encodeURIComponent(name)}&ids=${encodeURIComponent(ids.join(","))}`, "buffer")); }
+      try { got = await fetchTiles(name, ids, () => seq === S.seq); }
       catch (e) { got = ids.map(id => ({ id, why: e.message })); }
       if (seq !== S.seq) return;
       for (const g of got) {
@@ -1102,6 +1114,8 @@ function status() {
 function hashText() {
   const n = v => +v.toFixed(3), p = new URLSearchParams();
   if (S.map) p.set("map", S.map.name);
+  const flight = window.OwlFlights ? window.OwlFlights.hashId() : "";
+  if (flight) p.set("flight", flight);
   p.set("cam", [S.mode, ...S.t.map(n), n(S.d), n(S.yaw), n(S.pitch)].join(","));
   p.set("show", Object.keys(TAGS).filter(k => k !== "base" && !FIXED.has(k) && S.on[k]).join(","));
   p.set("kinds", KINDS.filter(k => S.on[kindTag(k.id)]).map(k => k.id).join(","));
@@ -1115,6 +1129,14 @@ function hashText() {
   if (S.q) p.set("q", S.q);
   if (S.ltab !== "map") p.set("ltab", S.ltab);
   p.set("label", S.label);
+  if (typeof EM !== "undefined" && EM.open) {
+    p.set("em", "1");
+    if (typeof MV !== "undefined" && MV.picked && MV.picked.size === 1) {
+      const pid = [...MV.picked][0];
+      if (pid) p.set("placement", pid);
+    }
+    if (EM.gsel) p.set("gate", EM.gsel);
+  }
   if (D.on) { p.set("tab", "deps"); if (D.root) p.set("dep", D.root); }
   return "#" + p;
 }
@@ -1150,7 +1172,8 @@ function readHash() {
 }
 function applyMapHash() {
   const h = readHash(); showFilters(); rebuild(); showMods();
-  if (h.map && S.maps.length && (!S.map || h.map !== S.map.name)) openMap(h.map, h.view);
+  if (S.maps.length && window.OwlFlights && window.OwlFlights.wants()) window.OwlFlights.applyHash(h);
+  else if (h.map && S.maps.length && (!S.map || h.map !== S.map.name)) openMap(h.map, h.view);
   else { if (h.view) { Object.assign(S, h.view); modeShow(); cutShow(); touch(); } if (S.sel >= 0) select(S.sel); }
 }
 $("label").append(...Object.entries(LABELS).map(([value, text]) => el("option", { value, textContent: "Names: " + text })));
@@ -1186,18 +1209,17 @@ function pickGround(x, y) {
   const h = pickHit(x, y);
   return h ? h.at : null;
 }
-function pickHit(x, y) {
-  const F = frame();
-  let D, O;
+function screenRay(F, x, y) {
   if (F.ortho) {
     const ox = (x / F.w * 2 - 1) * F.ow, oy = (1 - y / F.h * 2) * F.oh;
-    O = add(add(F.e, F.r, ox), F.u, oy);
-    D = F.f;
-  } else {
-    const dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k;
-    D = add(add(F.f, F.r, dx), F.u, dy);
-    O = F.e;
+    return { o: add(add(F.e, F.r, ox), F.u, oy), d: F.f };
   }
+  const dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k;
+  return { o: F.e, d: add(add(F.f, F.r, dx), F.u, dy) };
+}
+function pickHit(x, y) {
+  const F = frame();
+  const { o: O, d: D } = screenRay(F, x, y);
   let best = 1e9, bn = null, bt = null, bk = -1;
   if (!S.look.mesh) return null;
   for (const t of S.tiles) for (const c of t.chunks) {
@@ -1396,30 +1418,39 @@ function select(i) {
   const lines = stateLines(names); if (lines.length) $("card").querySelector(".row").after(...lines);
   $("card").querySelector(".row").append(...copies(names[0], r.h, r.p));
   if (window.DevTools) {
+    const dt = window.DevTools;
+    const mkNav = (label, href, fn, title) => typeof dt.navLink === "function"
+      ? dt.navLink(label, "dt-linkbtn", href, fn, title)
+      : (() => { const b = el("button", { className: "dt-linkbtn", textContent: label, title: title || "" }); b.addEventListener("click", fn); return b; })();
     const nav = el("div", { className: "row dt-navrow" });
     for (const gi of r.groups || []) {
       const g = S.map && S.map.groups && S.map.groups[gi];
       if (!g || g.k !== "ai") continue;
       const gLbl = g.n ? ((typeof window !== "undefined" && window.HumanNames && window.HumanNames.field(g.n.replace(/\.logic\.module$/, ""))) || g.n) : "AiGroup";
-      const b = el("button", { className: "dt-linkbtn", textContent: "Graph: " + gLbl, title: g.n || "AiGroup" });
-      b.addEventListener("click", () => window.DevTools.openGraph("", { hash: g.h, logic: g.n, map: S.map.area, actorHash: r.h }));
-      nav.append(b);
+      nav.append(mkNav("Graph: " + gLbl, dt.hrefGraph ? dt.hrefGraph("", { map: S.map.area, actorHash: r.h }) : "#", () => dt.openGraph("", { hash: g.h, logic: g.n, map: S.map.area, actorHash: r.h }), "Open AiGroup in Graph (Ctrl+click for new tab)"));
     }
     if (r.n) {
-      const bp = el("button", { className: "dt-linkbtn", textContent: isEnemy(r.n) ? "Graph: Enemy Pack / AI" : "Graph: Actor Pack" });
-      bp.addEventListener("click", () => window.DevTools.openGraphKind(r.n));
-      nav.append(bp);
+      nav.append(mkNav(isEnemy(r.n) ? "Graph: Enemy Pack / AI" : "Graph: Actor Pack", dt.hrefGraphKind ? dt.hrefGraphKind(r.n) : "#", () => dt.openGraphKind(r.n), "Open Actor Pack in Graph (Ctrl+click for new tab)"));
     }
     if (isEnemy(r.n)) {
-      const bd = el("button", { className: "dt-linkbtn", textContent: "Data: Placements" });
-      bd.addEventListener("click", () => window.DevTools.openData("placements", r.h || r.n));
-      nav.append(bd);
+      const qVal = hx || r.h || r.n;
+      nav.append(mkNav("Data: Placement", dt.hrefData ? dt.hrefData("placements", qVal, { exact: true }) : "#", () => dt.openData("placements", qVal, { exact: true }), "Open this placement in Data (Ctrl+click for new tab)"));
+      nav.append(mkNav("Data: Kind", dt.hrefData ? dt.hrefData("kinds", r.n, { exact: true }) : "#", () => dt.openData("kinds", r.n, { exact: true }), "Open this enemy kind in Data (Ctrl+click for new tab)"));
     } else if (r.h && (r.groups || []).length) {
-      const bd = el("button", { className: "dt-linkbtn", textContent: "RomFS: AiGroups" });
-      bd.addEventListener("click", () => window.DevTools.openRomfs("groups", S.map ? S.map.name : ""));
-      nav.append(bd);
+      nav.append(mkNav("RomFS: AiGroups", "#", () => dt.openRomfs("groups", S.map ? S.map.name : "")));
+    }
+    if (rowTags(r).includes("gate") && r.gatename) {
+      nav.append(mkNav("Data: Gate", dt.hrefData ? dt.hrefData("gates", r.gatename, { exact: true }) : "#", () => dt.openData("gates", r.gatename, { exact: true }), "Open this gate in Data (Ctrl+click for new tab)"));
     }
     if (nav.childNodes.length) $("card").querySelector(".row").after(nav);
+  }
+  if (typeof EM !== "undefined" && EM.open && typeof MV !== "undefined" && !S._syncingFromEm && r.h) {
+    const match = (EM.rows || []).find(p => p.hash && (String(p.hash) === String(r.h) || (hx && String(p.hash).toLowerCase() === hx.toLowerCase())));
+    if (match && (!MV.picked || MV.picked.size !== 1 || !MV.picked.has(match.id))) {
+      MV.picked = new Set([match.id]);
+      MV.map = EM.name;
+      if (typeof mvRefresh === "function") mvRefresh();
+    }
   }
   const lk = linkedEl(r); if (lk) $("card").append(lk);
   if (window.CrossMap && window.CrossMap.attachCard && S.map && r.h) {
@@ -1761,6 +1792,7 @@ window.addEventListener("blur", () => keys.clear());
 C.addEventListener("webglcontextlost", e => { e.preventDefault(); fail("The graphics card dropped this page. Reload it."); });
 
 async function loadMaps() {
+  S.seq++; drop(); S.rows = []; S.failed = []; S.empty = 0;
   S.dataReady = false; S.map = null; S.gameSeq++; S.boxes = null; S.boxesWhy = ""; S.loc = null; S.locWhy = "";
   let r;
   try { r = await get("/api/maps"); } catch (e) { fail(`The list of maps can't be read: ${e.message}`); $("maps").textContent = "none"; return false; }

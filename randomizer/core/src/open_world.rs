@@ -6,6 +6,7 @@ pub mod gc_signs;
 pub mod gerudo;
 pub mod guard;
 pub mod kak_gate;
+pub mod king_zora;
 pub mod kokiri;
 pub mod kokiri_gifts;
 pub mod quest_order;
@@ -51,7 +52,7 @@ pub const BED_FLOW: &str = "LinkSleepInBed";
 
 pub const WATER: &str = "Get_StoneOfWater";
 pub const MOVED_EXP: &str = "Get_StoneOfWater_IsAfter_Step06_Exp";
-pub const BACK_STEPS: [&str; 9] = ["Ready", "Step01", "Step02", "Step03", "Step03_Impa", "Step04", "Step05", "Step05_01", "Step06"];
+pub const BACK_STEPS: [&str; 10] = ["Ready", "Step01", "Step02", "Step03", "Step03_Impa", "Step04", "Step05", "Step05_01", "Step06", "Step07"];
 pub const MEET_ZELDA: &str = "HavePlayedEvent.HyruleCastle_Goto_HyruleCastle_MeetZelda";
 pub const BED_SWITCHES: [&str; 3] = ["Event92", "Event187", "Event168"];
 
@@ -308,6 +309,7 @@ pub fn zora_guard(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
 pub fn stage_last(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path) -> Res<()> {
     crate::story_skip::stage_late_file(rf, late, work, WATER_FILE, |raw| flow_edit(raw, |b| guard::guard_steps(b, WATER_FLOW, WATER, &BACK_STEPS, MOVED_EXP, Run::WhenFalse, ZORA_PREFIX).map(|_| ())))?;
     crate::story_skip::stage_late_file(rf, late, work, ARRIVE_FILE, |raw| flow_edit(raw, |b| guard::guard_steps(b, ARRIVE_FLOW, WATER, &BACK_STEPS, MOVED_EXP, Run::WhenFalse, ZORA_PREFIX).map(|_| ())))?;
+    king_zora::stage_late(rf, late, work)?;
     darunia::stage_late(rf, late, work)?;
     trade::stage_late(rf, late, work)?;
     cucco_reset::stage_late(rf, late, work)?;
@@ -355,10 +357,10 @@ pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts) -> Res<Vec<Ou
 /// Writes the event that makes and registers Epona (skips::OWN_EVENT): its new flow file with its
 /// size, and its rows in the event tables. Runs after the late files, which also edit those tables,
 /// and before the analyzed events pass, which lists it as a child of the Ocarina event.
-pub fn write_epona_event(rf: &mut Romfs, pk: &crate::modpack::Pack, rst: &mut Option<crate::rsizetable::Rst>) -> Res<usize> {
+pub fn write_epona_event(rf: &mut Romfs, pk: &crate::modpack::Pack, rst: &mut Option<crate::rsizetable::Rst>, return_talon: bool) -> Res<usize> {
     let root: PB = pk.work.join("romfs");
     let song: Vec<u8> = rf.read_zs(skips::EPONA_FILE)?;
-    let raw: Vec<u8> = skips::own_bytes(&song)?;
+    let raw: Vec<u8> = skips::own_bytes(&song, return_talon)?;
     let z: Vec<u8> = crate::zs::compress_raw(&raw, crate::flow_locations::dict_id(&rf.read(skips::EPONA_FILE)?))?;
     pk.write_romfs(skips::OWN_FILE, &z)?;
     if rst.is_none() {
@@ -579,7 +581,7 @@ pub(crate) mod tests {
         let water: Bf = bf(WATER_FILE);
         let w: &Flow = flow_of(&water, WATER_FLOW);
         let g: Vec<(String, Vec<(u32, String)>)> = guarded(w, ZORA_PREFIX);
-        assert_eq!(g.len(), 9);
+        assert_eq!(g.len(), 10);
         assert!(g.iter().all(|(exp, cs)| exp == MOVED_EXP && cs.iter().any(|(v, _)| *v == 1)));
         let orig: Bf = Bf::parse(&rf.read_zs(WATER_FILE).unwrap()).unwrap();
         assert_eq!(steps(flow_of(&orig, WATER_FLOW), WATER), steps(w, WATER));
@@ -890,7 +892,7 @@ pub(crate) mod tests {
         assert!(at(skips::OWN_FILE).is_file(), "the Epona event flow is written");
         assert_eq!(s.text(ZORA).unwrap(), "closed");
         let water: Bf = Bf::parse(&rf.zs.decompress(&fs::read(at(WATER_FILE)).unwrap()).unwrap()).unwrap();
-        assert_eq!(guarded(flow_of(&water, WATER_FLOW), ZORA_PREFIX).len(), 9, "King Zora stays moved with the fountain closed too");
+        assert_eq!(guarded(flow_of(&water, WATER_FLOW), ZORA_PREFIX).len(), 10, "King Zora stays moved with the fountain closed too");
         let arrive: Bf = Bf::parse(&rf.zs.decompress(&fs::read(at(ARRIVE_FILE)).unwrap()).unwrap()).unwrap();
         assert_eq!(guarded(flow_of(&arrive, ARRIVE_FLOW), ZORA_PREFIX).len(), 2);
         let fire: Bf = Bf::parse(&rf.zs.decompress(&fs::read(at(darunia::FIRE_FILE)).unwrap()).unwrap()).unwrap();

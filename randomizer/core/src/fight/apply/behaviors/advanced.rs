@@ -78,7 +78,7 @@ pub const HP_TIER_GROWTH_PARAMS: &[ParamDef] = &[
     ParamDef { key: "grow_false_prob", title: "Growth Roll False Weight", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.35), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "target_node_idx", title: "Target Query Node Index", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(11), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "target_node_out", title: "Target Query Output Index", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(2), tried: Tried::Yes, choices: &[], note: "" },
-    ParamDef { key: "shrink_reaction_verb", title: "Shrink Reaction Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[ParamDefault::S32(0), ParamDefault::S32(12), ParamDefault::S32(31), ParamDefault::S32(40)], note: "ActionVerb triggered on HP tier shrink (0 = off; e.g. 31 = JumpBack)." },
+    ParamDef { key: "shrink_reaction_verb", title: "Shrink Reaction Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[ParamDefault::S32(0), ParamDefault::S32(12), ParamDefault::S32(31), ParamDefault::S32(40)], note: "ActionVerb triggered on HP tier shrink (0 = off, 31 = JumpBack)." },
 ];
 
 pub const DISCOVER_INTRO_HEAL_PARAMS: &[ParamDef] = &[

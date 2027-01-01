@@ -61,7 +61,7 @@ pub const AREAS: [(&str, &[&str]); 34] = [
 ];
 
 /// How location names start, for a location nothing else knows.
-const PREFIXES: [(&str, &str); 38] = [
+const PREFIXES: [(&str, &str); 41] = [
     ("KF ", "Kokiri Forest"),
     ("LW ", "Lost Woods"),
     ("Deku Theater ", "Lost Woods"),
@@ -81,6 +81,7 @@ const PREFIXES: [(&str, &str); 38] = [
     ("Kak ", "Kakariko Village"),
     ("Graveyard ", "Graveyard"),
     ("DMT ", "Death Mountain Trail"),
+    ("Death Mountain Summit ", "Death Mountain Trail"),
     ("DMC ", "Death Mountain Crater"),
     ("GC ", "Goron City"),
     ("ZR ", "Zora's River"),
@@ -95,6 +96,8 @@ const PREFIXES: [(&str, &str); 38] = [
     ("Water Temple ", "Water Temple"),
     ("Shadow Temple ", "Shadow Temple"),
     ("Spirit Temple ", "Spirit Temple"),
+    ("Child Spirit Temple ", "Spirit Temple"),
+    ("Adult Spirit Temple ", "Spirit Temple"),
     ("Bottom of the Well ", "Bottom of the Well"),
     ("Ice Cavern ", "Ice Cavern"),
     ("Gerudo Training Ground ", "Gerudo Training Ground"),
@@ -190,11 +193,14 @@ fn plain(d: &Data) -> &'static BM<String, &'static str> {
 
 /// The area the catalog, the menu scrubs or the name of a location give.
 fn told(d: &Data, loc: &str) -> Option<&'static str> {
-    crate::scrubs_b::logic::area(loc).and_then(canon).or_else(|| d.cat.by_name(loc).and_then(|l| canon(&l.area))).or_else(|| by_prefix(loc))
+    crate::scrubs_b::logic::area(loc).and_then(canon).or_else(|| d.cat.by_name(loc).and_then(|l| canon(&l.area))).or_else(|| by_prefix(loc)).or_else(|| d.pots.get(loc).and_then(|l| canon(&l.area)))
 }
 
 pub fn area_of(d: &Data, loc: &str) -> Option<String> {
-    told(d, loc).or_else(|| plain(d).get(loc).copied()).map(str::to_string)
+    told(d, loc)
+        .or_else(|| plain(d).get(loc).copied())
+        .or_else(|| rooms(d).get(loc).and_then(|r| of_text(r)))
+        .map(str::to_string)
 }
 
 fn rooms(d: &Data) -> &'static BM<String, String> {
@@ -222,7 +228,11 @@ fn door(seed: &Seed, room: &str) -> Option<&'static str> {
 }
 
 pub fn area_in(d: &Data, seed: &Seed, loc: &str) -> Option<String> {
-    rooms(d).get(loc).and_then(|r| door(seed, r)).and_then(of_text).map(str::to_string).or_else(|| area_of(d, loc))
+    let room: Option<&String> = rooms(d).get(loc);
+    room.and_then(|r| door(seed, r))
+        .and_then(of_text)
+        .map(str::to_string)
+        .or_else(|| area_of(d, loc))
 }
 
 #[cfg(test)]
@@ -329,6 +339,16 @@ mod tests {
         ] {
             assert_eq!(area_of(&d, n).as_deref(), Some(want), "{n}");
         }
+    }
+
+    #[test]
+    fn every_enemy_drop_has_an_area() {
+        let d: Data = Data::load().unwrap();
+        let e: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
+        let drops: Vec<&String> = e.placements.iter().filter(|p| p.region.is_some()).filter_map(|p| p.drop.as_ref()).collect();
+        assert!(!drops.is_empty());
+        let lost: Vec<&String> = drops.into_iter().filter(|n| area_of(&d, n).is_none()).collect();
+        assert!(lost.is_empty(), "no area: {lost:?}");
     }
 
     /// Locations the logic reaches from the neighbouring area. Where they stand, which is what

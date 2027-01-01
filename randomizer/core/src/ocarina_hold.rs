@@ -82,7 +82,7 @@ pub fn chest_form(actor: &str) -> String {
 }
 
 pub fn in_chest(d: &Data, loc: &str) -> bool {
-    loc != crate::slice::treasure::LOC && !crate::slice::chest_targets::is_sale(d, loc) && d.cat.by_name(loc).is_some_and(|l| l.kind == "chest")
+    !crate::slice::chest_targets::is_sale(d, loc) && d.cat.by_name(loc).is_some_and(|l| l.kind == "chest")
 }
 
 /// The item actor whose pickup actor `form` is.
@@ -154,6 +154,11 @@ pub fn after(f: &mut Flow, tier: &str, then: u16) -> Res<u16> {
     push(f, Kind::Action { next, actor: pa, act: px, params: Some(Cont { items: add }) })
 }
 
+pub fn after_saved(f: &mut Flow, tier: &str, then: u16) -> Res<u16> {
+    let save: u16 = crate::autosave::save_then(f, then)?;
+    after(f, tier, save)
+}
+
 const PICK_PREFIX: &str = "OOTRRPickOcarina";
 
 fn push_pick(f: &mut Flow, k: Kind) -> Res<u16> {
@@ -162,68 +167,13 @@ fn push_pick(f: &mut Flow, k: Kind) -> Res<u16> {
     Ok(i)
 }
 
-fn ask_name(f: &mut Flow, value: &str, hit: u16, miss: u16) -> Res<u16> {
-    let (a, q): (u16, u16) = crate::progressive::ensure(f, "GameDataActor", "EventQueryIsGameDataString64")?;
-    let c: Cont = Cont { items: vec![("GameDataName".to_string(), Val::Str(crate::pickup_tiers::NAME.to_string())), ("Index".to_string(), Val::Int(-1)), ("Value".to_string(), Val::Str(value.to_string()))] };
-    push_pick(f, Kind::Switch { actor: a, query: q, cases: vec![crate::bfevfl::Case { val: 0, ev: hit }, crate::bfevfl::Case { val: 1, ev: miss }], params: Some(c) })
-}
-
 fn owns(f: &mut Flow, actor: &str, yes: u16, no: u16) -> Res<u16> {
     let (a, q): (u16, u16) = crate::progressive::ensure(f, "GameDataActor", "EventQueryCheckIsGet")?;
     let c: Cont = Cont { items: vec![("ActorName".to_string(), Val::Str(actor.to_string()))] };
     push_pick(f, Kind::Switch { actor: a, query: q, cases: vec![crate::bfevfl::Case { val: 0, ev: yes }, crate::bfevfl::Case { val: 1, ev: no }], params: Some(c) })
 }
 
-fn settle(f: &mut Flow, next: u16) -> Res<u16> {
-    let (a, x): (u16, u16) = crate::start_state::slot(f, "EventSystemActor", "EventWait")?;
-    let c: Cont = Cont { items: vec![("IsWaitEnd".to_string(), Val::Bool(1)), ("Frames".to_string(), Val::Int(crate::pickup_tiers::SETTLE))] };
-    push_pick(f, Kind::Action { next, actor: a, act: x, params: Some(c) })
-}
-
-pub fn picked_up(d: &Data, seed: &SeedFile) -> bool {
-    seed.placements.iter().any(|(loc, item)| d.family(item) == Some(FAMILY) && crate::slice::tier_order::fixed_spot(d, loc) && !crate::shops::is_loc(loc))
-}
-
 const FAMILY: &str = "Ocarina";
-
-pub fn patch_get(f: &mut Flow, i: usize, name: &str) -> Res<bool> {
-    let then: u16 = match f.events.get(i) {
-        Some(crate::bfevfl::Event { name: n, kind: Kind::Action { next, .. } }) if n == name => *next,
-        _ => return Err(Error::Msg(format!("ocarina: event {i} of {} is not the pouch add {name}, the game files differ", f.name))),
-    };
-    if f.events.iter().any(|e| e.name.starts_with(PICK_PREFIX)) {
-        return Ok(false);
-    }
-    let best: &str = OCARINAS[1];
-    let to_best: u16 = after(f, best, then)?;
-    let to_first: u16 = after(f, OCARINAS[0], then)?;
-    let first_or_best: u16 = owns(f, best, to_best, to_first)?;
-    let hits: [u16; 2] = [settle(f, first_or_best)?, settle(f, to_best)?];
-    let mut miss: u16 = then;
-    for (tier, hit) in OCARINAS.iter().zip(hits).rev() {
-        let idx: usize = crate::progressive::tiers(FAMILY)?.iter().position(|t| t == tier).ok_or(Error::Format("ocarina: the Ocarina chain lost a tier"))?;
-        for n in crate::pickup_tiers::names(FAMILY, idx)?.iter().rev() {
-            miss = ask_name(f, n, hit, miss)?;
-        }
-    }
-    if let Kind::Action { next, .. } = &mut f.events[i].kind {
-        *next = miss;
-    }
-    Ok(true)
-}
-
-pub fn stage(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path, on: bool) -> Res<()> {
-    if !on {
-        return Ok(());
-    }
-    for (flow, i, name) in crate::pickup_tiers::GETS {
-        crate::story_skip::stage_late(rf, late, work, flow, |b| {
-            let f: &mut Flow = b.flows.iter_mut().find(|x| x.name == flow).ok_or_else(|| Error::Msg(format!("ocarina: no {flow} flow")))?;
-            patch_get(f, i, name).map(|_| ())
-        })?;
-    }
-    Ok(())
-}
 
 fn ocarina_form(actor: &str) -> bool {
     tier_of(actor).is_some_and(|t| OCARINAS.contains(&t))
@@ -241,6 +191,10 @@ pub fn sale_events(d: &Data, flows: &[crate::flow_locations::Choice], scrubs: &[
             continue;
         };
         for e in l.edits.iter().filter(|e| e.role == "grant" || e.role == "offer") {
+            // Beside the menu scrubs the crater scrub's own row is wrapped (scrubs_b::shared_gives).
+            if !scrubs.is_empty() && crate::scrubs_b::flow::is_sale(e.index, &e.event) {
+                continue;
+            }
             for file in std::iter::once(&e.file).chain(e.also.iter()) {
                 out.push((file.clone(), e.index, e.event.clone()));
             }
@@ -257,7 +211,7 @@ pub fn sale_events(d: &Data, flows: &[crate::flow_locations::Choice], scrubs: &[
 }
 
 /// After the sale event `i` (named `name`) returns, the best Ocarina the player owns is added like
-/// Saria's gift and equipped ([`after`]), as a picked up Ocarina is ([`patch_get`]). The sale
+/// Saria's gift and equipped ([`after`]), as a picked up Ocarina is (crate::pickup_tiers). The sale
 /// returns whether or not the player bought, so it asks what the player owns: a refused sale only
 /// equips an Ocarina the player already had.
 pub fn follow_sale(f: &mut Flow, i: usize, name: &str) -> Res<()> {
@@ -266,8 +220,8 @@ pub fn follow_sale(f: &mut Flow, i: usize, name: &str) -> Res<()> {
         _ => return Err(Error::Msg(format!("ocarina: event {i} of {} is not the sale {name}, the game files differ", f.name))),
     };
     let best: &str = OCARINAS[1];
-    let to_best: u16 = after(f, best, then)?;
-    let to_first: u16 = after(f, OCARINAS[0], then)?;
+    let to_best: u16 = after_saved(f, best, then)?;
+    let to_first: u16 = after_saved(f, OCARINAS[0], then)?;
     let first: u16 = owns(f, OCARINAS[0], to_first, then)?;
     let ask: u16 = owns(f, best, to_best, first)?;
     if let Kind::Action { next, .. } | Kind::Sub { next, .. } = &mut f.events[i].kind {
@@ -744,40 +698,6 @@ mod pickup_tests {
     }
 
     #[test]
-    fn a_picked_up_ocarina_is_added_like_saria_s_gift_and_equipped() {
-        let root: std::path::PathBuf = ootrr_game::test_romfs::path();
-        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
-            eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", root.display());
-            return;
-        }
-        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();
-        for (flow, i, name) in crate::pickup_tiers::GETS {
-            let mut b = crate::bfevfl::Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{flow}.bfevfl.zs")).unwrap()).unwrap();
-            let f = b.flows.iter_mut().find(|x| x.name == flow).unwrap();
-            let before: Vec<String> = walk(f, i as u16, "Obj_Rupee_Green", &[]);
-            assert!(super::patch_get(f, i, name).unwrap());
-            assert!(!super::patch_get(f, i, name).unwrap());
-            let b = crate::bfevfl::Bf::parse(&b.write().unwrap()).unwrap();
-            let f = b.flows.iter().find(|x| x.name == flow).unwrap();
-            assert_eq!(walk(f, i as u16, "Obj_Rupee_Green", &[]), before, "{flow}");
-            let equip = |t: &str| format!("EventTriggerSetGameDataString64 {t}");
-            let add = |t: &str| format!("EventTriggerAddOrRemovePouchContent {t}");
-            for (n, owned, tier) in [
-                ("Item_Ocarina_Fairy", &[][..], "Item_Ocarina_Fairy"),
-                ("Obj_Ocarina_Fairy", &[][..], "Item_Ocarina_Fairy"),
-                ("Item_Ocarina_Fairy", &["Item_Ocarina_Time"][..], "Item_Ocarina_Time"),
-                ("Obj_Ocarina_TimeLand", &[][..], "Item_Ocarina_Time"),
-                ("Item_Ocarina_Time", &["Item_Ocarina_Fairy"][..], "Item_Ocarina_Time"),
-            ] {
-                let w: Vec<String> = walk(f, i as u16, n, owned);
-                assert_eq!(w.get(1).map(|s| s.as_str()), Some("EventWait"), "{flow} {n} {w:?}");
-                assert_eq!(&w[2..4], [add(tier), equip(tier)], "{flow} {n} {w:?}");
-                assert_eq!(&w[4..], &before[1..], "{flow} {n}");
-            }
-        }
-    }
-
-    #[test]
     fn a_scrub_sale_of_an_ocarina_equips_the_best_ocarina_owned_after_it() {
         let root: std::path::PathBuf = ootrr_game::test_romfs::path();
         if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
@@ -807,8 +727,9 @@ mod pickup_tests {
         let equip = |t: &str| format!("EventTriggerSetGameDataString64 {t}");
         for (_, i, _) in &evs {
             assert_eq!(walk(f, *i as u16, "", &[]), [sale.clone()]);
-            assert_eq!(walk(f, *i as u16, "", &["Item_Ocarina_Fairy"]), [sale.clone(), add("Item_Ocarina_Fairy"), equip("Item_Ocarina_Fairy")]);
-            assert_eq!(walk(f, *i as u16, "", &["Item_Ocarina_Fairy", "Item_Ocarina_Time"]), [sale.clone(), add("Item_Ocarina_Time"), equip("Item_Ocarina_Time")]);
+            let save: String = crate::difficulty::flows::AUTOSAVE.to_string();
+            assert_eq!(walk(f, *i as u16, "", &["Item_Ocarina_Fairy"]), [sale.clone(), add("Item_Ocarina_Fairy"), equip("Item_Ocarina_Fairy"), save.clone()]);
+            assert_eq!(walk(f, *i as u16, "", &["Item_Ocarina_Fairy", "Item_Ocarina_Time"]), [sale.clone(), add("Item_Ocarina_Time"), equip("Item_Ocarina_Time"), save]);
         }
     }
 
@@ -856,7 +777,7 @@ mod pickup_tests {
             let bought: u16 = cases.iter().find(|c| c.val == 0).unwrap().ev;
             let refused: u16 = cases.iter().find(|c| c.val == 1).unwrap().ev;
             assert_eq!(refused, crate::bfevfl::flow::NONE);
-            assert_eq!(walk(f, bought, "", &[]), [format!("EventTriggerAddOrRemovePouchContent {tier}"), format!("EventTriggerSetGameDataString64 {tier}")]);
+            assert_eq!(walk(f, bought, "", &[]), [format!("EventTriggerAddOrRemovePouchContent {tier}"), format!("EventTriggerSetGameDataString64 {tier}"), crate::difficulty::flows::AUTOSAVE.to_string()]);
         }
     }
 

@@ -94,7 +94,7 @@ pub fn buildable(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
         return false;
     }
     if crate::shops::is_loc(name) && p.shops.on() {
-        return crate::shops::rules::class(d, item).is_some_and(|c| c.on(&p.shops, p.songs == Songs::Anywhere)) || crate::boss_souls::active(p.souls, item) || p.silver && crate::slice::silver::is_item(item) || crate::enemy_souls::is_item(item) && crate::gold_souls::active(p.enemy_souls, p.gold_souls, item);
+        return crate::shops::rules::class(d, item).is_some_and(|c| c.on(&p.shops, p.songs == Songs::Anywhere)) || crate::boss_souls::active(p.souls, item) || p.silver && crate::slice::silver::is_item(item) || crate::enemy_souls::is_item(item) && crate::gold_souls::active(p.enemy_souls, p.gold_souls, item) || crate::enemy_health_bars::item::active(p.qol.enemy_health_bars, item);
     }
     if let Some(ok) = crate::slice::skulls::accepts(d, w, it, l).filter(|_| p.skulls != crate::slice::skulls::Mode::Off) {
         return ok;
@@ -490,7 +490,7 @@ pub(crate) fn prepare_by(d: &Data, s: &Settings, seed: &str, plando: &[Entry], e
     let bosses: Option<crate::boss_shuffle::Pairing> = crate::boss_shuffle::choose(s, &mut w, seed, &base, &pk.free, gates.as_ref())?;
     let grottos: Option<crate::grotto_shuffle::Pairing> = crate::grotto_shuffle::choose(s, &mut w, seed, &base, &pk.free)?;
     let spawn: Option<crate::spawn::Roll> = if p.spawn && p.no_logic {
-        let mut real: World = crate::slice::no_logic::real_world(d, &p, lay.as_ref(), seed, gates.as_ref(), None)?;
+        let mut real: World = crate::slice::no_logic::real_world(d, &p, lay.as_ref(), seed, enemies, gates.as_ref(), None)?;
         crate::spawn::choose_blind(true, &mut w, &mut real, seed, p.age == crate::start_age::Age::Adult)?
     } else {
         crate::spawn::choose(p.spawn, &mut w, seed, &base, &pk.free, p.age == crate::start_age::Age::Adult)?
@@ -558,6 +558,10 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
     }
     if p.enemy_souls || p.gold_souls {
         let n: Vec<String> = crate::enemy_souls::pool::add(d, w, p, free, &mut base, seed)?;
+        p.notes.extend(n);
+    }
+    if p.qol.enemy_health_bars.shuffled() {
+        let n: Vec<String> = crate::enemy_health_bars::item::add(d, w, p, free, &mut base)?;
         p.notes.extend(n);
     }
     if p.rewards.trade {
@@ -778,7 +782,7 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
     // which changes nothing, and the assumed fill cannot place them since the logic counts
     // hearts. They keep their own spots.
     // No Logic with the lockout guard: the real (glitchless) world judges each fill.
-    let real: Option<World> = if p.lockout_guard { Some(crate::slice::no_logic::real_world(d, &p, lay.as_ref(), seed, gates.as_ref(), spawn.as_ref())?) } else { None };
+    let real: Option<World> = if p.lockout_guard { Some(crate::slice::no_logic::real_world(d, &p, lay.as_ref(), seed, &enemies, gates.as_ref(), spawn.as_ref())?) } else { None };
     let mut guarded: u32 = 0;
     let got: Placement = loop {
         let g: Placement = if pk.free.is_empty() || hearts_only {
@@ -975,6 +979,9 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
             }
         }
         t.push_str(&ep::spoiler(&foes));
+        if p.difficulty.extra_darkness > 0 {
+            t.push_str(&crate::difficulty::darkness::spoiler(seed, p.difficulty.extra_darkness)?);
+        }
         if let Some(g) = &grottos {
             t.insert_str(0, &crate::grotto_shuffle::spoiler(g));
         }
@@ -1871,11 +1878,7 @@ pub(crate) mod tests {
         let fire: Vec<(String, String)> = crate::open_world::rolling_goron::new_game().enums;
         assert!(off_state.steps == owl && off_state.enums == fire && off_state.bgm);
         assert_eq!(off_state.items, vec![crate::open_world::zelda::OWL_ITEM.to_string()]);
-        let seen: usize = off_state.flags.iter().filter(|(n, _)| n.starts_with(crate::start_state::VISIT)).count();
-        // Hyrule Field's visit is one of the always-on field intro flags; the other 14 come from
-        // the played first-visit scenes.
-        assert_eq!(seen, 15);
-        assert_eq!(off_state.flags.len(), crate::start_state::FIRST_VISIT.len() + crate::story_skip::TEMPLE_FLAGS.len() + crate::story_skip::OWL_FLAGS.len() + crate::key_log::start_ops().flags.len() + crate::open_world::zelda::new_game(true).flags.len() + crate::open_world::rolling_goron::new_game().flags.len() + crate::open_world::gc_signs::new_game().flags.len() + seen - 1);
+        assert_eq!(off_state.flags.len(), crate::start_state::FIRST_VISIT.len() + crate::story_skip::TEMPLE_FLAGS.len() + crate::story_skip::OWL_FLAGS.len() + crate::key_log::start_ops().flags.len() + crate::open_world::zelda::new_game(true).flags.len() + crate::open_world::rolling_goron::new_game().flags.len() + crate::open_world::gc_signs::new_game().flags.len());
         // Zelda's Letter is in the pool and may go anywhere: a skipped check hands out what the
         // seed put there, an unshuffled one its vanilla item.
         let mut bare: SeedFile = g.seed_file.clone();
@@ -2785,14 +2788,14 @@ pub(crate) mod tests {
             ("child vanilla", "b", 0x3233_ef5c_1c12_f60a),
             ("child vanilla", "c", 0x90dd_fd37_85e7_05e0),
             ("child vanilla, songs own, chests off, keys vanilla", "a", 0x6d6f_159f_169e_be80),
-            ("child vanilla, songs own, chests off, keys vanilla", "b", 0x0609_03f7_0fd2_1def),
-            ("child vanilla, songs own, chests off, keys vanilla", "c", 0xf068_7c4e_8031_75f4),
+            ("child vanilla, songs own, chests off, keys vanilla", "b", 0xadd6_45ce_ccfd_457c),
+            ("child vanilla, songs own, chests off, keys vanilla", "c", 0x4c67_af5f_8168_6435),
             ("adult open", "a", 0x220f_c570_4d0e_721b),
             ("adult open", "b", 0x3b38_0550_3b71_289d),
             ("adult open", "c", 0xd99b_d712_a54d_bb4c),
-            ("adult open, songs anywhere, chests off, keys vanilla", "a", 0x39c8_71fa_bc04_8816),
-            ("adult open, songs anywhere, chests off, keys vanilla", "b", 0x3451_a9c3_4029_5627),
-            ("adult open, songs anywhere, chests off, keys vanilla", "c", 0xcbf7_e1d6_e43a_a4f3),
+            ("adult open, songs anywhere, chests off, keys vanilla", "a", 0x8617_11bc_f6bf_ef33),
+            ("adult open, songs anywhere, chests off, keys vanilla", "b", 0x1772_9088_ee7c_c661),
+            ("adult open, songs anywhere, chests off, keys vanilla", "c", 0x5da5_2bd4_b563_2cc4),
             ("adult song only", "a", 0x8662_0c68_ade6_2269),
             ("adult song only", "b", 0x2ed8_6dfb_70b2_9a14),
             ("adult song only", "c", 0x9444_46db_5ee7_a8ce),

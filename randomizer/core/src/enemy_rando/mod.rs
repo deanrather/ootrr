@@ -1,6 +1,5 @@
 pub mod budgets;
 pub mod data;
-pub mod door_locks;
 #[cfg(test)]
 mod fit_cases;
 pub mod gate_lock;

@@ -1,26 +1,25 @@
-mod action_cap;
 mod advanced;
 mod anubis;
-mod arrow_dodge;
 mod back_walk;
 pub(crate) mod chains;
 mod combat;
+mod creep;
 mod feints;
 mod flight;
-mod flying_aggression;
-mod ground_field;
 #[cfg(test)]
 mod keese;
 mod miniboss;
-mod overhead;
 mod poe;
 mod projectile;
+mod retreat;
 mod ride;
-mod selector_row;
 mod skulltula;
 mod spin;
 mod steer;
 mod void_guard;
+mod weapon_vfx;
+#[cfg(test)]
+mod wolfos;
 
 pub(crate) use combat::can_apply_friendly_fire;
 pub use feints::{clear_on_enter, until};
@@ -134,6 +133,12 @@ const SLOPE_PARAMS: &[ParamDef] = &[
     ParamDef { key: "ray_y_offset", title: "Ray Start Y Offset", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "bone_name", title: "Ray Cast Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Root"), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "allow_stranding", title: "Allow Stranding", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "fitting_method", title: "Fitting Method Hash", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "front_left_bone", title: "Front Left Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "front_right_bone", title: "Front Right Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "back_left_bone", title: "Back Left Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "back_right_bone", title: "Back Right Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "cct_height_step", title: "CCT Prism HeightStep", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const INDOOR_PARAMS: &[ParamDef] = &[
@@ -186,7 +191,7 @@ const BUBBLE_FREE_FLIGHT_AI_PARAMS: &[ParamDef] = &[
 
 const KNIGHT_WAKE_PARAMS: &[ParamDef] = &[
     ParamDef { key: "key", title: "Wake Blackboard Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("OotrrKnightWake"), tried: Tried::Yes, choices: &[], note: "" },
-    ParamDef { key: "mode", title: "Wake Mode", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("awake"), tried: Tried::Yes, choices: &[ParamDefault::Str("awake"), ParamDefault::Str("asleep")], note: "awake = wakes immediately; asleep = stays seated until Link enters Wake Radius." },
+    ParamDef { key: "mode", title: "Wake Mode", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("awake"), tried: Tried::Yes, choices: &[ParamDefault::Str("awake"), ParamDefault::Str("asleep")], note: "awake = wakes immediately, asleep = stays seated until Link enters Wake Radius." },
     ParamDef { key: "radius", title: "Wake Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(9.0), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "bone_name", title: "Center Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Spine_2"), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "init_val", title: "Default Awake", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
@@ -349,6 +354,14 @@ const WALLMASTER_FREE_ROAM_PARAMS: &[ParamDef] = &[
     ParamDef { key: "lift_hide_fade_frame", title: "Lift Hide Fade Frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
+const TAILPASARAN_LAND_MODE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "idle_as", title: "Idle AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Move"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "enable_tail_physics", title: "Live Tail Physics In Idle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "disable_ground_dive", title: "Disable Underground Dive Cycle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "vulnerable_while_idle", title: "Vulnerable While Idle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "roam_while_idle", title: "Roam In Circles While Idle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+];
+
 pub const CARDS: &[BehaviorCardDef] = &[
     chains::CARD,
     feints::CARD,
@@ -357,7 +370,9 @@ pub const CARDS: &[BehaviorCardDef] = &[
     skulltula::CARD,
     skulltula::WEB_SLAM_CARD,
     back_walk::CARD,
-    arrow_dodge::CARD,
+    anubis::RITES,
+    retreat::CARD,
+    creep::CARD,
     ride::CARD,
     void_guard::CARD,
     BehaviorCardDef {
@@ -616,13 +631,6 @@ pub const CARDS: &[BehaviorCardDef] = &[
         heap_extra: 0,
     },
     BehaviorCardDef {
-        id: "moblin_open_arena",
-        name: "Moblin Open Arena",
-        summary: "Bypass Spear Moblin's 2 m rail-distance aggro gate in Patrol and disable rail-steer and rail-snap warps in RushAttack.",
-        params: combat::MOBLIN_OPEN_ARENA_PARAMS,
-        heap_extra: 0,
-    },
-    BehaviorCardDef {
         id: "ignore_sand_surface_check",
         name: "Ignore Sand Surface Check",
         summary: "Cut QueryPhysicsIsMaterialContactToSphere checks across Leever action and LandBattle graphs so Leevers fight off sand.",
@@ -793,9 +801,16 @@ pub const CARDS: &[BehaviorCardDef] = &[
     BehaviorCardDef {
         id: "wall_orbit_reversal",
         name: "Wall-Hit Orbit Reversal",
-        summary: "Watch for wall hits during orbit movement with a cooldown, randomize MoveRadius, and toggle IsTurn so orbiting enemies do not pin into walls.",
+        summary: "Watch for wall hits, and optionally for Link close in front, during orbit movement with a cooldown, randomize the orbit radius on wall hits, and toggle IsTurn so the enemy turns around.",
         params: miniboss::WALL_ORBIT_REVERSAL_PARAMS,
         heap_extra: 0,
+    },
+    BehaviorCardDef {
+        id: "donut_orbit",
+        name: "Donut Orbit",
+        summary: "Pick a new random orbit radius every few seconds, ramp MoveRadius toward it, and steer outward while inside the circle so the enemy sweeps a donut-shaped path.",
+        params: miniboss::DONUT_ORBIT_PARAMS,
+        heap_extra: 0x8000,
     },
     BehaviorCardDef {
         id: "damage_guard_tuning",
@@ -825,26 +840,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
         params: combat::GAMEDATA_INT_GTE_PARAMS,
         heap_extra: 0,
     },
-    BehaviorCardDef {
-        id: "element_immunity",
-        name: "Element Immunity (Fire / Ice / Electric)",
-        summary: "Take no damage from one element, and for fire no flinch, through private DamageParameters and InterruptSeqParam copies.",
-        params: combat::ELEMENT_IMMUNITY_PARAMS,
-        heap_extra: 0,
-    },
-    BehaviorCardDef {
-        id: "paralyze_sprint",
-        name: "Paralyze Sprint",
-        summary: "Route ActionRoot Walk into BasicAttack while the target has a bad condition such as SleepParalysis.",
-        params: combat::PARALYZE_SPRINT_PARAMS,
-        heap_extra: 0x4000,
-    },
     projectile::CARD,
-    overhead::CARD,
-    action_cap::CARD,
-    flying_aggression::CARD,
-    ground_field::CARD,
-    selector_row::CARD,
     BehaviorCardDef {
         id: "handed_swings",
         name: "Handed Swings",
@@ -857,6 +853,21 @@ pub const CARDS: &[BehaviorCardDef] = &[
         name: "Attack Permission Limit",
         summary: "Set AttackPermissionLimit on LandBattle RangeKeepMove action sequences so nearby packmates take turns attacking.",
         params: combat::ATTACK_PERMISSION_LIMIT_PARAMS,
+        heap_extra: 0,
+    },
+    weapon_vfx::CARD,
+    BehaviorCardDef {
+        id: "skullwalltula_floor_mode",
+        name: "Skullwalltula Floor Mode",
+        summary: "Switches a Skullwalltula to ground physics, remaps crawl animations to Move/Turn_L, and replaces the wall schedule with active floor chasing and dash-lunge attacks.",
+        params: combat::SKULLWALLTULA_FLOOR_MODE_PARAMS,
+        heap_extra: 0,
+    },
+    BehaviorCardDef {
+        id: "tailpasaran_land_mode",
+        name: "Tailpasaran Land Mode",
+        summary: "Give land-placed Tailpasarans an animated idle with live tail physics, remove underground flip/dive/wait/appear phases, and allow idle ranged hits.",
+        params: TAILPASARAN_LAND_MODE_PARAMS,
         heap_extra: 0,
     },
 ];
@@ -893,7 +904,7 @@ pub fn category_of(id: &str) -> &'static str {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") || id.contains("moving_floor") || id.contains("void_jump") {
         "Movement & Terrain"
-    } else if id == "feint" || id == "selector_row" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
+    } else if id == "feint" || id == "weapon_vfx" || id == "retreat_on_hit" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
     } else if id.contains("boss") || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
         "Boss & Miniboss"
@@ -938,8 +949,11 @@ pub fn check_card(card: &str, values: &[(String, J)]) -> Result<(), Refusal> {
     if card == back_walk::CARD.id {
         back_walk::check_values(values)?;
     }
-    if card == arrow_dodge::CARD.id {
-        arrow_dodge::check_values(values)?;
+    if card == retreat::CARD.id {
+        retreat::check_values(values)?;
+    }
+    if card == creep::CARD.id {
+        creep::check_values(values)?;
     }
     Ok(())
 }
@@ -1039,16 +1053,14 @@ pub(super) fn apply(
         "feint" => feints::apply(base_pack, rf, n, st, at, values),
         "spin_attack" => spin::apply(base_pack, rf, n, st, at, values),
         "projectile_attack" => projectile::apply(base_pack, rf, n, st, at, values),
-        "overhead_strike" => overhead::apply(base_pack, rf, n, st, at, values),
-        "action_cap" => action_cap::apply(base_pack, rf, n, st, at, values),
-        "flying_aggression" => flying_aggression::apply(base_pack, rf, n, st, at, values),
-        "ground_field" => ground_field::apply(base_pack, rf, n, st, at, values),
-        "selector_row" => selector_row::apply(base_pack, rf, n, st, at, values),
+        "weapon_vfx" => weapon_vfx::apply(base_pack, rf, n, st, at, values),
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
         "skulltula_fake_retreat" => skulltula::apply(base_pack, n, st, at, values),
         "skulltula_web_slam" => skulltula::apply_web_slam(base_pack, n, st, at, values),
         "back_walk" => back_walk::apply(base_pack, rf, n, st, at, values),
-        "arrow_dodge" => arrow_dodge::apply(base_pack, rf, n, st, at, values),
+        "anubis_rites" => anubis::apply_rites(base_pack, rf, n, st, at, values),
+        "retreat_on_hit" => retreat::apply(base_pack, rf, n, st, at, values),
+        "creep_attack" => creep::apply(base_pack, rf, n, st, at, values),
         "ride_moving_floor" => ride::apply(base_pack, rf, n, st, at),
         "void_jump_guard" => void_guard::apply(def, base_pack, rf, n, st, at, values, notes),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
@@ -1115,11 +1127,9 @@ pub(super) fn apply(
         "poe_big_free_roam" => poe::apply_poe_big_free_roam(def, base_pack, rf, n, st, at, values),
         "poe_strip_death_drops" => poe::apply_poe_strip_death_drops(def, base_pack, rf, n, st, at, values),
         "charge_stop_distance" => combat::apply_charge_stop_distance(def, base_pack, n, st, at, values),
-        "moblin_open_arena" => combat::apply_moblin_open_arena(def, base_pack, n, st, at, values),
         "ignore_sand_surface_check" => combat::apply_ignore_sand_surface_check(def, base_pack, rf, n, st, at, values, notes),
         "leever_chase_fix" => combat::apply_leever_chase_fix(def, base_pack, rf, n, st, at, values),
         "gerudo_open_battle" => combat::apply_gerudo_open_battle(def, base_pack, n, st, at, values),
-        "land_battle_stance" => combat::apply_land_battle_stance(def, base_pack, n, st, at, values),
         "custom_ground_drop" => combat::apply_custom_ground_drop(def, base_pack, rf, n, st, at, values),
         "anubis_home_symmetry" => miniboss::apply_anubis_home_symmetry(def, base_pack, n, st, at, values),
         "reroute_brain" => miniboss::apply_reroute_brain(def, base_pack, n, st, at, values),
@@ -1138,8 +1148,6 @@ pub(super) fn apply(
         "shockwave_hitbox" => combat::apply_shockwave_hitbox(def, base_pack, rf, n, st, at, values),
         "can_hurt_other_enemies" => combat::apply_can_hurt_other_enemies(def, base_pack, rf, n, st, at, values),
         "attack_element" => combat::apply_attack_element(def, base_pack, n, st, at, values),
-        "element_immunity" => combat::apply_element_immunity(def, base_pack, n, st, at, values),
-        "paralyze_sprint" => combat::apply_paralyze_sprint(def, base_pack, n, st, at, values),
         "fire_breath_clearance" => combat::apply_fire_breath_clearance(def, base_pack, n, st, at, values),
         "attach_shooter_projectile" => combat::apply_attach_shooter_projectile(def, base_pack, rf, n, st, at, values),
         "shooter_move" => combat::apply_shooter_move(def, base_pack, rf, n, st, at, values),
@@ -1148,7 +1156,11 @@ pub(super) fn apply(
         "handed_swings" => combat::apply_handed_swings(def, base_pack, n, st, at, values),
         "attack_permission_limit" => combat::apply_attack_permission_limit(def, base_pack, n, st, at, values),
         "wall_orbit_reversal" => miniboss::apply_wall_orbit_reversal(def, base_pack, n, st, at, values),
+        "donut_orbit" => miniboss::apply_donut_orbit(def, base_pack, n, st, at, values),
         "damage_guard_tuning" => miniboss::apply_damage_guard_tuning(def, base_pack, rf, n, st, at, values),
+        "skullwalltula_floor_mode" => combat::apply_skullwalltula_floor_mode(def, base_pack, rf, n, st, at, values),
+        "tailpasaran_land_mode" => apply_tailpasaran_land_mode(def, base_pack, n, st, at, values),
+        "land_battle_stance" => combat::apply_land_battle_stance(def, base_pack, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
@@ -1165,6 +1177,38 @@ fn apply_slope_alignment(def: &BehaviorCardDef, base_pack: &[Entry], rf: &mut Ro
     let ray_y_offset: f32 = param_f32(def, values, "ray_y_offset", at)?;
     let bone_name: String = param_str(def, values, "bone_name", at)?;
     let allow_stranding: bool = param_bool(def, values, "allow_stranding", at)?;
+    let fitting_method: i32 = param_s32(def, values, "fitting_method", at)?;
+    let front_left_bone: String = param_str(def, values, "front_left_bone", at)?;
+    let front_right_bone: String = param_str(def, values, "front_right_bone", at)?;
+    let back_left_bone: String = param_str(def, values, "back_left_bone", at)?;
+    let back_right_bone: String = param_str(def, values, "back_right_bone", at)?;
+    let cct_height_step: f32 = param_f32(def, values, "cct_height_step", at)?;
+    let bones: [(&str, String); 4] = [
+        ("BackLeftBoneName", back_left_bone),
+        ("BackRightBoneName", back_right_bone),
+        ("FrontLeftBoneName", front_left_bone),
+        ("FrontRightBoneName", front_right_bone),
+    ];
+    let set_bones: usize = bones.iter().filter(|(_, v)| !v.is_empty()).count();
+    let has_method: bool = fitting_method != 0;
+    if (set_bones != 0 && set_bones != 4) || (has_method != (set_bones == 4)) {
+        return Err(Refusal::new(
+            Kind::BadValue,
+            "slope_alignment requires fitting_method and all four foot bones together, or none",
+        )
+        .at_change(at)
+        .at_card(def.id)
+        .into());
+    }
+    if cct_height_step < 0.0 {
+        return Err(Refusal::new(
+            Kind::BadValue,
+            format!("slope_alignment.cct_height_step must be >= 0, got {cct_height_step}"),
+        )
+        .at_change(at)
+        .at_card(def.id)
+        .into());
+    }
     if !base_pack.iter().any(|e| e.name.ends_with(SLOPE_EXT)) {
         let donor: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(SLOPE_DONOR))?)?;
         let dlen: usize = donor
@@ -1175,26 +1219,87 @@ fn apply_slope_alignment(def: &BehaviorCardDef, base_pack: &[Entry], rf: &mut Ro
             .len();
         st.add_peer(SLOPE_DONOR_FILE.to_string(), dlen);
     }
-    let y: By = By {
-        root: Nd::Map(vec![
-            ("ApplyToPitch".to_string(), Nd::Bool(true)),
-            ("ApplyToRoll".to_string(), Nd::Bool(true)),
-            ("IsAllowStranding".to_string(), Nd::Bool(allow_stranding)),
-            ("IsDefaultEnable".to_string(), Nd::Bool(true)),
-            ("IsDisableInEvent".to_string(), Nd::Bool(true)),
-            ("LerpRatioUntilFit".to_string(), Nd::F32(lerp_ratio)),
-            ("MaxPitchDegree".to_string(), Nd::F32(max_pitch_deg)),
-            ("MaxRollDegree".to_string(), Nd::F32(max_roll_deg)),
-            ("RayCastBoneName".to_string(), Nd::Str(bone_name)),
-            ("RayCastLength".to_string(), Nd::F32(ray_len)),
-            ("RayCastStartPosYOffset".to_string(), Nd::F32(ray_y_offset)),
-        ]),
-        version: 7,
-        big: false,
-    };
+    let mut fields: Vec<(String, Nd)> = vec![
+        ("ApplyToPitch".to_string(), Nd::Bool(true)),
+        ("ApplyToRoll".to_string(), Nd::Bool(true)),
+        ("IsAllowStranding".to_string(), Nd::Bool(allow_stranding)),
+        ("IsDefaultEnable".to_string(), Nd::Bool(true)),
+        ("IsDisableInEvent".to_string(), Nd::Bool(true)),
+        ("LerpRatioUntilFit".to_string(), Nd::F32(lerp_ratio)),
+        ("MaxPitchDegree".to_string(), Nd::F32(max_pitch_deg)),
+        ("MaxRollDegree".to_string(), Nd::F32(max_roll_deg)),
+        ("RayCastBoneName".to_string(), Nd::Str(bone_name)),
+        ("RayCastLength".to_string(), Nd::F32(ray_len)),
+        ("RayCastStartPosYOffset".to_string(), Nd::F32(ray_y_offset)),
+    ];
+    if has_method {
+        fields.push(("FittingMethod".to_string(), Nd::U32(fitting_method as u32)));
+        for (k, v) in bones {
+            fields.push((k.to_string(), Nd::Str(v)));
+        }
+    }
+    fields.sort_by(|a, b| a.0.cmp(&b.0));
+    let y: By = By { root: Nd::Map(fields), version: 7, big: false };
     let sf: String = slope_file(&n.enemy);
     st.bymls.insert(sf.clone(), (sf.clone(), y));
     st.set_actor_ref(SLOPE_REF, &sf);
+    if cct_height_step > 0.0 {
+        let actor: String = pk::actor_file(&n.base);
+        let phys_src: String = refd_opt(base_pack, &actor, &format!("Components/{PHYSICS_REF}"))
+            .ok_or_else(|| E::Msg(format!("slope_alignment: {} has no {PHYSICS_REF}", n.base)))?;
+        let mut phys_by: By = By::parse(&find_entry(base_pack, &phys_src)?.data)?;
+        let ctrl_work: &str = phys_by
+            .root
+            .get("ControllerSetPath")
+            .and_then(Nd::as_str)
+            .ok_or_else(|| E::Msg(format!("slope_alignment: {phys_src} has no ControllerSetPath")))?;
+        let ctrl_src: String = super::unwork(ctrl_work)
+            .ok_or_else(|| E::Msg(format!("slope_alignment: bad ControllerSetPath {ctrl_work}")))?;
+        let mut ctrl_by: By = By::parse(&find_entry(base_pack, &ctrl_src)?.data)?;
+        let shapes: &mut Vec<Nd> = ctrl_by
+            .root
+            .get_mut("ShapeNamePathAry")
+            .and_then(Nd::as_arr_mut)
+            .ok_or_else(|| E::Msg(format!("slope_alignment: {ctrl_src} has no ShapeNamePathAry")))?;
+        let standing: &mut Nd = shapes
+            .iter_mut()
+            .find(|s| s.get("Name").and_then(Nd::as_str) == Some("Standing"))
+            .ok_or_else(|| E::Msg(format!("slope_alignment: {ctrl_src} has no Standing shape")))?;
+        let shape_work: &str = standing
+            .get("FilePath")
+            .and_then(Nd::as_str)
+            .ok_or_else(|| E::Msg(format!("slope_alignment: Standing shape in {ctrl_src} has no FilePath")))?;
+        let shape_src: String = super::unwork(shape_work)
+            .ok_or_else(|| E::Msg(format!("slope_alignment: bad Standing FilePath {shape_work}")))?;
+        let mut shape_by: By = By::parse(&find_entry(base_pack, &shape_src)?.data)?;
+        let prisms: &mut Vec<Nd> = shape_by
+            .root
+            .get_mut("Prism")
+            .and_then(Nd::as_arr_mut)
+            .filter(|a| !a.is_empty())
+            .ok_or_else(|| E::Msg(format!("slope_alignment: {shape_src} has no Prism")))?;
+        if let Some(Nd::F32(shoulder)) = prisms[0].get("HeightShoulder") {
+            if cct_height_step >= *shoulder {
+                return Err(Refusal::new(
+                    Kind::BadValue,
+                    format!("slope_alignment.cct_height_step {cct_height_step} must be < HeightShoulder {shoulder}"),
+                )
+                .at_change(at)
+                .at_card(def.id)
+                .into());
+            }
+        }
+        prisms[0].set("HeightStep", Nd::F32(cct_height_step));
+        let shape_dst: String = format!("Phive/ShapeParam/{}.phive__ShapeParam.bgyml", n.enemy);
+        standing.set("FilePath", Nd::Str(pk::work(&shape_dst)));
+        st.bymls.insert(shape_src, (shape_dst, shape_by));
+        let ctrl_dst: String = format!("Phive/ControllerSetParam/{}.phive__ControllerSetParam.bgyml", n.enemy);
+        phys_by.root.set("ControllerSetPath", Nd::Str(pk::work(&ctrl_dst)));
+        st.bymls.insert(ctrl_src, (ctrl_dst, ctrl_by));
+        let phys_dst: String = format!("Component/Physics/{}.engine__component__PhysicsParam.bgyml", n.enemy);
+        st.bymls.insert(phys_src, (phys_dst.clone(), phys_by));
+        st.set_actor_ref(PHYSICS_REF, &phys_dst);
+    }
     Ok(())
 }
 
@@ -2112,9 +2217,13 @@ pub(crate) fn patch_beamos_statue_ai(
 }
 
 pub(super) fn bb_bool_row(key: &str, instance: bool) -> Nd {
+    bb_row(key, Nd::Bool(false), instance)
+}
+
+fn bb_row(key: &str, init: Nd, instance: bool) -> Nd {
     Nd::Map(vec![
         ("BBKey".to_string(), Nd::Str(key.to_string())),
-        ("InitVal".to_string(), Nd::Bool(false)),
+        ("InitVal".to_string(), init),
         ("IsInstanceParam".to_string(), Nd::Bool(instance)),
         ("IsRecord".to_string(), Nd::Bool(false)),
         ("IsSafeParamForExternalTools".to_string(), Nd::Bool(false)),
@@ -3602,6 +3711,231 @@ fn apply_wallmaster_free_roam(def: &BehaviorCardDef, base_pack: &[Entry], n: &Na
     Ok(())
 }
 
+fn apply_tailpasaran_land_mode(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+    const SEQ_TY: u16 = 2;
+    const PAR_TY: u16 = 3;
+    const BOOL_TY: u16 = 7;
+    const EUL_TY: u16 = 500;
+    const TAIL_CTRL: &str = "OneShotPhysicsSetActivateTailBoneController";
+    const PAUSE_MASK: &str = "OneShotGenericActorPushPauseMask";
+    const INVINCIBLE: &str = "ExecuteInvincible";
+    const NO_HIT_RB: &str = "OneShotChangeForceNoHitModeRigidBody";
+    const WARP_HOME: &str = "OneShotWarpToHomeMatrix";
+    const RESET_TRACKED: &str = "OneShotPerceptionResetTracked";
+    const CLEAR_TARGET: &str = "OneShotTargetClearSlotInfo";
+    const DEL_MEMORY: &str = "OneShotDeleteMemoryData";
+    const ROOM_CHECK: &str = "EnemyCommon.SelectorCheckDungeonRoom.module";
+    const OUTSIDE_TERR: &str = "QueryNestIsOutsideOfTerritory";
+    const SET_SUCCESS: &str = "ExecuteGenericSetResultSuccess";
+    const SET_BB_F32: &str = "ExecuteBlackboardSetF32";
+    const MOVE_TO: &str = "OneShotPhysicsRigidBodySetLinearVelocityToMoveTo";
+    const LOOK_IK: &str = "ExecuteLookIKActivateAndSetLookTarget";
+    const FORBID_LOD: &str = "ExecuteLODForbidModelOnlyLODForAI";
+    const ANG_VEL: &str = "ExecutePhysicsMainRigidBodyAngularVelocityMps";
+    const BONE_CTRL: &str = "ExecutePhysicsBoneMatrixControl";
+    let idle_as: String = param_str(def, values, "idle_as", at)?;
+    let enable_tail_physics: bool = param_bool(def, values, "enable_tail_physics", at)?;
+    let disable_ground_dive: bool = param_bool(def, values, "disable_ground_dive", at)?;
+    let vulnerable_while_idle: bool = param_bool(def, values, "vulnerable_while_idle", at)?;
+    let roam_while_idle: bool = param_bool(def, values, "roam_while_idle", at)?;
+    let actor: String = pk::actor_file(&n.base);
+    let ai_info_old: String = refd_opt(base_pack, &actor, &format!("Components/{AI_INFO_REF}"))
+        .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} has no AIInfo", n.base)).at_change(at).at_card(def.id))?;
+    let root_ref: String = ref_str_opt(base_pack, &ai_info_old, "RootAIRef")
+        .ok_or_else(|| Refusal::new(Kind::Graph, format!("{} AIInfo has no RootAIRef", n.base)).at_change(at).at_card(def.id))?;
+    let file_part: &str = root_ref.rsplit('/').next().unwrap_or(&root_ref);
+    let root_stem: &str = file_part.strip_suffix(".ain").or_else(|| file_part.strip_suffix(".ainb")).unwrap_or(file_part);
+    let ai_old: String = format!("{AI_DIR}{root_stem}.ainb");
+    let ai_new: String = st.ensure_ainb(base_pack, n, &ai_old)?;
+    st.repoint_ainb(base_pack, n, &ai_old, &ai_new, &mut BS::new())?;
+    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&ai_old).ok_or(E::Format("tailpasaran_land_mode: root graph missing"))?;
+    if !idle_as.is_empty() {
+        let known: BS<String> = (0..a.els.len()).filter_map(|i| a.prop_str(i, AS_CMD).map(str::to_string)).collect();
+        if !known.contains(&idle_as) {
+            return Err(Refusal::new(Kind::BadValue, format!("behavior {}.idle_as unknown ASCommand {idle_as}", def.id)).at_change(at).at_card(def.id).into());
+        }
+        let mut swapped: usize = 0;
+        for i in a.find_els(ONE_SHOT_AS) {
+            if a.prop_str(i, AS_CMD) == Some("Wait") {
+                a.set_prop_str(i, AS_CMD, &idle_as)?;
+                swapped += 1;
+            }
+        }
+        if swapped == 0 {
+            return Err(E::Format("tailpasaran_land_mode: no Wait OneShotASPlay found").into());
+        }
+    }
+    if enable_tail_physics {
+        let ctrls: Vec<usize> = a.find_els(TAIL_CTRL);
+        if ctrls.is_empty() {
+            return Err(E::Format("tailpasaran_land_mode: no tail bone controller node found").into());
+        }
+        for i in ctrls {
+            a.force_bool(i, "IsActivate", true)?;
+        }
+        for i in a.find_els(PAUSE_MASK) {
+            a.force_bool(i, "IsPhysics", false)?;
+        }
+    }
+    let root_seq: Option<usize> = (0..a.els.len()).find(|&i| a.el_type(i) == SEQ_TY && a.params.get(i).is_some_and(|p| p.group(2).len() == 8));
+    if disable_ground_dive {
+        let seq_i: usize = root_seq.ok_or(E::Format("tailpasaran_land_mode: missing 8-phase lifecycle Sequential"))?;
+        while a.params[seq_i].group(2).len() > 4 {
+            let last: usize = a.params[seq_i].group(2).len() - 1;
+            a.params[seq_i].remove_plug(2, last)?;
+        }
+        let idle_eul: usize = a.params[seq_i].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle phase"))?;
+        if a.el_type(idle_eul) == EUL_TY {
+            let enter_par: usize = a.params[idle_eul].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle enter"))?;
+            if a.el_type(enter_par) == PAR_TY {
+                let tpl: Plug = a.params[enter_par].group(2).first().cloned().ok_or(E::Format("tailpasaran_land_mode: idle enter has no plugs"))?;
+                for cls in [RESET_TRACKED, CLEAR_TARGET, DEL_MEMORY] {
+                    let node_i: usize = a.find_els(cls).into_iter().next().ok_or_else(|| E::Msg(format!("tailpasaran_land_mode: missing {cls}")))?;
+                    let has_it: bool = a.params[enter_par].group(2).iter().any(|p| p.a as usize == node_i);
+                    if !has_it {
+                        let end: usize = a.params[enter_par].group(2).len();
+                        a.params[enter_par].add_plug(2, end, Plug { a: node_i as u32, b: tpl.b, extra: vec![0; tpl.extra.len()] })?;
+                    }
+                }
+            }
+        }
+        let warp_home: usize = a.find_els(WARP_HOME).into_iter().next().ok_or(E::Format("tailpasaran_land_mode: missing OneShotWarpToHomeMatrix"))?;
+        let terr_q: Vec<usize> = a.find_els(OUTSIDE_TERR);
+        let terr_sel: usize = (0..a.els.len())
+            .find(|&i| a.el_type(i) == BOOL_TY && a.input_ids(i, BOOL).into_iter().any(|g| a.input(BOOL, g).is_some_and(|x| terr_q.iter().any(|&q| x.src == q as i16))))
+            .ok_or(E::Format("tailpasaran_land_mode: missing territory BoolSelector"))?;
+        let terr_true: usize = a.params[terr_sel].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing territory True plug"))?;
+        if a.el_name(terr_true) != SET_SUCCESS {
+            return Err(E::Format("tailpasaran_land_mode: territory True plug is not ExecuteGenericSetResultSuccess").into());
+        }
+        let room_sel: usize = a
+            .find_els(ROOM_CHECK)
+            .into_iter()
+            .find(|&i| a.params[i].group(2).iter().any(|p| p.a as usize == terr_sel))
+            .ok_or(E::Format("tailpasaran_land_mode: missing circular-swim room check"))?;
+        let room_out_pos: usize = a.params[room_sel]
+            .group(2)
+            .iter()
+            .position(|p| a.el_name(p.a as usize) == SET_SUCCESS)
+            .ok_or(E::Format("tailpasaran_land_mode: missing IsOutOfRoom ExecuteGenericSetResultSuccess"))?;
+        let return_par: usize = a.add_node(&hook::both("tailpasaran return home", warp_home, terr_true))?;
+        let room_base: usize = a.params[room_sel].pl[2][1] as usize;
+        a.params[room_sel].plugs[room_base + room_out_pos].a = return_par as u32;
+        let terr_base: usize = a.params[terr_sel].pl[2][1] as usize;
+        a.params[terr_sel].plugs[terr_base].a = return_par as u32;
+    }
+    if vulnerable_while_idle {
+        let seq_i: usize = root_seq.ok_or(E::Format("tailpasaran_land_mode: missing lifecycle Sequential"))?;
+        let idle_eul: usize = a.params[seq_i].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle phase"))?;
+        if a.el_type(idle_eul) == EUL_TY {
+            let enter_par: usize = a.params[idle_eul].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle enter"))?;
+            if a.el_type(enter_par) == PAR_TY {
+                let mut pos: usize = 0;
+                while pos < a.params[enter_par].group(2).len() {
+                    let target: usize = a.params[enter_par].group(2)[pos].a as usize;
+                    if a.el_name(target) == NO_HIT_RB {
+                        a.params[enter_par].remove_plug(2, pos)?;
+                    } else {
+                        pos += 1;
+                    }
+                }
+            }
+            let update_par: usize = a.params[idle_eul].group(2).get(1).map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle update"))?;
+            if a.el_type(update_par) == PAR_TY {
+                let mut pos: usize = 0;
+                while pos < a.params[update_par].group(2).len() {
+                    let target: usize = a.params[update_par].group(2)[pos].a as usize;
+                    if a.el_name(target) == INVINCIBLE {
+                        a.params[update_par].remove_plug(2, pos)?;
+                    } else {
+                        pos += 1;
+                    }
+                }
+            }
+        }
+    }
+    if roam_while_idle {
+        let seq_i: usize = root_seq.ok_or(E::Format("tailpasaran_land_mode: missing lifecycle Sequential"))?;
+        let idle_eul: usize = a.params[seq_i].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle phase"))?;
+        let swim_eul: usize = a.params[seq_i].group(2).get(3).map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing circular swim phase"))?;
+        if a.el_type(idle_eul) == EUL_TY && a.el_type(swim_eul) == EUL_TY {
+            let idle_enter: usize = a.params[idle_eul].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle enter"))?;
+            let idle_update: usize = a.params[idle_eul].group(2).get(1).map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle update"))?;
+            let swim_enter: usize = a.params[swim_eul].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing swim enter"))?;
+            let swim_update: usize = a.params[swim_eul].group(2).get(1).map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing swim update"))?;
+            let phase_init: usize = a.params[swim_enter]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_name(i) == SET_BB_F32 && a.prop_str(i, "BlackboardKey") == Some("MoveWavePhase"))
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim MoveWavePhase init"))?;
+            let ground_seq: usize = a.params[swim_update]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_type(i) == SEQ_TY)
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim ground-follow Sequential"))?;
+            let phase_step: usize = a.params[swim_update]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_name(i) == SET_BB_F32 && a.prop_str(i, "BlackboardKey") == Some("MoveWavePhase"))
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim MoveWavePhase step"))?;
+            let swim_move: usize = a.params[swim_update]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_name(i) == MOVE_TO)
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim linear velocity"))?;
+            let swim_look: usize = a.params[swim_update]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_name(i) == LOOK_IK)
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim LookIK"))?;
+            let swim_lod: usize = a.params[swim_update]
+                .group(2)
+                .iter()
+                .map(|p| p.a as usize)
+                .find(|&i| a.el_name(i) == FORBID_LOD)
+                .ok_or(E::Format("tailpasaran_land_mode: missing swim LOD forbid"))?;
+            let idle_turn: usize = a.add_node(
+                &Spec::node(ANG_VEL, "tailpasaran#idle_turn")
+                    .constant(1, "IsLocal", b_bytes(false))
+                    .constant(4, "AngularVelocity", v3_bytes([0.0, 0.75, 0.0])),
+            )?;
+            let enter_tpl: Plug = a.params[idle_enter].group(2).first().cloned().ok_or(E::Format("tailpasaran_land_mode: idle enter has no plugs"))?;
+            if !a.params[idle_enter].group(2).iter().any(|p| p.a as usize == phase_init) {
+                let end: usize = a.params[idle_enter].group(2).len();
+                a.params[idle_enter].add_plug(2, end, Plug { a: phase_init as u32, b: enter_tpl.b, extra: vec![0; enter_tpl.extra.len()] })?;
+            }
+            let mut pos: usize = 0;
+            while pos < a.params[idle_update].group(2).len() {
+                let target: usize = a.params[idle_update].group(2)[pos].a as usize;
+                let is_wait_offset: bool = a.el_name(target) == BONE_CTRL
+                    && a.find_in(target, 1, "EnableTranslation").and_then(|g| a.input(1, g)).is_some_and(|x| x.val == vec![1, 0, 0, 0]);
+                if is_wait_offset {
+                    a.params[idle_update].remove_plug(2, pos)?;
+                } else {
+                    pos += 1;
+                }
+            }
+            let upd_tpl: Plug = a.params[idle_update].group(2).first().cloned().ok_or(E::Format("tailpasaran_land_mode: idle update has no plugs"))?;
+            for node_i in [ground_seq, phase_step, swim_move, swim_look, swim_lod, idle_turn] {
+                if !a.params[idle_update].group(2).iter().any(|p| p.a as usize == node_i) {
+                    let end: usize = a.params[idle_update].group(2).len();
+                    a.params[idle_update].add_plug(2, end, Plug { a: node_i as u32, b: upd_tpl.b, extra: vec![0; upd_tpl.extra.len()] })?;
+                }
+            }
+        }
+    }
+    let errs: Vec<String> = audit(a);
+    if !errs.is_empty() {
+        return Err(E::Msg(format!("tailpasaran_land_mode: invalid AINB: {}", errs.join("; "))).into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf as PB;
@@ -3634,26 +3968,14 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 86);
+        assert_eq!(all.len(), 84);
         assert_eq!(find("void_jump_guard").unwrap().params.len(), 1);
         assert_eq!(category_of("void_jump_guard"), "Movement & Terrain");
         assert!(find("ride_moving_floor").unwrap().params.is_empty());
-        assert_eq!(find("action_cap").unwrap().params.len(), 4);
-        assert_eq!(find("flying_aggression").unwrap().params.len(), 3);
-        assert_eq!(category_of("flying_aggression"), "Combat & Attacks");
-        assert_eq!(find("moblin_open_arena").unwrap().params.len(), 2);
-        assert_eq!(find("land_battle_stance").unwrap().params.len(), 3);
-        assert_eq!(find("ground_field").unwrap().params.len(), 16);
-        assert_eq!(category_of("ground_field"), "Combat & Attacks");
-        assert_eq!(find("overhead_strike").unwrap().params.len(), 20);
-        assert_eq!(category_of("overhead_strike"), "Combat & Attacks");
-        assert_eq!(find("arrow_dodge").unwrap().params.len(), 3);
-        assert_eq!(find("selector_row").unwrap().params.len(), 9);
-        assert_eq!(find("element_immunity").unwrap().params.len(), 1);
-        assert_eq!(find("paralyze_sprint").unwrap().params.len(), 1);
         assert_eq!(find("shield_bash").unwrap().params.len(), 14);
+        assert_eq!(find("tailpasaran_land_mode").unwrap().params.len(), 5);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
-        assert_eq!(slope.params.len(), 7);
+        assert_eq!(slope.params.len(), 13);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
         let indoor: &BehaviorCardDef = find("ignore_indoor_check").unwrap();
         assert_eq!(indoor.params.len(), 1);
@@ -3701,6 +4023,7 @@ mod tests {
         assert_eq!(find("anubis_home_symmetry").unwrap().params.len(), 4);
         assert_eq!(find("anubis_volley").unwrap().params.len(), 9);
         assert_eq!(find("skulltula_fake_retreat").unwrap().params.len(), 6);
+        assert_eq!(find("anubis_rites").unwrap().params.len(), 8);
         assert_eq!(find("reroute_brain").unwrap().params.len(), 1);
         assert_eq!(find("skip_intro_wait").unwrap().params.len(), 2);
         assert_eq!(find("orbit_home_center").unwrap().params.len(), 5);
@@ -3715,8 +4038,9 @@ mod tests {
         assert_eq!(find("phantom_hand_ambush").unwrap().params.len(), 20);
         assert_eq!(find("homing_missile_mimic").unwrap().params.len(), 12);
         assert_eq!(find("attach_shooter_projectile").unwrap().params.len(), 7);
-        assert_eq!(find("wall_orbit_reversal").unwrap().params.len(), 4);
-        assert_eq!(find("damage_guard_tuning").unwrap().params.len(), 4);
+        assert_eq!(find("wall_orbit_reversal").unwrap().params.len(), 8);
+        assert_eq!(find("donut_orbit").unwrap().params.len(), 8);
+        assert_eq!(find("damage_guard_tuning").unwrap().params.len(), 7);
         assert!(find("no_such_card").is_none());
     }
 
@@ -3762,6 +4086,106 @@ mod tests {
         assert_eq!(sy2.root.get("LerpRatioUntilFit"), Some(&Nd::F32(0.35)));
         assert_eq!(sy2.root.get("IsAllowStranding"), Some(&Nd::Bool(false)));
         assert_eq!(sy2.root.get("RayCastBoneName").and_then(Nd::as_str), Some("Hip"));
+    }
+
+    #[test]
+    fn feat_slope_alignment_validates_four_point_bones_signed_method_and_cct_step() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_LikeLike");
+        let r_signed: Recipe = recipe_v2(
+            "Enemy_C_LikeLike",
+            "Enemy_LikeLike",
+            vec![Change::Behavior {
+                id: "slope".to_string(),
+                card: "slope_alignment".to_string(),
+                values: vec![
+                    ("fitting_method".to_string(), J::Int(-1_454_536_840)),
+                    ("front_left_bone".to_string(), J::from("Leg_O_2")),
+                    ("front_right_bone".to_string(), J::from("Leg_C_2")),
+                    ("back_left_bone".to_string(), J::from("Leg_K_2")),
+                    ("back_right_bone".to_string(), J::from("Leg_G_2")),
+                ],
+            }],
+        );
+        let ap: Applied = apply_recipe(&es, &r_signed, &mut rf).unwrap();
+        let sf: &Entry = ap.entries.iter().find(|e| e.name == slope_file("Enemy_C_LikeLike")).unwrap();
+        let sy: By = By::parse(&sf.data).unwrap();
+        assert_eq!(sy.root.get("FittingMethod"), Some(&Nd::U32(2_840_430_456)));
+
+        let bad_cases: Vec<Vec<(String, J)>> = vec![
+            vec![("fitting_method".to_string(), J::Int(1_258_993_814))],
+            vec![
+                ("fitting_method".to_string(), J::Int(1_258_993_814)),
+                ("front_left_bone".to_string(), J::from("Leg_O_2")),
+                ("front_right_bone".to_string(), J::from("Leg_C_2")),
+            ],
+            vec![
+                ("front_left_bone".to_string(), J::from("Leg_O_2")),
+                ("front_right_bone".to_string(), J::from("Leg_C_2")),
+                ("back_left_bone".to_string(), J::from("Leg_K_2")),
+                ("back_right_bone".to_string(), J::from("Leg_G_2")),
+            ],
+            vec![("cct_height_step".to_string(), J::Num(-0.1))],
+            vec![("cct_height_step".to_string(), J::Num(1.3))],
+        ];
+        for vals in bad_cases {
+            let r_bad: Recipe = recipe_v2(
+                "Enemy_C_LikeLike",
+                "Enemy_LikeLike",
+                vec![Change::Behavior { id: "slope".to_string(), card: "slope_alignment".to_string(), values: vals }],
+            );
+            let err: Fail = apply_recipe(&es, &r_bad, &mut rf).unwrap_err();
+            assert!(matches!(err, Fail::Refused(ref r) if r.kind == Kind::BadValue), "{err:?}");
+        }
+    }
+
+    #[test]
+    fn feat_likelike_in_place_slope_alignment_and_sight_keeps_storage_untouched() {
+        let Some(mut rf) = game() else { return };
+        let raw: &str = include_str!("../../../../../data/behaviors/Enemy_LikeLike.json");
+        let r: Recipe = crate::fight::recipe::parse(raw).unwrap();
+        assert_eq!((r.enemy.as_str(), r.base.as_str()), ("Enemy_LikeLike", "Enemy_LikeLike"));
+        let rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let (made, notes): (pk::Made, Vec<Note>) = crate::fight::apply::stage(&mut rf, &|_| None, &rst, &r).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        let out: &crate::staging::Out = made.outs.iter().find(|o| o.path == pk::pack_of("Enemy_LikeLike")).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+        let own: &Entry = es.iter().find(|e| e.name == pk::actor_file("Enemy_LikeLike")).unwrap();
+        let ay: By = By::parse(&own.data).unwrap();
+        let expected_sf: String = slope_file("Enemy_LikeLike_Ootrr");
+        let expected_ref: String = format!("?{expected_sf}");
+        assert_eq!(ay.root.get("Components").and_then(|c| c.get(SLOPE_REF)).and_then(Nd::as_str), Some(expected_ref.as_str()));
+        let sf: &Entry = es.iter().find(|e| e.name == expected_sf).unwrap();
+        let sy: By = By::parse(&sf.data).unwrap();
+        assert_eq!(sy.root.get("ApplyToPitch"), Some(&Nd::Bool(true)));
+        assert_eq!(sy.root.get("ApplyToRoll"), Some(&Nd::Bool(true)));
+        assert_eq!(sy.root.get("IsAllowStranding"), Some(&Nd::Bool(true)));
+        assert_eq!(sy.root.get("RayCastBoneName").and_then(Nd::as_str), Some("Root"));
+        assert_eq!(sy.root.get("FittingMethod"), Some(&Nd::U32(1_258_993_814)));
+        assert_eq!(sy.root.get("FrontLeftBoneName").and_then(Nd::as_str), Some("Leg_O_2"));
+        assert_eq!(sy.root.get("FrontRightBoneName").and_then(Nd::as_str), Some("Leg_C_2"));
+        assert_eq!(sy.root.get("BackLeftBoneName").and_then(Nd::as_str), Some("Leg_K_2"));
+        assert_eq!(sy.root.get("BackRightBoneName").and_then(Nd::as_str), Some("Leg_G_2"));
+        assert_eq!(sy.root.get("MaxPitchDegree"), Some(&Nd::F32(30.0)));
+        assert_eq!(sy.root.get("MaxRollDegree"), Some(&Nd::F32(30.0)));
+        assert_eq!(sy.root.get("LerpRatioUntilFit"), Some(&Nd::F32(0.22)));
+        assert_eq!(sy.root.get("RayCastLength"), Some(&Nd::F32(2.5)));
+        assert_eq!(sy.root.get("RayCastStartPosYOffset"), Some(&Nd::F32(1.0)));
+        let perc: &Entry = es.iter().find(|e| e.name.contains("PerceptionReceiverParam/Enemy_LikeLike_Ootrr")).unwrap();
+        let py: By = By::parse(&perc.data).unwrap();
+        let sp: &Nd = py.root.get("SightParam").unwrap();
+        assert_eq!(sp.get("DiscoverVerticalRangeMax"), Some(&Nd::F32(6.0)));
+        assert_eq!(sp.get("DiscoverVerticalRangeMin"), Some(&Nd::F32(-6.0)));
+        assert_eq!(sp.get("TrackVerticalRangeMin"), Some(&Nd::F32(-10.0)));
+        let shape: &Entry = es.iter().find(|e| e.name == "Phive/ShapeParam/Enemy_LikeLike_Ootrr.phive__ShapeParam.bgyml").unwrap();
+        let shy: By = By::parse(&shape.data).unwrap();
+        let prism: &Nd = &shy.root.get("Prism").and_then(Nd::as_arr).unwrap()[0];
+        assert_eq!(prism.get("HeightStep"), Some(&Nd::F32(0.85)));
+        assert_eq!(prism.get("Radius"), Some(&Nd::F32(1.35)));
+        let storage_made: crate::custom_enemies::likelike_storage::Made = crate::custom_enemies::likelike_storage::stage(&mut rf, &|_| None, &rst).unwrap();
+        let storage_out: &crate::staging::Out = storage_made.outs.iter().find(|o| o.path == pk::pack_of(crate::custom_enemies::likelike_storage::CLASS)).unwrap();
+        let storage_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&storage_out.z).unwrap()).unwrap();
+        assert!(!storage_es.iter().any(|e| e.name.contains(crate::fight::apply::IN_PLACE_SUFFIX)));
     }
 
     #[test]
@@ -3843,7 +4267,7 @@ mod tests {
         assert!(root.cmd_root("BasicAttack").is_some());
         assert!(root.cmd_root("BasicAttack:Feint").is_some());
         assert!(root.find_els("ExecuteGenericCounter").iter().any(|&i| root.prop_f32(i, "BaseFrameTime") == Some(19.0)));
-        assert!(es.iter().filter(|e| e.name != pk::actor_file(base)).all(|e| ap.entries.contains(e)));
+        assert!(es.iter().all(|e| ap.entries.contains(e)));
         assert!(matches!(apply_recipe(&es, &make(101), &mut rf), Err(Fail::Refused(_))));
     }
 
@@ -3857,7 +4281,7 @@ mod tests {
         let fire: &str = "Dodongo: flame then tail";
         let tail: &str = "Dodongo: tail then flame";
         let pair = |second| recipe_v2("Enemy_C_Pivot", "Enemy_Dodongo", vec![change("one", fire, 0, 12), second]);
-        for bad in [change("two", fire, 6, 36), change("two", tail, 31, 36), change("two", tail, 0, 11), change("two", "Wolfos: howl then pounce", 0, 36)] {
+        for bad in [change("two", fire, 6, 36), change("two", tail, 91, 36), change("two", tail, 0, 11), change("two", "Wolfos: howl then pounce", 0, 36)] {
             assert!(matches!(apply_recipe(&es, &pair(bad), &mut rf), Err(Fail::Refused(_))));
         }
         let ap: Applied = apply_recipe(&es, &pair(change("two", tail, 30, 120)), &mut rf).unwrap();
@@ -4049,7 +4473,15 @@ mod tests {
         let land: &Entry = ap.entries.iter().find(|e| e.name == "AI/Enemy_C_BigOcto_LandBattle.actionseq.root.ainb").unwrap();
         let land_a: Ainb = Ainb::parse(&land.data).unwrap();
         assert!(audit(&land_a).is_empty(), "{:?}", audit(&land_a));
-        assert!(!land_a.find_els("QueryPhysicsCctCheckWallHit").is_empty());
+        let walls: Vec<usize> = land_a.find_els("QueryPhysicsCctCheckWallHit");
+        let [wall_q] = walls.as_slice() else { panic!("{walls:?}") };
+        assert_eq!(land_a.prop_bool(*wall_q, "OutputOnlyOnEnter"), Some(false));
+        let wall_sel: usize = (0..land_a.els.len())
+            .find(|&i| land_a.el_type(i) == 7 && land_a.find_in(i, 1, "Input").and_then(|g| land_a.input(1, g)).is_some_and(|x| x.src == *wall_q as i16))
+            .unwrap();
+        let kids: Vec<(Option<&str>, &str)> = land_a.params[wall_sel].group(2).iter().map(|p| (land_a.pool.get(p.b), land_a.el_name(p.a as usize))).collect();
+        assert_eq!(kids, vec![(Some("True"), ""), (Some("False"), "ExecuteGenericSetResultNone")]);
+        assert!(land_a.params[wall_sel].group(0).iter().all(|p| p.extra.len() == 8));
         assert!(!land_a.find_els("QueryMathRandomF32").is_empty());
         let react: &Entry = ap
             .entries
@@ -4070,6 +4502,153 @@ mod tests {
             (crate::fight::cards::Cards::load().unwrap(), crate::fight::cards::Names::load().unwrap());
         let view: J = crate::fight::view::view(&crate::fight::view::Inputs { pack: &es, recipe: &r, cards: &cs, names: &nm, asb: None }, &mut rf);
         assert!(view.get("refusal").is_none_or(|v| matches!(v, J::Null)), "{view}");
+    }
+
+    fn src_of(a: &Ainb, i: usize, k: usize, name: &str) -> (i16, i16) {
+        let x: crate::ainb::Input = a.input(k, a.find_in(i, k, name).unwrap()).unwrap();
+        (x.src, x.plug)
+    }
+
+    fn const_f32(a: &Ainb, i: usize, name: &str) -> f32 {
+        let x: crate::ainb::Input = a.input(2, a.find_in(i, 2, name).unwrap()).unwrap();
+        assert_eq!(x.src, -1, "{name}");
+        f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]])
+    }
+
+    fn kids_of(a: &Ainb, i: usize) -> Vec<(String, usize)> {
+        a.params[i].group(2).iter().map(|p| (a.s(p.b).to_string(), p.a as usize)).collect()
+    }
+
+    fn big_octo_graph(rf: &mut Romfs, path: &str) -> Ainb {
+        let r: Recipe = crate::fight::recipe::parse(include_str!("../../../../../data/behaviors/Enemy_C_BigOcto.json")).unwrap();
+        let es: Vec<Entry> = pack_of(rf, &r.base);
+        let ap: Applied = apply_recipe(&es, &r, rf).unwrap();
+        assert!(ap.notes.is_empty(), "{:?}", ap.notes);
+        let a: Ainb = Ainb::parse(&ap.entries.iter().find(|e| e.name == path).unwrap().data).unwrap();
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        a
+    }
+
+    #[test]
+    fn feat_big_octo_turns_around_when_link_is_close_in_front() {
+        let Some(mut rf) = game() else { return };
+        let a: Ainb = big_octo_graph(&mut rf, "AI/Enemy_C_BigOcto_LandBattle.actionseq.root.ainb");
+        let fronts: Vec<usize> = a.find_els("QueryActorGetDotForwardAndDirToTarget");
+        let [front] = fronts.as_slice() else { panic!("{fronts:?}") };
+        assert_eq!(a.prop_bool(*front, "CalcOnXZPlane"), Some(true));
+        let (target, out): (i16, i16) = src_of(&a, *front, 4, "TargetPos");
+        assert_eq!(a.el_name(target as usize), "QueryTargetGetTargetInfoActor");
+        assert_eq!(out, 3);
+
+        let sels: Vec<usize> = a.find_els("SelectorMathLessOrEqualF32");
+        let cone: usize = *sels.iter().find(|&&i| src_of(&a, i, 2, "F32Base").0 == *front as i16).unwrap();
+        assert_eq!(src_of(&a, cone, 2, "F32Base").1, 1);
+        assert!((const_f32(&a, cone, "F32") - 0.643).abs() < 0.001);
+        let cone_kids: Vec<(String, usize)> = kids_of(&a, cone);
+        assert_eq!((cone_kids[0].0.as_str(), cone_kids[1].0.as_str()), ("if_true", "if_false"));
+        assert_eq!(a.el_name(cone_kids[1].1), "ExecuteGenericSetResultNone");
+        let near: usize = cone_kids[0].1;
+        assert_eq!(src_of(&a, near, 2, "F32"), (*front as i16, 0));
+        assert_eq!(const_f32(&a, near, "F32Base"), 4.5);
+        let near_kids: Vec<(String, usize)> = kids_of(&a, near);
+        assert_eq!((near_kids[0].0.as_str(), near_kids[1].0.as_str()), ("if_true", "if_false"));
+        assert_eq!(a.prop_str(near_kids[0].1, "BlackboardKey"), Some("IsTurn"));
+        assert_eq!(a.prop_s32(near_kids[0].1, "BlackboardType"), Some(0));
+        assert_eq!(a.input(1, a.find_in(near_kids[0].1, 1, "Bool").unwrap()).unwrap().val, hook::flag(true));
+        assert_eq!(a.el_name(near_kids[1].1), "ExecuteGenericSetResultNone");
+
+        let (watch, at): (usize, usize) = a.parent_of(cone).unwrap();
+        assert_eq!((a.el_type(watch), at), (2, 1));
+        let wait: usize = kids_of(&a, watch)[0].1;
+        assert_eq!(a.prop_f32(wait, "BaseFrameTime"), Some(180.0));
+        assert_eq!(a.prop_s32(wait, "ResultOnFinish"), Some(2));
+        let (run, at): (usize, usize) = a.parent_of(watch).unwrap();
+        assert_eq!((a.el_type(run), at, kids_of(&a, run).len()), (3, 2, 3));
+
+        let picks: Vec<usize> = a.find_els("QueryMathRandomF32");
+        let [pick] = picks.as_slice() else { panic!("{picks:?}") };
+        assert_eq!((const_f32(&a, *pick, "Min"), const_f32(&a, *pick, "Max")), (1.5, 4.5));
+        let sets: Vec<usize> = a.find_els("ExecuteBlackboardSetF32");
+        let [set] = sets.as_slice() else { panic!("{sets:?}") };
+        assert_eq!(a.prop_str(*set, "BlackboardKey"), Some("Enemy_C_BigOcto_RadiusTarget"));
+    }
+
+    #[test]
+    fn feat_wall_orbit_reversal_defaults_write_move_radius_and_add_no_front_turn() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_MiddleBoss_BigOcto");
+        let r: Recipe = recipe_v2(
+            "Enemy_C_BigOcto",
+            "Enemy_MiddleBoss_BigOcto",
+            vec![Change::Behavior { id: "w".to_string(), card: "wall_orbit_reversal".to_string(), values: Vec::new() }],
+        );
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        let a: Ainb = Ainb::parse(&ap.entries.iter().find(|e| e.name == "AI/Enemy_C_BigOcto_LandBattle.actionseq.root.ainb").unwrap().data).unwrap();
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        assert!(a.find_els("QueryActorGetDotForwardAndDirToTarget").is_empty());
+        let set: usize = a.find_els("ExecuteBlackboardSetF32")[0];
+        assert_eq!(a.prop_str(set, "BlackboardKey"), Some("Enemy_MiddleBoss_BigOcto_MoveRadius"));
+        assert!(!ap.entries.iter().any(|e| e.name == "AI/Enemy_C_BigOcto.action.run.module.ainb"));
+    }
+
+    #[test]
+    fn feat_big_octo_run_module_ramps_a_random_radius_and_steers_outward() {
+        let Some(mut rf) = game() else { return };
+        let a: Ainb = big_octo_graph(&mut rf, "AI/Enemy_C_BigOcto.action.run.module.ainb");
+        let circles: Vec<usize> = a.find_els("QueryBigOctoCalcCircle");
+        assert_eq!(circles.len(), 2);
+        let mut circled: Vec<usize> = Vec::new();
+        let mut steers: Vec<i16> = Vec::new();
+        for mover in a.find_els("ExecutePhysicsSetForwardDir") {
+            let (dir, out): (i16, i16) = src_of(&a, mover, 4, "Vector");
+            let dir: usize = dir as usize;
+            assert_eq!((a.el_name(dir), out), ("QueryMathNormalizeVector", 0));
+            assert_eq!(a.queries_listed(mover), a.queries_read(mover));
+            let sum: usize = src_of(&a, dir, 4, "Vector3f").0 as usize;
+            assert_eq!(a.el_name(sum), "QueryMathAddVector3f");
+            circled.push(src_of(&a, sum, 4, "InputA").0 as usize);
+            steers.push(src_of(&a, sum, 4, "InputB").0);
+        }
+        circled.sort_unstable();
+        assert_eq!(circled, circles);
+        assert_eq!(steers[0], steers[1]);
+        let steer: usize = steers[0] as usize;
+        assert_eq!(a.el_name(steer), "QueryMathMulF32AndVector3f");
+        assert_eq!(a.el_name(src_of(&a, steer, 4, "Vector").0 as usize), "QueryMathNormalizeVector");
+        let pull: usize = src_of(&a, steer, 2, "F32").0 as usize;
+        assert_eq!(a.el_name(pull), "QueryMathClampF32");
+        assert_eq!((const_f32(&a, pull, "Min"), const_f32(&a, pull, "Max")), (0.0, 0.6));
+        let gap: usize = src_of(&a, pull, 2, "Value").0 as usize;
+        assert_eq!(a.el_name(gap), "QueryMathSubF32");
+        let radius: usize = src_of(&a, gap, 2, "InputA").0 as usize;
+        assert_eq!(a.prop_str(radius, "BlackboardKey"), Some("Enemy_MiddleBoss_BigOcto_MoveRadius"));
+        assert_eq!(a.prop_s32(radius, "BlackboardType"), Some(1));
+        let dist: usize = src_of(&a, gap, 2, "InputB").0 as usize;
+        assert_eq!((a.prop_bool(dist, "IsCalcXZDistance"), a.prop_bool(dist, "IsCalcSquareDistance")), (Some(true), Some(false)));
+        assert_eq!(a.el_name(src_of(&a, dist, 4, "FromVector").0 as usize), "QueryActorGetPosition");
+        assert_eq!(a.el_name(src_of(&a, dist, 4, "ToVector").0 as usize), "QueryActorGetHomePosition");
+
+        let top: Vec<(String, usize)> = kids_of(&a, crate::ainb::root(&a).unwrap());
+        assert_eq!(top.len(), 7);
+        let ramp: usize = top[5].1;
+        assert_eq!(a.prop_str(ramp, "BlackboardKey"), Some("Enemy_MiddleBoss_BigOcto_MoveRadius"));
+        assert_eq!(a.prop_bool(ramp, "ExecuteOnce"), Some(false));
+        let (chase, out): (i16, i16) = src_of(&a, ramp, 2, "F32");
+        let chase: usize = chase as usize;
+        assert_eq!((a.el_name(chase), out), ("QueryMathChaseF32ToF32", 0));
+        assert_eq!(src_of(&a, chase, 2, "FromVal").0 as usize, radius);
+        assert_eq!(a.prop_str(src_of(&a, chase, 2, "ToVal").0 as usize, "BlackboardKey"), Some("Enemy_C_BigOcto_RadiusTarget"));
+        assert_eq!(const_f32(&a, chase, "Speed"), 0.03);
+
+        let timer: usize = top[6].1;
+        assert_eq!((a.el_name(timer), a.prop_s32(timer, "ForcedResult")), ("SelectorGenericForceResult", Some(2)));
+        let cycle: usize = kids_of(&a, timer)[0].1;
+        assert_eq!((a.el_type(cycle), a.prop_bool(cycle, "IsLoop")), (2, Some(true)));
+        let steps: Vec<(String, usize)> = kids_of(&a, cycle);
+        assert_eq!((a.prop_f32(steps[0].1, "BaseFrameTime"), a.prop_f32(steps[0].1, "RandomTimeMax")), (Some(240.0), Some(180.0)));
+        assert_eq!(a.prop_str(steps[1].1, "BlackboardKey"), Some("Enemy_C_BigOcto_RadiusTarget"));
+        let pick: usize = src_of(&a, steps[1].1, 2, "F32").0 as usize;
+        assert_eq!((const_f32(&a, pick, "Min"), const_f32(&a, pick, "Max")), (1.5, 4.5));
     }
 
     #[test]
@@ -4208,6 +4787,46 @@ mod tests {
         let bl: &[Nd] = own_sh_y.root.get("DamageBlackList").and_then(Nd::as_arr).unwrap();
         assert_eq!(bl.len(), 1);
         assert_eq!(bl[0].get("AttackIdentifier").and_then(Nd::as_arr).and_then(|a| a.first()).and_then(Nd::as_str), Some("MoblinClubShockWave"));
+    }
+
+    #[test]
+    fn feat_tailpasaran_land_mode_respects_switches_and_rejects_bad_idle_as() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Tailpasaran");
+        let off: Recipe = recipe_v2(
+            "Enemy_C_Tailpasaran",
+            "Enemy_Tailpasaran",
+            vec![Change::Behavior {
+                id: "land".to_string(),
+                card: "tailpasaran_land_mode".to_string(),
+                values: vec![
+                    ("idle_as".to_string(), J::Str("".to_string())),
+                    ("enable_tail_physics".to_string(), J::Bool(false)),
+                    ("disable_ground_dive".to_string(), J::Bool(false)),
+                    ("vulnerable_while_idle".to_string(), J::Bool(false)),
+                    ("roam_while_idle".to_string(), J::Bool(false)),
+                ],
+            }],
+        );
+        let ap: Applied = apply_recipe(&es, &off, &mut rf).unwrap();
+        let ai: &Entry = ap.entries.iter().find(|e| e.name == "AI/Enemy_C_Tailpasaran.root.ainb").unwrap();
+        let a: Ainb = Ainb::parse(&ai.data).unwrap();
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        assert_eq!(a.params[0].group(2).len(), 8);
+        assert!(a.find_els(ONE_SHOT_AS).into_iter().any(|i| a.prop_str(i, AS_CMD) == Some("Wait")));
+        let idle_eul: usize = a.params[0].group(2)[0].a as usize;
+        let idle_update: usize = a.params[idle_eul].group(2)[1].a as usize;
+        assert!(a.params[idle_update].group(2).iter().any(|p| a.el_name(p.a as usize) == "ExecuteInvincible"));
+        let bad: Recipe = recipe_v2(
+            "Enemy_C_Tailpasaran",
+            "Enemy_Tailpasaran",
+            vec![Change::Behavior {
+                id: "land".to_string(),
+                card: "tailpasaran_land_mode".to_string(),
+                values: vec![("idle_as".to_string(), J::Str("NoSuchAnim".to_string()))],
+            }],
+        );
+        assert!(matches!(apply_recipe(&es, &bad, &mut rf), Err(Fail::Refused(_))));
     }
 
     #[test]
@@ -4378,5 +4997,88 @@ mod tests {
         ];
         assert_eq!(heap_extra(&changes), 0x38000);
         assert_eq!(heap_extra(&[]), 0);
+    }
+
+    #[test]
+    fn feat_every_catalog_behavior_card_mutates_pack_and_passes_audit() {
+        let Some(mut rf) = game() else { return };
+        let dir: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../data/behaviors");
+        let mut paths: Vec<PB> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok().map(|d| d.path()))
+            .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("json"))
+            .collect();
+        paths.sort();
+        let mut samples: std::collections::BTreeMap<String, (String, String, Vec<Change>, Change)> = std::collections::BTreeMap::new();
+        for p in &paths {
+            let text: String = std::fs::read_to_string(p).unwrap();
+            let raw: Recipe = crate::fight::recipe::parse(&text).unwrap();
+            let rec: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&raw).unwrap();
+            for (idx, ch) in rec.changes.iter().enumerate() {
+                if let Change::Behavior { card, values, .. } = ch {
+                    let disabled: bool = values.iter().any(|(k, v)| k == "enabled" && *v == J::Bool(false));
+                    let entry = || (rec.enemy.clone(), rec.base.clone(), rec.changes[..idx].to_vec(), ch.clone());
+                    if disabled {
+                        samples.entry(card.clone()).or_insert_with(entry);
+                    } else if !samples.contains_key(card.as_str()) {
+                        samples.insert(card.clone(), entry());
+                    } else if let Some((_, _, _, Change::Behavior { values: prev, .. })) = samples.get(card.as_str()) {
+                        if prev.iter().any(|(k, v)| k == "enabled" && *v == J::Bool(false)) {
+                            samples.insert(card.clone(), entry());
+                        }
+                    }
+                }
+            }
+        }
+        for (fallback, base) in [("shooter_move", "Enemy_IronKnuckle_White"), ("gamedata_int_gte", "Enemy_IronKnuckle_White"), ("ride_moving_floor", "Enemy_Dinolfos")] {
+            samples.entry(fallback.to_string()).or_insert_with(|| {
+                (
+                    "Enemy_C_CardAudit".to_string(),
+                    base.to_string(),
+                    Vec::new(),
+                    Change::Behavior { id: fallback.to_string(), card: fallback.to_string(), values: Vec::new() },
+                )
+            });
+        }
+        let all: &[BehaviorCardDef] = catalog();
+        let missing: Vec<&str> = all.iter().filter(|d| !samples.contains_key(d.id)).map(|d| d.id).collect();
+        assert!(missing.is_empty(), "catalog cards missing test samples: {:?}", missing);
+        let mut packs: std::collections::BTreeMap<String, Vec<Entry>> = std::collections::BTreeMap::new();
+        for def in all {
+            let (enemy, base, prefix, ch): &(String, String, Vec<Change>, Change) = samples.get(def.id).unwrap();
+            let es: &Vec<Entry> = packs.entry(base.clone()).or_insert_with(|| pack_of(&mut rf, base));
+            let base_ap: Option<Applied> = if prefix.is_empty() {
+                None
+            } else {
+                let r0: Recipe = recipe_v2(enemy, base, prefix.clone());
+                Some(apply_recipe(es, &r0, &mut rf).unwrap_or_else(|e| panic!("prefix for {} on {} ({}) failed: {:?}", def.id, enemy, base, e)))
+            };
+            let before_entries: &[Entry] = base_ap.as_ref().map(|a| a.entries.as_slice()).unwrap_or(es.as_slice());
+            let before: std::collections::BTreeMap<&str, &[u8]> = before_entries.iter().map(|e| (e.name.as_str(), e.data.as_slice())).collect();
+            let before_extra: usize = base_ap.as_ref().map(|a| a.extra_packs.len()).unwrap_or(0);
+            let before_own: usize = base_ap.as_ref().map(|a| a.own.len()).unwrap_or(0);
+            let mut full: Vec<Change> = prefix.clone();
+            full.push(ch.clone());
+            let r: Recipe = recipe_v2(enemy, base, full);
+            let ap: Applied = apply_recipe(es, &r, &mut rf).unwrap_or_else(|e| panic!("card {} on {} ({}) failed: {:?}", def.id, enemy, base, e));
+            assert!(ap.notes.is_empty(), "card {} produced notes: {:?}", def.id, ap.notes);
+            let mut mutated: usize = 0;
+            for entry in &ap.entries {
+                let changed: bool = before.get(entry.name.as_str()).map(|b| *b != entry.data.as_slice()).unwrap_or(true);
+                if !changed {
+                    continue;
+                }
+                mutated += 1;
+                if entry.name.ends_with(".ainb") {
+                    let parsed: Ainb = Ainb::parse(&entry.data).unwrap_or_else(|e| panic!("card {} invalid ainb {}: {:?}", def.id, entry.name, e));
+                    let errs: Vec<String> = audit(&parsed);
+                    assert!(errs.is_empty(), "card {} ainb audit failed on {}: {:?}", def.id, entry.name, errs);
+                } else if entry.name.ends_with(".bgyml") {
+                    By::parse(&entry.data).unwrap_or_else(|e| panic!("card {} invalid bgyml {}: {:?}", def.id, entry.name, e));
+                }
+            }
+            let has_effect: bool = mutated > 0 || ap.extra_packs.len() > before_extra || ap.own.len() > before_own;
+            assert!(has_effect, "card {} on {} ({}) produced no pack mutation", def.id, enemy, base);
+        }
     }
 }

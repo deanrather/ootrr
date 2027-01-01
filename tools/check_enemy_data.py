@@ -90,6 +90,8 @@ def validate(v, s, root, where, out):
         for k in s.get("required", []):
             if k not in v:
                 out.append((where, "has no %s" % k))
+        if len(v) < s.get("minProperties", 0):
+            out.append((where, "has %d fields, wanted %d or more" % (len(v), s["minProperties"])))
         props = s.get("properties", {})
         extra = s.get("additionalProperties", True)
         for k, x in v.items():
