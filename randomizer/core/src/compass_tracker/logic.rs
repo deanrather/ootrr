@@ -613,7 +613,7 @@ pub(crate) mod tests {
     }
 
     impl Save {
-        fn shows(&self, f: &CheckFlag) -> bool {
+        pub(crate) fn shows(&self, f: &CheckFlag) -> bool {
             match f {
                 CheckFlag::Bool(n) => self.on.contains(n),
                 CheckFlag::IntPositive(n) => self.num.get(n).is_some_and(|x| *x > 0),
@@ -668,7 +668,7 @@ pub(crate) mod tests {
     pub(crate) struct Real {
         pub(crate) d: Data,
         pub(crate) seed: Sf,
-        pr: Prep,
+        pub(crate) pr: Prep,
         w: World,
         place: Placement,
         pub(crate) areas: BM<&'static str, Vec<TrackedCheck>>,

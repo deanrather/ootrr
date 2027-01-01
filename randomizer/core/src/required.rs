@@ -38,7 +38,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::kaepora_pack::sources());
     out.extend(crate::triforce_look::sources());
     out.extend(crate::compass_gold::sources());
-    out.insert(crate::compass_tracker::HEAP_DEF.to_string());
+    out.extend(crate::compass_tracker::sources());
     for s in [BIG_FLOW, SMALL_FLOW, SETTING_TABLE, ANALYZED_TABLE, TABLE_PATH, LIST_PATH, start::MODULE, songs::FLOW, hints::FLOW, LANGUAGE] {
         out.insert(s.to_string());
     }

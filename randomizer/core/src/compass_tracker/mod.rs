@@ -11,6 +11,7 @@ use crate::rsizetable::Rst;
 use crate::settings::seed::SeedFile as Sf;
 use crate::shops::Layout as Ly;
 use crate::slice::data::Data;
+use crate::slice::support::Plan as Sp;
 use crate::staging::{edit_staged, Out};
 
 pub mod atoms;
@@ -18,6 +19,7 @@ pub mod events;
 pub mod layout;
 pub mod logic;
 pub mod menu;
+pub mod pins;
 pub mod plan;
 pub mod stamp;
 
@@ -49,13 +51,20 @@ pub fn patch_heap_def(raw: &[u8], map_bytes: usize) -> Res<Vec<u8>> {
     b.write()
 }
 
-pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, d: &Data, seed: &Sf, areas: &BM<&'static str, Vec<TrackedCheck>>) -> Res<()> {
+pub fn sources() -> Vec<String> {
+    [HEAP_DEF, MAP_AINB, hud::BLARC_PATH, hud::BNTX_PATH, crate::chest_slot::LIST, pins::MAP_PARAM].map(str::to_string).to_vec()
+}
+
+pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, d: &Data, seed: &Sf, p: &Sp, areas: &BM<&'static str, Vec<TrackedCheck>>) -> Res<()> {
+    let marks: pins::Plan = pins::Plan::new(rf, d, seed, p, areas)?;
+    let hides: Vec<&pins::Pin> = marks.hides().collect();
     let lay: Option<Ly> = crate::shops::seed::layout(seed)?;
     let owned: Option<Data> = lay.as_ref().map(|l| crate::shops::logic::data_with(d, l)).transpose()?;
     let logic: CompiledLogic = logic::compile(d, owned.as_ref().unwrap_or(d), seed, areas)?;
     hud::stage_bntx(rf, work, outs)?;
+    marks.stage(rf, work, outs)?;
     edit_zs(rf, work, outs, hud::BLARC_PATH, layout::patch_blarc)?;
-    edit_staged(rf, outs, work, MAP_AINB, false, |raw: &[u8]| menu::patch(raw, &logic))?;
+    edit_staged(rf, outs, work, MAP_AINB, false, |raw: &[u8]| menu::patch(raw, &logic, &hides))?;
     let map_bytes: usize = outs.iter().find(|o| o.path == MAP_AINB).map(|o| o.new).ok_or(E::Format("compass tracker: the map graph was not staged"))?;
     edit_zs(rf, work, outs, HEAP_DEF, |raw: &[u8]| patch_heap_def(raw, map_bytes))
 }

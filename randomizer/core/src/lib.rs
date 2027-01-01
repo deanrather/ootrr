@@ -69,7 +69,6 @@ pub mod field_palette;
 pub mod gates;
 pub mod gerudo_card;
 pub mod malon_song;
-pub mod map_pins_probe;
 pub mod map_tracker;
 pub mod master_sword;
 pub mod child_wallet;
