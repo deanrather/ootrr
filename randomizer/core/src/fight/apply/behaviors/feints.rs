@@ -1628,7 +1628,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_dinolfos_moveset_adds_five_variations_and_fire_only_when_enhanced() {
+    fn feat_dinolfos_moveset_adds_four_variations_and_fire_only_when_enhanced() {
         let Some(mut rf) = romfs() else { return };
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Dinolfos")).unwrap()).unwrap();
         let raw: String = std::fs::read_to_string(
@@ -1648,7 +1648,7 @@ mod tests {
         }
 
         let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
-        assert_eq!(r.changes.len(), 13);
+        assert_eq!(r.changes.len(), 7);
         assert!(matches!(r.changes.last(), Some(Change::Behavior { id, .. }) if id == "fire_blade_tell"));
         let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
         assert_eq!(ap.elink_adds.len(), 6);
@@ -1666,27 +1666,18 @@ mod tests {
 
         let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
         let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
-        let moves: [(&str, i32, &str, f32); 5] = [
+        let moves: [(&str, i32, &str, f32); 4] = [
             ("BasicAttack", 112, "FeintShort", 0.30 * 0.5),
             ("BasicAttack", 112, "FeintLong", 0.30 * 0.5),
             ("BasicAttack", 112, "FlankDouble", 0.70 * 0.40),
-            ("RushAttack", 116, "FireBreath", 0.45),
-            ("RushAttack", 116, "CrossRush", 0.55 * 0.40),
+            ("RushAttack", 116, "CrossRush", 0.40),
         ];
         for variation in ["FeintShort", "FeintLong"] {
             let root: usize = aa.cmd_root(&format!("BasicAttack:{variation}")).unwrap();
             let update: usize = aa.params[root].group(2)[1].a as usize;
             assert_eq!(aa.el_type(update), PARALLEL, "{variation} must have no counter reaction switch");
         }
-        let shooter: String = refd_opt(&ap.entries, &pk::actor_file("Enemy_Dinolfos"), "Components/ShooterRef").unwrap();
-        assert!(ap.own.contains(&shooter), "{shooter} is not a private file");
-        assert_eq!(ap.extra_packs.len(), 1);
-        let projectile: &str = "PoeHyrule_Bullet_FireBall_Enemy_Dinolfos_Ootrr";
-        assert_eq!(ap.extra_packs[0].actor, projectile);
-        assert_eq!(ap.extra_packs[0].donor.as_deref(), Some("PoeHyrule_Bullet_FireBall"));
-        let shooter_by: By = By::parse(&find_entry(&ap.entries, &shooter).unwrap().data).unwrap();
-        let shot: &Nd = shooter_by.root.get("ShootableActorSettings").and_then(Nd::as_arr).unwrap().first().unwrap();
-        assert_eq!(shot.get("Actor").and_then(Nd::as_str), Some(pk::work(&pk::actor_file(projectile)).as_str()));
+        assert!(ap.extra_packs.is_empty());
         let seq_path: &String = ap.own.iter().find(|p| p.contains("LandBattle") && p.ends_with(".actionseq.root.ainb")).unwrap();
         let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
         let invokes = |verb: i32, variation: &str| -> usize {
@@ -1704,14 +1695,8 @@ mod tests {
             .map(|e| (e, By::parse(&e.data).unwrap()))
             .collect();
         assert_eq!(selectors.len(), 5);
-        let charge: Option<u32> = Some(2_287_746_642);
-        let new_rows: [NewRow; 6] = [
-            NewRow { selector: "_LandBattle.", command: "RushAttack:FireBreath", weights: [0.25, 0.1], first: true, range: [4.0, 10.0], attr: None },
-            NewRow { selector: "_LandBattle.", command: "RushAttack:FireBreath", weights: [20.0, 0.0], first: true, range: [3.0, 12.0], attr: charge },
-            NewRow { selector: "_RangeKeepMove.", command: "RushAttack:FireBreath", weights: [20.0, 0.0], first: true, range: [3.0, 12.0], attr: charge },
-            NewRow { selector: "_RangeKeepMoveBackLayer.", command: "RushAttack:FireBreath", weights: [1.5, 0.25], first: true, range: [5.0, 12.0], attr: None },
+        let new_rows: [NewRow; 1] = [
             NewRow { selector: "_RangeKeepMoveBackLayer.", command: "Jump", weights: [0.5, 0.25], first: false, range: [4.0, 8.0], attr: None },
-            NewRow { selector: "_RangeKeepMoveBackLayer.", command: "RushAttack:FireBreath", weights: [20.0, 0.0], first: true, range: [3.0, 12.0], attr: charge },
         ];
         for NewRow { selector, command, weights, first, range, attr } in &new_rows {
             let (verb, variation): (&str, &str) = command.split_once(':').unwrap_or((*command, ""));

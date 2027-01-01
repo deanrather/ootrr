@@ -194,7 +194,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_weapon_vfx_wraps_each_listed_attack_and_leaves_fire_breath_alone() {
+    fn feat_weapon_vfx_wraps_only_the_listed_attacks() {
         let Some(mut rf) = romfs() else { return };
         let es: Vec<Entry> = pack_entries(&mut rf);
         let ap: Applied = apply_recipe(&es, &shipped(), &mut rf).unwrap();
@@ -214,10 +214,7 @@ mod tests {
             assert!(fades.iter().all(|i| a.el_name(*i) == fx::FADE), "{command}");
             assert_eq!(fades.iter().map(|i| a.in_str(*i, "KeyName")).collect::<Vec<_>>(), KEYS.map(Some), "{command}");
         }
-        assert_eq!(a.find_els(fx::FADE).len(), LIT.len() * KEYS.len());
-        let breath: usize = a.cmd_root("RushAttack:FireBreath").unwrap();
-        assert!(kids(&a, breath).iter().all(|i| a.el_name(*i) != fx::EMIT && kids(&a, *i).iter().all(|k| a.el_name(*k) != fx::EMIT)));
-    }
+        assert_eq!(a.find_els(fx::FADE).len(), LIT.len() * KEYS.len());    }
 
     #[test]
     fn feat_weapon_vfx_stages_the_blade_effects_and_grows_the_size_entry() {
