@@ -4219,6 +4219,7 @@ mod tests {
         assert_eq!(find("poe_big_free_roam").unwrap().params.len(), 7);
         assert_eq!(find("poe_strip_death_drops").unwrap().params.len(), 2);
         assert_eq!(find("charge_stop_distance").unwrap().params.len(), 2);
+        assert_eq!(find("moblin_open_arena").unwrap().params.len(), 2);
         assert_eq!(find("ignore_sand_surface_check").unwrap().params.len(), 2);
         assert_eq!(find("leever_chase_fix").unwrap().params.len(), 9);
         assert_eq!(find("gerudo_open_battle").unwrap().params.len(), 5);

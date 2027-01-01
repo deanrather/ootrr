@@ -11,6 +11,28 @@
         "module": "AI/Moblin.action.RushAttack.module.ainb",
         "stop_distance": 2.5
       }
+    },
+    {
+      "op": "behavior",
+      "id": "open_arena",
+      "card": "moblin_open_arena",
+      "values": {
+        "patrol_module": "AI/Moblin.brain.Patrol.module.ainb",
+        "rush_module": "AI/Moblin.action.RushAttack.module.ainb"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "open_sight",
+      "card": "perception_tuning",
+      "values": {
+        "discover_range": 18.0,
+        "discover_angle": 135.0,
+        "vert_close_min": -4.0,
+        "vert_close_max": 4.0,
+        "vert_min": -4.0,
+        "vert_max": 4.0
+      }
     }
   ]
 }
