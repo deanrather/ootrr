@@ -6,28 +6,6 @@
   "enhanced": [
     {
       "op": "behavior",
-      "id": "ee_phantom_thunder",
-      "card": "overhead_strike",
-      "values": {
-        "trigger": "FallAttack",
-        "variation": "PhantomThunder",
-        "chance": 20,
-        "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
-        "donor_projectile": "PhantomGanon_Bullet_Thunder",
-        "slot": "PhantomThunder",
-        "tell_step": "FallAttack",
-        "fire_at": 45,
-        "anchor": "target",
-        "height": 3.5,
-        "drop_speed": 9.0,
-        "damage": 4,
-        "spare_enemies": true,
-        "recovery": 48,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
       "id": "ee_shadow_wave",
       "card": "projectile_attack",
       "values": {
@@ -40,32 +18,9 @@
         "lead_step": "FallAttack",
         "bone": "Root",
         "aim_from_actor": true,
-        "charge": 36,
+        "charge": 100,
         "charge_as": "AppearWait",
         "speed": 10.0,
-        "damage": 4,
-        "recovery": 48,
-        "recover_as": "Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "ee_ghost_orb",
-      "card": "projectile_attack",
-      "values": {
-        "trigger": "FallAttack",
-        "variation": "GhostOrb",
-        "chance": 20,
-        "donor_actor": "Enemy_Poe_Hyrule",
-        "donor_projectile": "PoeHyrule_Bullet_FireBall",
-        "slot": "GhostOrb",
-        "lead_step": "FallAttack",
-        "bone": "Root",
-        "muzzle_y": 0.9,
-        "muzzle_z": 0.9,
-        "charge": 36,
-        "charge_as": "AppearWait",
-        "speed": 11.0,
         "damage": 4,
         "recovery": 48,
         "recover_as": "Wait"
@@ -85,7 +40,7 @@
         "lead_step": "FallAttack",
         "bone": "Root",
         "aim_from_actor": true,
-        "charge": 40,
+        "charge": 100,
         "charge_as": "Appear",
         "speed": 12.0,
         "damage": 4,

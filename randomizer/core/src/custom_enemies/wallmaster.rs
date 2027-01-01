@@ -290,12 +290,7 @@ mod tests {
         }
 
         let ac_cust: Ainb = Ainb::parse(&es_cust.iter().find(|e| e.name == "AI/Enemy_C_Wallmaster.action.root.ainb").unwrap().data).unwrap();
-        for cmd in [
-            "FallAttack:PhantomThunder",
-            "FallAttack:ShadowWave",
-            "FallAttack:GhostOrb",
-            "FallAttack:ThunderSurge",
-        ] {
+        for cmd in ["FallAttack:ShadowWave", "FallAttack:ThunderSurge"] {
             assert!(ac_cust.cmd_root(cmd).is_some(), "missing {cmd} in {CLASS}");
         }
 
@@ -311,12 +306,7 @@ mod tests {
             assert!(audit(&a).is_empty(), "{BASE} enhanced {}: {:?}", e.name, audit(&a));
         }
         let ac_van: Ainb = Ainb::parse(&es_van.iter().find(|e| e.name == "AI/Enemy_Wallmaster_Ootrr.action.root.ainb").unwrap().data).unwrap();
-        for cmd in [
-            "FallAttack:PhantomThunder",
-            "FallAttack:ShadowWave",
-            "FallAttack:GhostOrb",
-            "FallAttack:ThunderSurge",
-        ] {
+        for cmd in ["FallAttack:ShadowWave", "FallAttack:ThunderSurge"] {
             assert!(ac_van.cmd_root(cmd).is_some(), "missing {cmd} in {BASE}");
         }
     }
