@@ -16,6 +16,8 @@ const MARKS: [&str; 5] = [DOOR, CHEST, SIGN, "EntranceAnchor", "Facility"];
 const BOSS: &str = "IsBossRoom";
 const TYPE_FLAG: i32 = 2;
 const SLACK: f32 = 0.01;
+const PIT: f32 = 2.0;
+const CLEAR: f32 = 4.0;
 
 pub fn rows<'a>(n: &'a Node, k: &str) -> &'a [Node] {
     n.get(k).and_then(Node::as_arr).unwrap_or(&[])
@@ -103,7 +105,8 @@ pub fn floor_of(map: &Node, at: At) -> Option<usize> {
     let main: usize = floors.iter().rposition(|f| low(f) <= at[1] + SLACK).unwrap_or(0);
     let near = |i: usize| marks(&floors[i]).into_iter().map(|m| gap(m, at)).fold(f32::MAX, f32::min);
     let below: Option<usize> = main.checked_sub(1).filter(|i| marks(&floors[*i]).iter().any(|m| m[1] >= at[1]));
-    Some(below.filter(|i| near(*i) < near(main)).unwrap_or(main))
+    let above: Option<usize> = floors.get(main + 1).filter(|f| low(f) - at[1] <= PIT).map(|_| main + 1);
+    Some(below.filter(|i| near(*i) < near(main)).or(above.filter(|i| near(*i) * CLEAR < near(main))).unwrap_or(main))
 }
 
 fn base(y: &Byml, k: &str, fits: impl Fn(&Node) -> bool) -> Res<Node> {
