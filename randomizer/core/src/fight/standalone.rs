@@ -304,7 +304,7 @@ fn is_default_friendly_fire_target(k: &crate::enemy_rando::data::Kind) -> bool {
     if k.source != crate::enemy_rando::data::Source::Vanilla {
         return false;
     }
-    if k.kind_type == crate::enemy_rando::data::KindType::Boss || k.id.starts_with("Enemy_DungeonBoss_") {
+    if k.kind_type == crate::enemy_rando::data::KindType::Boss || k.id.starts_with("Enemy_DungeonBoss_") || k.id.starts_with("Enemy_Keese") {
         return false;
     }
     if k.id.contains("_Dictionary")
@@ -360,6 +360,7 @@ pub(crate) fn ensure_friendly_fire(rf: &mut Romfs, r: &mut Recipe) {
     let is_boss: bool = r.enemy.starts_with("Enemy_DungeonBoss_") || r.base.starts_with("Enemy_DungeonBoss_");
     if r.format >= crate::fight::recipe::FORMAT_V2
         && !is_boss
+        && !r.enemy.starts_with("Enemy_Keese")
         && !has_friendly_fire_op(&r.changes)
         && !base_opted_out_friendly_fire(r)
         && pack_supports_friendly_fire(rf, &r.base)

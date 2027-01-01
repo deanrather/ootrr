@@ -124,10 +124,7 @@ mod tests {
 
     fn shipped(enemy: &str, enhanced: bool) -> Recipe {
         let file: std::path::PathBuf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../data/behaviors/{enemy}.json"));
-        let mut r: Recipe = parse(&std::fs::read_to_string(file).unwrap()).unwrap();
-        if enemy == "Enemy_Keese" {
-            r.enhanced.push(crate::json::parse(r#"{"op":"behavior","id":"attack_ward","card":"attack_ward","values":{"command":"BasicAttack","chance":35,"player_only":false,"look":"white_flame","scale":1.0,"break_sound":"AttackFail_Voice"}}"#).unwrap());
-        }
+        let r: Recipe = parse(&std::fs::read_to_string(file).unwrap()).unwrap();
         Layers::enhanced(enhanced).resolve(&r).unwrap()
     }
 

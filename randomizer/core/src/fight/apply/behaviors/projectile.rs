@@ -19,6 +19,7 @@ const SHOOT: &str = "OneShotShooterShoot";
 pub(super) const SLEEP_PREPARED: &str = "OneShotPrapreShooterSleep";
 pub(super) const HAS_PREPARED: &str = "QueryShooterHasPreparedActor";
 const SET_VELOCITY: &str = "OneShotPhysicsSetLinearVelocity";
+const RESET_FORM: &str = "OneShotBSAResetForm";
 const LANDING_GUARD: i32 = 10;
 
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
@@ -67,6 +68,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "element", title: "Projectile element", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: CONVERSION_ELEMENTS, note: "Leave empty to keep the donor's element. Ice also puts out a burning donor projectile." },
         ParamDef { key: "damage", title: "Projectile damage", unit: Unit::None, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to keep the donor's damage, or 1 to 80. 4 is one heart." },
         ParamDef { key: "elink_user", title: "Projectile effect user", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Leave empty to keep the donor's look, or name an effect user of the game (for example Twinrova_Bullet_IceBullet). Sound and flight stay the donor's." },
+        ParamDef { key: "reset_form_on_shoot", title: "Reset form on shoot", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Call OneShotBSAResetForm right after shooting (for example to extinguish Fire Keese when it tosses its flame)." },
         ParamDef { key: "survive_water", title: "Survive water", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Keep the projectile flying straight when it touches water, even if the donor's own dies there (for example PoeHyrule_Bullet_FireBall)." },
         ParamDef { key: "min_distance", title: "Minimum trigger distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "0 for any range, or 0.5 to 30.0 metres so the enemy only shoots when the target is farther away than this distance." },
     ],
@@ -90,6 +92,7 @@ struct Shot<'a> {
     recover_as: &'a str,
     split_recover: bool,
     aim_from_actor: bool,
+    reset_form: bool,
     hop: Option<Hop<'a>>,
     spin: Option<Spin<'a>>,
 }
@@ -226,6 +229,10 @@ fn follow_through(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     a.add_node(&timed(seed, &[t, play]))
 }
 
+fn reset_form(a: &mut Ainb, seed: &str) -> Res<usize> {
+    a.add_node(&Spec::node(RESET_FORM, &format!("{seed} reset form")).prop(1, "ExecuteEveryFrame", hook::flag(false)))
+}
+
 fn standing_shot(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<Vec<usize>> {
     let timer: usize = a.add_node(&counter(&format!("{seed} charge timer"), shot.charge as f32))?;
     let cmd: u32 = a.pool.add(shot.charge_as);
@@ -245,6 +252,9 @@ fn standing_shot(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<Vec<usize>> {
     let charge: usize = a.add_node(&timed(&format!("{seed} charge"), &parts))?;
     let fire: usize = shoot(a, &format!("{seed} shoot"), shot)?;
     let mut steps: Vec<usize> = shot.lead.iter().copied().chain([charge, fire]).collect();
+    if shot.reset_form {
+        steps.push(reset_form(a, seed)?);
+    }
     if shot.follow > 0 {
         steps.push(follow_through(a, &format!("{seed} follow"), shot)?);
     }
@@ -272,14 +282,18 @@ fn hop_shot(a: &mut Ainb, seed: &str, shot: &Shot, hop: &Hop) -> Res<usize> {
     let timer: usize = fire_moment(a, seed, hop)?;
     let fire: usize = shoot(a, &format!("{seed} shoot"), shot)?;
     let rest: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} fire done")))?;
-    let branch: usize = if hop.prepare_on_fire {
+    let mut seq: Vec<usize> = if hop.prepare_on_fire {
         let prep: usize = prepare(a, &format!("{seed} prepare"), shot, true)?;
-        a.add_node(&run_of(&format!("{seed} fire branch"), &[timer, prep, fire, rest], false))?
+        vec![timer, prep, fire]
     } else {
         let hold: usize = prepare(a, &format!("{seed} prepare"), shot, false)?;
-        let wait: usize = a.add_node(&timed(&format!("{seed} fire wait"), &[timer, hold]))?;
-        a.add_node(&run_of(&format!("{seed} fire branch"), &[wait, fire, rest], false))?
+        vec![a.add_node(&timed(&format!("{seed} fire wait"), &[timer, hold]))?, fire]
     };
+    if shot.reset_form {
+        seq.push(reset_form(a, seed)?);
+    }
+    seq.push(rest);
+    let branch: usize = a.add_node(&run_of(&format!("{seed} fire branch"), &seq, false))?;
     a.add_node(&timed(&format!("{seed} hop"), &[hop.node, branch]))
 }
 
@@ -403,6 +417,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let element: String = param_str(&CARD, values, "element", at)?;
     let damage: i32 = param_s32(&CARD, values, "damage", at)?;
     let elink_user: String = param_str(&CARD, values, "elink_user", at)?;
+    let reset_form: bool = param_bool(&CARD, values, "reset_form_on_shoot", at)?;
     let survive_water: bool = param_bool(&CARD, values, "survive_water", at)?;
     let min_distance: f32 = param_f32(&CARD, values, "min_distance", at)?;
     if !min_distance.is_finite() || (min_distance != 0.0 && !(0.5..=30.0).contains(&min_distance)) {
@@ -553,7 +568,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         None => None,
     };
     let spin: Option<Spin> = (spin_revolutions > 0.0).then_some(Spin { revolutions: spin_revolutions, command: &spin_as, end_command, partial: &spin_partial, rate: spin_as_rate });
-    let shot: Shot = Shot { slot: &slot, bone: &bone, muzzle_y, muzzle_z, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, hop, spin };
+    let shot: Shot = Shot { slot: &slot, bone: &bone, muzzle_y, muzzle_z, lead, charge, charge_as: &charge_as, charge_fx: &charge_fx, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, reset_form, hop, spin };
     let state: usize = build(a, &seed, &shot)?;
     add_command(a, &command, state, &format!("{seed} cmd"))?;
     let cool_info: Option<(i32, String)> = if !recover_verb.is_empty() {

@@ -856,6 +856,9 @@ pub const CARDS: &[BehaviorCardDef] = &[
         params: miniboss::DAMAGE_GUARD_TUNING_PARAMS,
         heap_extra: 0,
     },
+    flight::RELIGHT_CARD,
+    flight::KEEP_ENGAGED_CARD,
+    flight::SWARM_CARD,
     BehaviorCardDef {
         id: "shooter_move",
         name: "Shooter Move",
@@ -1263,6 +1266,9 @@ pub(super) fn apply(
         "tailpasaran_land_mode" => apply_tailpasaran_land_mode(def, base_pack, n, st, at, values),
         "tailpasaran_surge" => apply_tailpasaran_surge(def, base_pack, n, st, at, values),
         "tailpasaran_laser" => tailpasaran::apply(base_pack, rf, n, st, at, values),
+        "keese_relight_from_fire" => flight::apply_relight_from_fire(base_pack, n, st, at, values),
+        "keep_engaged" => flight::apply_keep_engaged(base_pack, n, st, at, values),
+        "swarm_attack" => flight::apply_swarm_attack(base_pack, rf, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
@@ -4221,7 +4227,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 101);
+        assert_eq!(all.len(), 104);
         assert_eq!(find("no_reaction_actions").unwrap().params.len(), 3);
         assert_eq!(find("donor_selector").unwrap().params.len(), 2);
         assert_eq!(find("attack_ward").unwrap().params.len(), 6);

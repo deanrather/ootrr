@@ -72,6 +72,11 @@ fn only(a: &Ainb, within: &[usize], name: &str) -> usize {
     hits[0]
 }
 
+fn dives(a: &Ainb, step: usize, warded: bool) -> bool {
+    let bare: usize = if warded { kids(a, step)[1] } else { step };
+    a.el_name(bare) == "Keese.action.basicattack.module" && a.find_els("ExecuteInvincible").len() == usize::from(warded)
+}
+
 fn source(a: &Ainb, i: usize, k: usize, name: &str) -> usize {
     usize::try_from(a.input(k, a.find_in(i, k, name).unwrap()).unwrap().src).unwrap()
 }
@@ -93,7 +98,7 @@ fn shape(a: &Ainb, i: usize) -> Shape {
 fn shipped_shapes(rf: &mut Romfs) -> BM<String, Vec<Shape>> {
     let mut out: BM<String, Vec<Shape>> = BM::new();
     let mut packs: Vec<Vec<Entry>> = vec![sarc::parse(&rf.read_zs(GLOBAL).unwrap()).unwrap()];
-    for actor in ["Enemy_Keese_Fire", "Enemy_Poe_Hyrule", "Enemy_SkullKid", "Enemy_Beamos"] {
+    for actor in ["Enemy_Keese_Fire", "Enemy_Poe_Hyrule", "Enemy_SkullKid", "Enemy_Beamos", "Enemy_Floormaster"] {
         packs.push(pack(rf, actor));
     }
     for e in packs.iter().flatten().filter(|e| e.name.ends_with(".ainb")) {
@@ -141,7 +146,7 @@ fn feat_keese_double_retreats_from_the_live_target_between_two_dives() {
         let a: Ainb = action_root(&ap);
         let steps: Vec<usize> = kids(&a, a.cmd_root("BasicAttack:Double").unwrap());
         let dive: usize = steps[0];
-        assert_eq!(a.el_name(dive), "Keese.action.basicattack.module", "{enemy}");
+        assert!(dives(&a, dive, base == "Enemy_Keese"), "{enemy}");
         assert_eq!((steps.len(), steps[2]), (4, dive), "{enemy}");
         let retreat: Vec<usize> = under(&a, steps[1]);
         let fly: usize = only(&a, &retreat, FLY);
@@ -175,7 +180,7 @@ fn feat_keese_flank_flies_a_private_fast_banked_circle() {
         let circle: usize = only(&a, &arc, stem(orbit));
         assert_eq!(a.prop_str(circle, "ASCommand"), Some("Glide"), "{enemy}");
         assert_eq!(a.prop_f32(only(&a, &arc, COUNTER), "BaseFrameTime"), Some(95.0), "{enemy}");
-        assert_eq!(a.el_name(steps[1]), "Keese.action.basicattack.module", "{enemy}");
+        assert!(dives(&a, steps[1], base == "Enemy_Keese"), "{enemy}");
         assert_eq!(files(&a).iter().filter(|f| **f == file(orbit)).count(), 1, "{enemy}");
         assert_eq!(a.find_els(CIRCLE), graph(&es, "AI/Keese.action.root.ainb").find_els(CIRCLE), "{enemy}");
         let m: Ainb = graph(&ap.entries, orbit);
@@ -212,7 +217,7 @@ fn feat_only_fire_keese_spits_and_cleans_up_an_unfired_ball() {
         assert_eq!(a.el_name(phases[0]), "Cct.ResetForwardSpeed.module");
         assert!(files(&a).contains(&"Cct.ResetForwardSpeed.module.ainb"));
         let steps: Vec<usize> = kids(&a, phases[1]);
-        assert_eq!(steps.len(), 3);
+        assert_eq!(steps.len(), 4);
         let charge: Vec<usize> = under(&a, steps[0]);
         let hold: usize = only(&a, &charge, "ExecuteShooterPrepare");
         assert_eq!((a.in_str(hold, "ActorName"), a.in_str(hold, "TrackBoneName")), (Some("FireBall"), Some("Head")));
@@ -226,7 +231,8 @@ fn feat_only_fire_keese_spits_and_cleans_up_an_unfired_ball() {
         assert_eq!(a.el_name(source(&a, aim, VEC3, "TargetPosition")), super::steer::LIVE_TARGET);
         let muzzle: usize = source(&a, aim, VEC3, "StartPosition");
         assert_eq!(a.prop_str(source(&a, muzzle, PTR, "Matrix34f"), "BoneName"), Some("Head"));
-        assert_eq!(a.prop_f32(only(&a, &under(&a, steps[2]), COUNTER), "BaseFrameTime"), Some(48.0));
+        assert_eq!(a.el_name(steps[2]), "OneShotBSAResetForm");
+        assert_eq!(a.prop_f32(only(&a, &under(&a, steps[3]), COUNTER), "BaseFrameTime"), Some(48.0));
         assert_eq!(a.el_name(source(&a, phases[2], BOOL, "Input")), "QueryShooterHasPreparedActor");
         assert_eq!(a.el_name(kids(&a, phases[2])[0]), "OneShotPrapreShooterSleep");
     }
@@ -254,10 +260,11 @@ fn feat_extinguished_fire_keese_is_never_told_to_spit() {
             let [(gate, _)]: [(usize, usize); 1] = a.parents_of(roll).try_into().unwrap();
             let asks: usize = source(a, gate, BOOL, "Input");
             assert_eq!((a.prop_s32(asks, "BlackboardType"), a.prop_str(asks, "BlackboardKey")), (Some(1), Some("IsFireKeese")));
-            let vanilla: usize = kids(a, roll)[1];
-            assert_eq!(kids(a, roll), [spit, vanilla]);
-            assert_eq!(kids(a, gate), [roll, vanilla]);
-            assert!(named(a, "").contains(&vanilla));
+            let fallback: usize = kids(a, roll)[1];
+            assert_eq!(kids(a, roll), [spit, fallback]);
+            assert_eq!(kids(a, gate), [roll, fallback]);
+            assert!(!under(a, fallback).contains(&spit));
+            assert!(under(a, fallback).iter().any(|&i| named(a, "").contains(&i)));
         }
     }
 }
@@ -275,7 +282,12 @@ fn feat_projectile_attack_refuses_a_wrong_slot_name_and_a_second_shooter() {
             values.push(("slot".to_string(), J::from("IceBall")));
         }
     }
-    let mut again: Change = twice.changes.last().unwrap().clone();
+    let mut again: Change = twice
+        .changes
+        .iter()
+        .find(|c| matches!(c, Change::Behavior { card, .. } if card == "projectile_attack"))
+        .unwrap()
+        .clone();
     if let Change::Behavior { id, values, .. } = &mut again {
         *id = "second".to_string();
         values.push(("variation".to_string(), J::from("Second")));
@@ -302,6 +314,50 @@ fn feat_keese_new_files_and_projectile_get_size_table_entries() {
         for x in &ap.extra_packs {
             assert!(made.outs.iter().any(|o| o.path == pk::pack_of(&x.actor)), "{enemy} {}", x.actor);
             assert!(made.sizes.iter().any(|(k, _)| *k == pk::actor_file(&x.actor)), "{enemy} {}", x.actor);
+        }
+    }
+}
+
+#[test]
+fn feat_keese_fire_relight_relaxes_candle_tag_and_speeds_approach() {
+    let Some(mut rf) = romfs() else { return };
+    let (_, ap): (Vec<Entry>, Applied) = built(&mut rf, "Enemy_Keese_Fire", "Enemy_Keese_Fire");
+    let perc_path: &String = ap.own.iter().find(|p| p.contains("PerceptionSetTargetBurningCandleStick")).unwrap();
+    let perc: Ainb = graph(&ap.entries, perc_path);
+    assert!(audit(&perc).is_empty(), "{:?}", audit(&perc));
+    for name in ["QueryKeesePerceptionFilterIsTargetPosSafeSurrounding", "QueryPerceptionFilterConditionUnderHeight"] {
+        let idx: usize = perc.find_els(name)[0];
+        let inp: crate::ainb::Input = perc.input(BOOL, perc.find_in(idx, BOOL, "IsActive").unwrap()).unwrap();
+        assert_eq!((inp.src, inp.val), (-1, vec![0, 0, 0, 0]), "{name}");
+    }
+    let meta_path: &String = ap.own.iter().find(|p| p.contains("action.metamorphose")).unwrap();
+    let meta: Ainb = graph(&ap.entries, meta_path);
+    assert!(audit(&meta).is_empty(), "{:?}", audit(&meta));
+    let mv: usize = meta.find_els("Common.action.movement.module")[0];
+    assert_eq!(meta.prop_f32(mv, "SpeedMps"), Some(5.5));
+    assert_eq!(meta.prop_f32(mv, "DistanceSuccess"), Some(1.2));
+}
+
+#[test]
+fn feat_keese_keep_engaged_and_normal_swarm_synergy() {
+    let Some(mut rf) = romfs() else { return };
+    for (enemy, base) in [("Enemy_Keese", "Enemy_Keese"), ("Enemy_Keese_Fire", "Enemy_Keese_Fire"), ("Enemy_Keese_Ice", "Enemy_Keese_Ice")] {
+        let (_, ap): (Vec<Entry>, Applied) = built(&mut rf, enemy, base);
+        let brain_path: &String = ap.own.iter().find(|p| p.contains("brain.battle")).unwrap();
+        let brain: Ainb = graph(&ap.entries, brain_path);
+        assert!(audit(&brain).is_empty(), "{enemy}: {:?}", audit(&brain));
+        let sel: usize = brain.find_els("SelectorRangeAntiChattering")[0];
+        assert_eq!(f32_in(&brain, sel, "Range"), 35.0, "{enemy}");
+
+        let seq_path: &String = ap.own.iter().find(|p| p.contains("TurnMoveAndAttack")).unwrap();
+        let seq: Ainb = graph(&ap.entries, seq_path);
+        assert!(audit(&seq).is_empty(), "{enemy}: {:?}", audit(&seq));
+        let perm: usize = seq.find_els("SelectorGameBalanceAttackPermission")[0];
+        let lim: crate::ainb::Input = seq.input(0, seq.find_in(perm, 0, "AttackPermissionLimit").unwrap()).unwrap();
+        if enemy == "Enemy_Keese" {
+            assert_eq!((lim.src, i32::from_le_bytes(lim.val.try_into().unwrap())), (-1, 20));
+        } else {
+            assert_eq!(i32::from_le_bytes(lim.val.try_into().unwrap()), 3);
         }
     }
 }
