@@ -483,6 +483,7 @@ pub fn stage(rf: &mut Rf, outs: &mut Vec<Ot>, work: &P, d: &D, seed: &Sf, o: &Po
         let mut y: By = By::parse(raw)?;
         flags(&mut y)?;
         sf::register(&mut y, &saved)?;
+        crate::agony_stone::gem::tier_flag(&mut y)?;
         bx::add(&mut y, &named, EXP)?;
         y.write()
     })?;

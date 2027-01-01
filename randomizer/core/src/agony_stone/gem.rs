@@ -1,7 +1,7 @@
 use std::path::Path as P;
 
-use crate::agony_stone::{credits, FIRST, FLAGS, SECOND, THIRD};
-use crate::bfevfl::{Bf, Cont as Ct, Flow as Fl, Kind as Kd, Val as Vl};
+use crate::agony_stone::{credits, FIRST, FLAG, FLAGS, FLAG_3, SECOND, THIRD};
+use crate::bfevfl::{Bf, Case as Cs, Cont as Ct, Flow as Fl, Kind as Kd, Val as Vl};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::dungeon_credit::{action_slot, push, set_bool, HOLDER, SET};
 use crate::error::{Error as E, Res};
@@ -22,17 +22,17 @@ use crate::zs;
 pub const TABLES: [&str; 3] = [ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO];
 pub const TEXTS: [(&str, &str); 5] = [
     ("Name", "Silver Echo Gem"),
-    ("Caption", "Pulses a soft silver near treasure."),
-    ("ShopCaption", "Pulses a soft silver near treasure."),
+    ("Caption", "Glows dimly near uncollected checks.\nPulses silver when close, and pulses\nfaster when right beside one."),
+    ("ShopCaption", "Glows dimly near uncollected checks.\nPulses silver when close, and pulses\nfaster when right beside one."),
     ("GetMessage", "You got the Silver Echo Gem!\nPulses a soft silver near treasure."),
-    ("GetCaption", "Pulses a soft silver near treasure."),
+    ("GetCaption", "Glows dimly near uncollected checks.\nPulses silver when close, and pulses\nfaster when right beside one."),
 ];
 pub const TEXTS_3: [(&str, &str); 5] = [
     ("Name", "Golden Echo Gem"),
-    ("Caption", "Pulses gold near treasure on the hero's path."),
-    ("ShopCaption", "Pulses gold near treasure on the hero's path."),
+    ("Caption", "Glows dimly near uncollected checks.\nPulses silver for ordinary checks,\nand bright gold for key items."),
+    ("ShopCaption", "Glows dimly near uncollected checks.\nPulses silver for ordinary checks,\nand bright gold for key items."),
     ("GetMessage", "You got the Golden Echo Gem!\nPulses gold near treasure on the hero's path."),
-    ("GetCaption", "Pulses gold near treasure on the hero's path."),
+    ("GetCaption", "Glows dimly near uncollected checks.\nPulses silver for ordinary checks,\nand bright gold for key items."),
 ];
 pub const GROUND: &str = "Obj_AgonyStone_Silver";
 pub const GROUND_3: &str = "Obj_AgonyStone_Golden";
@@ -50,6 +50,12 @@ const BUNDLE: &str = "BundleActor";
 const BUNDLE_NUM: &str = "BundleActorNum";
 const DEAL: &str = "PouchSpecialDeal";
 const NONE_DEAL: &str = "None";
+pub const TIER: &str = "Ootrr_AgonyStone_Tier";
+pub const PLAIN: &str = "Ootrr_AgonyStone_01";
+pub const SHOWN: [(&str, u16); 2] = [("Name", 3), ("Caption", 20)];
+pub const SHOP: &str = "ShopCaption";
+const LIKE: &str = "CurrentExpansionActor_Arrow";
+const TEXT_TABLE: &str = "String64";
 
 fn need_pick(item: &str) -> Res<Pk> {
     pick_of(item).ok_or_else(|| bad(format!("{FIRST} has no pickup to copy")))
@@ -143,6 +149,48 @@ pub fn row(t: &mut By, table: &str, item: &str) -> Res<()> {
     Ok(())
 }
 
+pub fn tag(kind: u16) -> Tk {
+    let mut args: Vec<u8> = (TIER.len() as u16).to_le_bytes().to_vec();
+    args.extend(TIER.as_bytes());
+    args.extend([0xff, 0xff]);
+    Tk::Code { grp: 2, kind, args }
+}
+
+pub fn tier_flag(y: &mut By) -> Res<()> {
+    let rows: &mut Vec<Nd> = y.root.get_mut("Data").and_then(|d| d.get_mut(TEXT_TABLE)).and_then(Nd::as_arr_mut).ok_or_else(|| bad(format!("the game data list has no {TEXT_TABLE} table")))?;
+    let hash = |r: &Nd| -> Option<u32> {
+        match r.get("Hash") {
+            Some(Nd::U32(h)) => Some(*h),
+            _ => None,
+        }
+    };
+    let own: u32 = crate::flags::hash_name(TIER);
+    if rows.iter().any(|r| hash(r) == Some(own)) {
+        return Err(bad(format!("{TIER} is already in the game data list")));
+    }
+    let like: u32 = crate::flags::hash_name(LIKE);
+    let mut r: Nd = rows.iter().find(|r| hash(r) == Some(like)).cloned().ok_or_else(|| bad(format!("the game data list has no {LIKE}")))?;
+    r.set("Hash", Nd::U32(own));
+    r.set("DefaultValue", text(PLAIN));
+    rows.push(r);
+    Ok(())
+}
+
+fn show_tier(m: &mut Ms) -> Res<()> {
+    if m.find(&format!("{PLAIN}_{}", SHOWN[0].0)).is_some() {
+        return Ok(());
+    }
+    let shop: Vec<Tk> = m.text(&format!("{FIRST}_{}", SHOWN[1].0))?;
+    m.put_tokens(&format!("{PLAIN}_{SHOP}"), &shop)?;
+    for (k, kind) in SHOWN {
+        let own: String = format!("{FIRST}_{k}");
+        let was: Vec<Tk> = m.text(&own)?;
+        m.put_tokens(&format!("{PLAIN}_{k}"), &was)?;
+        m.put_tokens(&own, &[tag(kind)])?;
+    }
+    Ok(())
+}
+
 pub fn say(raw: &[u8]) -> Res<Vec<u8>> {
     let mut es: Vec<En> = sarc::parse(raw)?;
     let file: &str = crate::bombchu_bag::text::MESSAGES;
@@ -153,6 +201,7 @@ pub fn say(raw: &[u8]) -> Res<Vec<u8>> {
             m.put_tokens(&format!("{item}_{k}"), &[Tk::Text(t.to_string())])?;
         }
     }
+    show_tier(&mut m)?;
     sarc::set(&mut es, file, m.write()?);
     sarc::write(&es)
 }
@@ -268,6 +317,53 @@ pub fn credit_named(b: &mut Bf) -> Res<usize> {
     Ok(n)
 }
 
+fn sets(f: &Fl, k: &Kd) -> Option<usize> {
+    let Kd::Action { actor, act, params: Some(c), .. } = k else {
+        return None;
+    };
+    let what: &str = f.actors.get(usize::from(*actor)).and_then(|a| a.actions.get(usize::from(*act))).map_or("", String::as_str);
+    match c.get("GameDataName") {
+        Some(Vl::Str(s)) if what == SET => FLAGS.iter().position(|x| x == s),
+        _ => None,
+    }
+}
+
+fn set_tier(item: &str) -> Ct {
+    Ct { items: vec![("GameDataName".to_string(), Vl::Str(TIER.to_string())), ("Value".to_string(), Vl::Str(item.to_string())), ("Index".to_string(), Vl::Int(-1))] }
+}
+
+pub fn name_tier(b: &mut Bf) -> Res<usize> {
+    let mut n: usize = 0;
+    for f in b.flows.iter_mut() {
+        let sites: Vec<(usize, usize)> = f.events.iter().enumerate().filter_map(|(i, e)| sets(f, &e.kind).map(|t| (i, t))).collect();
+        if sites.is_empty() {
+            continue;
+        }
+        let (a, x): (u16, u16) = action_slot(f, HOLDER, NAMES)?;
+        let (qa, q): (u16, u16) = crate::progressive::ensure(f, HOLDER, IS_ON)?;
+        for &(i, tier) in &sites {
+            let then: u16 = match &f.events[i].kind {
+                Kd::Action { next, .. } => *next,
+                _ => continue,
+            };
+            if sites.iter().any(|s| s.0 == usize::from(then)) {
+                continue;
+            }
+            let item: &str = MADE[tier].0;
+            let mut to: u16 = push(f, Kd::Action { next: then, actor: a, act: x, params: Some(set_tier(item)) })?;
+            if FLAGS[tier] == FLAG {
+                let top: Ct = Ct { items: vec![("Index".to_string(), Vl::Int(-1)), ("GameDataName".to_string(), Vl::Str(FLAG_3.to_string()))] };
+                to = push(f, Kd::Switch { actor: qa, query: q, cases: vec![Cs { val: 0, ev: then }, Cs { val: 1, ev: to }], params: Some(top) })?;
+            }
+            if let Kd::Action { next, .. } = &mut f.events[i].kind {
+                *next = to;
+            }
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
 pub fn shared() -> Vec<String> {
     let mut out: Vec<String> = [tg::GET_FILE, tg::GIVE_FILE, tg::SHOP_FILE].iter().map(|s| s.to_string()).collect();
     out.extend(tg::PICKUPS.iter().map(|f| format!("{FLOWS}/{f}{FLOW_EXT}")));
@@ -333,6 +429,7 @@ pub fn credit(rf: &mut Rf, have: Hv, work: &P) -> Res<Vec<Ot>> {
             if ours {
                 n += credit_shared(&mut b, &path)?;
             }
+            n += name_tier(&mut b)?;
             if n == 0 {
                 return Ok(raw.to_vec());
             }

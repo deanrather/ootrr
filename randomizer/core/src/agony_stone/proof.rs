@@ -5,6 +5,7 @@ use super::*;
 use crate::ainb::Ainb as Ai;
 use crate::bfevfl::{Bf, Kind as Kd, Val as Vl};
 use crate::byml::{Byml as By, Node as Nd};
+use crate::msbt::{Msbt as Ms, Tok as Tk};
 use crate::pickup_pack::pack_of;
 use crate::sarc::{self, Entry as En};
 use crate::settings::menu::{control, IN_DEV};
@@ -333,6 +334,88 @@ fn hooked(rf: &mut Rf, root: &P) {
 
 fn rows_of(y: &By, k: &str) -> Vec<Nd> {
     y.root.get("Data").and_then(|x| x.get(k)).and_then(Nd::as_arr).unwrap().to_vec()
+}
+
+fn whole(n: Option<&Nd>) -> Option<i64> {
+    match n {
+        Some(Nd::I32(v)) => Some(i64::from(*v)),
+        Some(Nd::U32(v)) => Some(i64::from(*v)),
+        _ => None,
+    }
+}
+
+fn tier_row(list: &By) -> Option<Nd> {
+    let h: i64 = i64::from(crate::flags::hash_name(gem::TIER));
+    rows_of(list, "String64").into_iter().find(|x| whole(x.get("Hash")) == Some(h))
+}
+
+fn menu_flag(list: &By) {
+    assert_eq!((gem::TIER, gem::PLAIN), ("Ootrr_AgonyStone_Tier", "Ootrr_AgonyStone_01"));
+    let row: Nd = tier_row(list).unwrap();
+    assert_eq!(text_of(&row, "DefaultValue"), gem::PLAIN);
+    assert_eq!((whole(row.get("SaveFileIndex")), whole(row.get("ResetTypeValue"))), (Some(0), Some(8)));
+}
+
+fn menu_text(m: &Ms, was: &Ms, f: &str) {
+    let mut args: Vec<u8> = vec![21, 0];
+    args.extend(b"Ootrr_AgonyStone_Tier");
+    args.extend([0xff, 0xff]);
+    for (k, kind) in [("Name", 3), ("Caption", 20)] {
+        assert_eq!(m.text(&format!("{FIRST}_{k}")).unwrap(), vec![Tk::Code { grp: 2, kind, args: args.clone() }], "{f}: {k}");
+        assert_eq!(m.text(&format!("{}_{k}", gem::PLAIN)).unwrap(), was.text(&format!("{FIRST}_{k}")).unwrap(), "{f}: {k}");
+    }
+    assert_eq!(m.text(&format!("{}_{}", gem::PLAIN, gem::SHOP)).unwrap(), was.text(&format!("{FIRST}_Caption")).unwrap(), "{f}");
+    for (item, _, texts) in gem::MADE {
+        let said = |k: &str| -> String { crate::msbt::to_markup(&m.text(&format!("{item}_{k}")).unwrap()) };
+        let own: &str = texts.iter().find(|t| t.0 == gem::SHOP).unwrap().1;
+        assert_eq!((said(gem::SHOP), said("Caption")), (own.to_string(), own.to_string()), "{f}: {item}");
+        assert!(said("Name").ends_with(" Echo Gem"), "{f}: {item}");
+        assert!(own.lines().count() == 3 && own.lines().all(|l| l.chars().count() <= 40), "{item} runs off the menu: {own}");
+    }
+}
+
+fn tier_named(rf: &mut Rf, root: &P) -> [usize; 2] {
+    let mut seen: [usize; 2] = [0, 0];
+    for e in std::fs::read_dir(root.join("Event/EventFlow")).unwrap() {
+        let p: PB = e.unwrap().path();
+        let raw: Vec<u8> = read_zs(rf, &p);
+        if !FLAGS.iter().any(|t| raw.windows(t.len()).any(|w| w == t.as_bytes())) {
+            continue;
+        }
+        let b: Bf = Bf::parse(&raw).unwrap();
+        for f in &b.flows {
+            for ev in &f.events {
+                let Some(tier) = FLAGS.iter().position(|g| sets(&ev.kind, g)) else {
+                    continue;
+                };
+                let what: String = format!("{} {}", p.display(), ev.name);
+                let mut at: u16 = crate::pickup_tiers::next_of(&ev.kind).unwrap();
+                let mut skip: Option<u16> = None;
+                if FLAGS[tier] == FLAG && sets(&f.events[usize::from(at)].kind, FLAG_3) {
+                    continue;
+                }
+                if FLAGS[tier] == FLAG {
+                    let Kd::Switch { actor, query, cases, params: Some(c) } = &f.events[usize::from(at)].kind else {
+                        panic!("{what} never asks for the third gem");
+                    };
+                    assert_eq!(f.actors[usize::from(*actor)].queries[usize::from(*query)], "EventQueryIsGameDataBool", "{what}");
+                    assert_eq!(word(c, "GameDataName"), FLAG_3, "{what}");
+                    assert!(cases.len() == 2 && cases[0].val == 0 && cases[1].val == 1, "{what}");
+                    skip = Some(cases[0].ev);
+                    at = cases[1].ev;
+                }
+                let Kd::Action { next, actor, act, params: Some(c), .. } = &f.events[usize::from(at)].kind else {
+                    panic!("{what} never names its tier");
+                };
+                assert_eq!(f.actors[usize::from(*actor)].actions[usize::from(*act)], "EventTriggerSetGameDataString64", "{what}");
+                assert_eq!((word(c, "GameDataName"), word(c, "Value")), (gem::TIER, TIERS[tier + 1]), "{what}");
+                assert_eq!(c.get("Index"), Some(&Vl::Int(-1)), "{what}");
+                assert!(skip.is_none_or(|s| s == *next), "{what}: a player with the third gem does not go on");
+                seen[tier] += 1;
+            }
+        }
+    }
+    seen
 }
 
 fn first_gem_is_vanilla(rf: &mut Rf, root: &P, list: &By) {
@@ -813,7 +896,7 @@ fn a_default_seed_holds_the_agony_stone_pickups_only_when_the_build_asks_for_the
     for g in worn::GEMS {
         assert!(!plain.contains(&pack_of(g)), "a default build holds {g}");
     }
-    let words: [&str; 12] = [SECOND, THIRD, gem::GROUND, gem::GROUND_3, FLAG, FLAG_3, area::HEAD, area::EXP, glow::WEAK_CALL, glow::BUNDLES[0].user, glow::BUNDLES[1].user, glow::BUNDLES[2].user];
+    let words: [&str; 14] = [gem::TIER, gem::PLAIN, SECOND, THIRD, gem::GROUND, gem::GROUND_3, FLAG, FLAG_3, area::HEAD, area::EXP, glow::WEAK_CALL, glow::BUNDLES[0].user, glow::BUNDLES[1].user, glow::BUNDLES[2].user];
     assert!(!plain.iter().any(|f| f.contains(area::HEAD)));
     for f in glow::sources().into_iter().chain(glow::BUNDLES.iter().map(|b| glow::bundle_file(b.user))) {
         assert!(!plain.contains(&f), "a default build holds {f}");
@@ -828,6 +911,7 @@ fn a_default_seed_holds_the_agony_stone_pickups_only_when_the_build_asks_for_the
     }
     let list: By = if plain.contains(crate::chest_slot::LIST) { By::parse(&read_zs(&mut rf, &off_root.join(crate::chest_slot::LIST))).unwrap() } else { rf.read_byml(crate::chest_slot::LIST).unwrap() };
     assert!(FLAGS.iter().all(|f| !crate::difficulty::saved_flags::has(&list, f)));
+    assert!(tier_row(&list).is_none(), "a default build saves {}", gem::TIER);
     assert!(!off.report.contains("Echo Gem"));
     let _ = std::fs::remove_dir_all(&off_load);
 
@@ -850,6 +934,9 @@ fn a_default_seed_holds_the_agony_stone_pickups_only_when_the_build_asks_for_the
         assert_eq!((line(SECOND, "Name"), line(THIRD, "Name")), ("Silver Echo Gem".to_string(), "Golden Echo Gem".to_string()), "{f}");
         assert_eq!(line(SECOND, "GetMessage"), "You got the Silver Echo Gem!\nPulses a soft silver near treasure.", "{f}");
         assert_eq!(line(THIRD, "GetMessage"), "You got the Golden Echo Gem!\nPulses gold near treasure on the hero's path.", "{f}");
+        let old: Vec<En> = sarc::parse(&rf.read_zs(&f).unwrap()).unwrap();
+        let was: Ms = crate::msbt::parse(&sarc::get(&old, crate::bombchu_bag::text::MESSAGES).unwrap().data).unwrap();
+        menu_text(&m, &was, &f);
         spoken += 1;
     }
     assert!(spoken > 1);
@@ -867,6 +954,10 @@ fn a_default_seed_holds_the_agony_stone_pickups_only_when_the_build_asks_for_the
     glows(&mut rf, &root, &table);
     worn_gems(&mut rf, &root, &table, false);
     hooked(&mut rf, &root);
+    menu_flag(&list);
+    let named: [usize; 2] = tier_named(&mut rf, &root);
+    println!("AGONY TIER NAMES: written after {} second and {} third gem credits", named[0], named[1]);
+    assert!(named[0] > 0 && named[1] > 0);
     let (_, lost): (usize, Vec<String>) = uncredited(&mut rf, &root);
     assert!(lost.is_empty(), "{lost:?}");
     assert!(crate::flow_extra::analyzed::worked(&mut rf, &root).unwrap().is_none());
