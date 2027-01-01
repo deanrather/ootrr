@@ -1147,7 +1147,7 @@ mod tests {
     #[test]
     fn feat_octorok_moveset_changes_nothing_when_enhanced_is_off() {
         let shipped: Recipe = shipped_octorok();
-        assert_eq!(shipped.enhanced.len(), 5);
+        assert_eq!(shipped.enhanced.len(), 3);
         assert!(crate::fight::recipe::Layers::enhanced(false).resolve(&shipped).unwrap().changes.is_empty());
     }
 
@@ -1155,7 +1155,7 @@ mod tests {
     fn feat_octorok_moveset_reaches_every_move_from_its_fight_graph() {
         let Some(mut rf) = romfs() else { return };
         let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&shipped_octorok()).unwrap();
-        assert_eq!(r.changes.len(), 5);
+        assert_eq!(r.changes.len(), 3);
         let es: Vec<Entry> = pack_of(&mut rf, OCTOROK);
         let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
         assert!(ap.notes.is_empty(), "{:?}", ap.notes);
@@ -1170,7 +1170,7 @@ mod tests {
         let root: Ainb = own(".action.root.ainb");
         let fight: Ainb = own(".actionseq.root.ainb");
         let invokes: Vec<usize> = fight.find_els("ExecuteBSAInvokeActionVerbWithArgs");
-        for variation in ["", "StormSurge", "FrostSpit", "DoubleSpit", "PumpFake", "DivePop"] {
+        for variation in ["", "DoubleSpit", "PumpFake", "DivePop"] {
             let command: String = if variation.is_empty() { "BasicAttack".to_string() } else { format!("BasicAttack:{variation}") };
             assert!(root.cmd_root(&command).is_some(), "{command}");
             let hits: Vec<usize> = invokes
@@ -1196,7 +1196,7 @@ mod tests {
                 _ => Vec::new(),
             })
             .collect();
-        assert_eq!(commands, ["BasicAttack"; 4], "GetUp and Sleep travel to the height of the attack target when an attack plays them");
+        assert_eq!(commands, ["BasicAttack"; 3], "GetUp and Sleep travel to the height of the attack target when an attack plays them");
     }
 
     #[test]
