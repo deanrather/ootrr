@@ -1187,7 +1187,7 @@ mod tests {
     #[test]
     fn an_area_that_holds_a_medallion_is_not_foolish() {
         let d: Data = Data::load().unwrap();
-        let base: SeedFile = seed_of(&d, &[("shuffle_chests", "all")], "fortress");
+        let base: SeedFile = seed_of(&d, &[("shuffle_chests", "all"), ("shuffle_rewards", "supported"), ("shuffle_dungeon_rewards", "anywhere")], "fortress");
         let (w, place): (World, Placement) = crate::slice::starts::rebuild(&d, &base).unwrap();
         let fortress: Vec<String> = base.placements.keys().filter(|l| area_of(&d, l).as_deref() == Some("the Gerudo Fortress")).cloned().collect();
         assert!(fortress.len() >= FOOL_SPOTS);

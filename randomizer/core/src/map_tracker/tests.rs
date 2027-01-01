@@ -54,7 +54,7 @@ const STONE_LABELS: [&str; 40] = [
     "GOSSIP_ZORA_RIVER_03",
 ];
 
-fn romfs() -> Option<Romfs> {
+pub(super) fn romfs() -> Option<Romfs> {
     let p: PB = ootrr_game::test_romfs::path();
     if !p.join("Pack/ZsDic.pack.zs").is_file() {
         eprintln!("skipped: no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
@@ -398,6 +398,7 @@ fn feat_real_romfs_the_badges_and_flair_share_their_files() {
     assert_eq!(outs.len(), 5);
     let sheet: Vec<u8> = outs.iter().find(|o| o.path == hud::BNTX_PATH).unwrap().z.clone();
 
+    crate::flair::stage_tracking(&mut rf, work, &mut outs).unwrap();
     crate::flair::stage(&mut rf, work, &mut outs, 1, 2, &crate::flair::layout::shipped().unwrap()).unwrap();
     hud::stage_bntx(&mut rf, work, &mut outs).unwrap();
     assert!(outs.iter().find(|o| o.path == hud::BNTX_PATH).unwrap().z == sheet, "the sheet was drawn twice");
