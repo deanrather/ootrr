@@ -16,7 +16,7 @@ use crate::settings::Setting;
 pub const NUM: u16 = 774;
 pub const SETTING: &str = "mask_effects";
 pub const LABEL: &str = "Mask effects";
-pub const TIP: &str = "Wearing a mask grants a unique ability. Bunny Hood: run faster out of combat. Goron Mask: keep rolling while you run. Zora Mask: swim faster. Mask of Truth: refill your magic meter every few seconds. Spooky Mask: float through jumps and falls, and take no fall damage. Skull Mask: enemies that hit you get hurt too.";
+pub const TIP: &str = "Wearing a mask grants a unique ability. Bunny Hood: run faster out of combat. Goron Mask: keep rolling while you run. Zora Mask: swim faster. Mask of Truth: refill your magic meter every few seconds. Spooky Mask: float through jumps and falls, and take no fall damage. Skull Mask: enemies that hit you get hurt too. Keaton Mask: earn a rupee every second while you move.";
 pub const NOTE_SPEED: &str = "Wearing the Bunny Hood out of combat makes Link run 1.5 times as fast. Leevers and Moblins now start the battle music.";
 pub const NOTE_JUMP: &str = "Wearing the Bunny Hood out of combat makes Link run 1.5 times as fast and jump 1.5 times as far. Leevers and Moblins now start the battle music.";
 pub const NOTE_ROLL: &str = "Wearing the Goron Mask makes Link keep rolling while he runs.";
@@ -24,6 +24,7 @@ pub const NOTE_SWIM: &str = "Wearing the Zora Mask makes Link swim and dive up t
 pub const NOTE_MAGIC: &str = "Wearing the Mask of Truth refills Link's magic meter every few seconds.";
 pub const NOTE_SPOOKY: &str = "Wearing the Spooky Mask makes Link float through jumps and falls and take no fall damage.";
 pub const NOTE_SKULL: &str = "Wearing the Skull Mask hurts any enemy that hits Link.";
+pub const NOTE_KEATON: &str = "Wearing the Keaton Mask gives Link a rupee every second while he moves.";
 pub const HEAP_EXTRA: i32 = 0x40000;
 
 pub const GORON: &str = "Armor_Child_Mask_Goron";
@@ -79,6 +80,12 @@ pub const THORNS: i32 = -4;
 pub const LAST_HIT: &str = "QueryGetLastExternalDamageData";
 pub const IS_ENEMY: &str = "QueryAffiliationIsTargetAffiliation";
 pub const SEND_LIFE: &str = "OneShotGenericSendLifeMessage";
+
+pub const KEATON: &str = "Armor_Child_Mask_Keaton";
+pub const MOVE_MIN: f32 = 1.0;
+pub const RUPEE_FRAMES: f32 = 60.0;
+pub const RUPEES: i32 = 1;
+pub const GIVE_RUPEE: &str = "OneshotIncreaseRupee";
 
 pub const HEAD: &str ="QueryEquipmentUserGetStaticEquipmentGameActorLink";
 pub const IS_ACTOR: &str = "QueryCheckActorFileName";
@@ -400,25 +407,49 @@ pub fn magic_graph(raw: &[u8]) -> Res<Vec<u8>> {
     if !a.find_els(FILL_MAGIC).is_empty() {
         return Err(E::Format("mask of truth: the graph already refills the magic"));
     }
-    let top: usize = root(&a).filter(|i| a.el_type(*i) == PARALLEL).ok_or_else(|| E::Msg(format!("mask of truth: {SCHEDULER} does not start with a parallel")))?;
     let prefix: &str = "ootrr mask of truth";
     let worn: usize = add_mask_worn_check(&mut a, TRUTH, prefix)?;
     let room: usize = add_missing_magic(&mut a, prefix)?;
     let gate: usize = join(&mut a, BOTH, &format!("{prefix} gate"), worn, room)?;
     let fill: usize = a.add_node(&Spec::node(FILL_MAGIC, &format!("{prefix} fill")).prop(BOOL, "ExecuteEveryFrame", vec![0; 4]))?;
-    let wait: usize = a.add_node(&Spec::node(IDLE, &format!("{prefix} wait")))?;
-    let tick: usize = a.add_node(&counter(&format!("{prefix} tick"), MAGIC_FRAMES, true, wait, fill))?;
-    let rest: usize = a.add_node(&Spec::node(IDLE, &format!("{prefix} rest")))?;
-    let pick: usize = selector(&mut a, &format!("{prefix} pick"), gate, tick, rest)?;
-    let name: u32 = a.pool.add("");
-    let end: usize = a.params[top].group(2).len();
-    a.params[top].add_plug(2, end, Plug { a: pick as u32, b: name, extra: Vec::new() })?;
+    add_ticking_branch(&mut a, "mask of truth", prefix, MAGIC_FRAMES, gate, fill)?;
     checked(&a, "mask of truth")
 }
 
-pub fn magic_pack(raw: &[u8]) -> Res<Vec<u8>> {
+fn add_ticking_branch(a: &mut Ainb, who: &str, prefix: &str, frames: f32, gate: usize, effect: usize) -> Res<()> {
+    let top: usize = root(a).filter(|i| a.el_type(*i) == PARALLEL).ok_or_else(|| E::Msg(format!("{who}: {SCHEDULER} does not start with a parallel")))?;
+    let wait: usize = a.add_node(&Spec::node(IDLE, &format!("{prefix} wait")))?;
+    let tick: usize = a.add_node(&counter(&format!("{prefix} tick"), frames, true, wait, effect))?;
+    let rest: usize = a.add_node(&Spec::node(IDLE, &format!("{prefix} rest")))?;
+    let pick: usize = selector(a, &format!("{prefix} pick"), gate, tick, rest)?;
+    let name: u32 = a.pool.add("");
+    let end: usize = a.params[top].group(2).len();
+    a.params[top].add_plug(2, end, Plug { a: pick as u32, b: name, extra: Vec::new() })
+}
+
+pub fn rupee_graph(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    if !a.find_els(GIVE_RUPEE).is_empty() {
+        return Err(E::Format("keaton mask: the graph already gives rupees"));
+    }
+    let prefix: &str = "ootrr keaton mask";
+    let worn: usize = add_mask_worn_check(&mut a, KEATON, prefix)?;
+    let speed: usize = a.add_node(&Spec::query(SPEED, &format!("{prefix} speed")).out(F32, "SpeedMps"))?;
+    let moving: usize = a.add_node(&Spec::query(LESS, &format!("{prefix} moving")).constant(F32, "F32", MOVE_MIN.to_le_bytes().to_vec()).linked(F32, "F32Base", speed, 0).out(BOOL, "Bool"))?;
+    let gate: usize = join(&mut a, BOTH, &format!("{prefix} gate"), worn, moving)?;
+    let give: usize = a.add_node(
+        &Spec::node(GIVE_RUPEE, &format!("{prefix} give"))
+            .prop(BOOL, "ExecuteEveryFrame", vec![0; 4])
+            .constant(S32, "Value", RUPEES.to_le_bytes().to_vec()),
+    )?;
+    add_ticking_branch(&mut a, "keaton mask", prefix, RUPEE_FRAMES, gate, give)?;
+    checked(&a, "keaton mask")
+}
+
+pub fn scheduler_pack(raw: &[u8]) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
-    let g: Vec<u8> = magic_graph(&sarc::get(&es, SCHEDULER).ok_or(E::Format("mask of truth: the player pack has no root scheduler"))?.data)?;
+    let magic: Vec<u8> = magic_graph(&sarc::get(&es, SCHEDULER).ok_or(E::Format("mask effects: the player pack has no root scheduler"))?.data)?;
+    let g: Vec<u8> = rupee_graph(&magic)?;
     sarc::set(&mut es, SCHEDULER, g);
     sarc::write(&es)
 }
@@ -476,6 +507,7 @@ mod tests {
         assert!(o.notes().contains(&NOTE_MAGIC.to_string()));
         assert!(o.notes().contains(&NOTE_SPOOKY.to_string()));
         assert!(o.notes().contains(&NOTE_SKULL.to_string()));
+        assert!(o.notes().contains(&NOTE_KEATON.to_string()));
         assert!(NOTE_SWIM.contains(&format!("{SWIM_RATE} times")));
         let d: difficulty::Opts = difficulty::read(&on, &mut bad);
         assert!(d.battle_bgm && d.packs() && !d.no_bottles);
@@ -696,7 +728,7 @@ mod tests {
             assert_eq!(Some(top), root(&v));
             let kids: Vec<u32> = a.params[top].group(2).iter().map(|p| p.a).collect();
             let was: Vec<u32> = v.params[top].group(2).iter().map(|p| p.a).collect();
-            assert_eq!((kids.len(), &kids[..was.len()]), (was.len() + 1, &was[..]), "{actor} keeps the three schedulers");
+            assert_eq!((kids.len(), &kids[..was.len()]), (was.len() + 2, &was[..]), "{actor} keeps the three schedulers");
             let pick: usize = kids[was.len()] as usize;
             let (tick, rest): (usize, usize) = (kid(&a, pick, "True"), kid(&a, pick, "False"));
             assert_eq!((a.el_type(pick), a.el_name(tick), a.el_name(rest)), (7, crate::difficulty::regen::TIMER, IDLE));
@@ -715,6 +747,63 @@ mod tests {
             assert_eq!(a.in_str(source(&a, worn, "ValueB"), "GameDataFullName"), Some(WORN));
 
             assert!(magic_graph(&data).is_err(), "a second patch is refused");
+            let mut t: Rst = rsizetable::load(&mut rf).unwrap();
+            let before: [u32; 2] = [path, SCHEDULER].map(|p| t.get(p).unwrap());
+            staging::grow_out(&mut rf, &mut t, hits[0]).unwrap();
+            let after: [u32; 2] = [path, SCHEDULER].map(|p| t.get(p).unwrap());
+            assert!(after[0] > before[0] && after[1] > before[1], "{actor} {before:?} {after:?}");
+            copies.push(data);
+        }
+        assert_eq!(copies[0], copies[1], "both packs carry the same scheduler");
+    }
+
+    #[test]
+    fn the_keaton_mask_gives_a_rupee_a_second_while_worn_and_moving() {
+        let Some(mut rf) = game() else { return };
+        let pouch: Vec<Entry> = sarc::parse(&rf.read_zs("Pack/Actor/PouchSystemActor.pack.zs").unwrap()).unwrap();
+        let events: Ainb = Ainb::parse(&sarc::get(&pouch, "AI/PouchSystemActor.event.root.ainb").unwrap().data).unwrap();
+        let own: Vec<usize> = events.find_els(GIVE_RUPEE);
+        assert_eq!(own.len(), 3);
+        for n in own {
+            assert_eq!((events.prop_bool(n, "ExecuteEveryFrame"), pins(&events, n)), (Some(false), [1, 0, 0, 0, 0, 0]));
+            assert!(events.find_in(n, S32, "Value").is_some());
+        }
+        let o: qol::Opts = qol::Opts { mask_effects: true, gear_cycle: true, low_health: true, ..qol::Opts::default() };
+        let outs: Vec<Out> = qol::stage(&mut rf, &o, &|_: &str| None).unwrap();
+        let mut copies: Vec<Vec<u8>> = Vec::new();
+        for (path, actor) in bunny::PACKS {
+            let hits: Vec<&Out> = outs.iter().filter(|x| x.path == path).collect();
+            assert_eq!(hits.len(), 1, "{path} is staged once");
+            let vanilla: Vec<u8> = sarc::get(&sarc::parse(&rf.read_zs(path).unwrap()).unwrap(), SCHEDULER).unwrap().data.clone();
+            let truth: Ainb = Ainb::parse(&magic_graph(&vanilla).unwrap()).unwrap();
+            let data: Vec<u8> = sarc::get(&sarc::parse(&rf.zs.decompress(&hits[0].z).unwrap()).unwrap(), SCHEDULER).unwrap().data.clone();
+            let a: Ainb = Ainb::parse(&data).unwrap();
+            assert!(audit(&a).is_empty(), "{actor}");
+            assert_eq!(a.write().unwrap(), data, "{actor} round trip");
+
+            let top: usize = root(&a).unwrap();
+            let all: Vec<u32> = a.params[top].group(2).iter().map(|p| p.a).collect();
+            let was: Vec<u32> = truth.params[root(&truth).unwrap()].group(2).iter().map(|p| p.a).collect();
+            assert_eq!((all.len(), &all[..was.len()]), (was.len() + 1, &was[..]), "{actor} adds one branch after the mask of truth");
+            let pick: usize = all[was.len()] as usize;
+            let (tick, rest): (usize, usize) = (kid(&a, pick, "True"), kid(&a, pick, "False"));
+            assert_eq!((a.el_type(pick), a.el_name(tick), a.el_name(rest)), (7, crate::difficulty::regen::TIMER, IDLE));
+            assert_eq!((a.prop_s32(pick, "CalculateTiming"), a.prop_bool(pick, "IsNoSelectWhenChildBusy")), (Some(0), Some(false)), "mask and speed are looked at every frame");
+            assert_eq!((a.prop_f32(tick, "CountFrames"), a.prop_bool(tick, "IsLoop"), a.prop_bool(tick, "NoChangeWhenChildIsBusy")), (Some(60.0), Some(true), Some(false)));
+            assert_eq!(a.el_name(kid(&a, tick, "NotFinish")), IDLE);
+            let give: usize = kid(&a, tick, "Finish");
+            assert_eq!((a.el_name(give), a.prop_bool(give, "ExecuteEveryFrame"), pins(&a, give)), (GIVE_RUPEE, Some(false), [1, 0, 0, 0, 0, 0]));
+            assert_eq!(a.in_s32(give, "Value"), Some(1));
+
+            let gate: usize = source(&a, pick, "Input");
+            let (worn, moving): (usize, usize) = (source(&a, gate, "ValueA"), source(&a, gate, "ValueB"));
+            assert_eq!([gate, worn, moving].map(|i| a.el_name(i)), [BOTH, BOTH, LESS]);
+            assert_eq!(a.in_str(source(&a, worn, "ValueA"), "ActorFileName"), Some(KEATON));
+            assert_eq!(a.in_str(source(&a, worn, "ValueB"), "GameDataFullName"), Some(WORN));
+            assert_eq!(number(&a, moving, "F32"), (-1, 1.0));
+            assert_eq!(a.el_name(usize::try_from(number(&a, moving, "F32Base").0).unwrap()), SPEED);
+
+            assert!(rupee_graph(&data).is_err(), "a second patch is refused");
             let mut t: Rst = rsizetable::load(&mut rf).unwrap();
             let before: [u32; 2] = [path, SCHEDULER].map(|p| t.get(p).unwrap());
             staging::grow_out(&mut rf, &mut t, hits[0]).unwrap();
@@ -856,18 +945,18 @@ mod tests {
     }
 
     #[test]
-    fn later_edits_of_the_root_scheduler_still_fit_on_the_mask_of_truth() {
+    fn later_edits_of_the_root_scheduler_still_fit_on_the_mask_branches() {
         let Some(mut rf) = game() else { return };
         for (path, actor) in bunny::PACKS {
             let vanilla: Vec<u8> = sarc::get(&sarc::parse(&rf.read_zs(path).unwrap()).unwrap(), SCHEDULER).unwrap().data.clone();
-            let truth: Vec<u8> = magic_graph(&vanilla).unwrap();
-            let combo: Vec<u8> = crate::difficulty::spawn::patch_graph(&truth).unwrap();
+            let masks: Vec<u8> = rupee_graph(&magic_graph(&vanilla).unwrap()).unwrap();
+            let combo: Vec<u8> = crate::difficulty::spawn::patch_graph(&masks).unwrap();
             let wheel: Vec<u8> = crate::ageless::hook_wheel::patch_scheduler(&combo).unwrap();
             let heard: Vec<crate::cosmetic::Heard> = vec![crate::cosmetic::Heard { event: "BGM_KokiriForest".to_string(), title: "Goron City".to_string() }];
             let song: Vec<u8> = crate::now_playing::graft(&wheel, &crate::now_playing::cards(&heard)).unwrap();
             let a: Ainb = Ainb::parse(&song).unwrap();
             assert!(audit(&a).is_empty(), "{actor}");
-            let t: Ainb = Ainb::parse(&truth).unwrap();
+            let t: Ainb = Ainb::parse(&masks).unwrap();
             let top: usize = root(&t).unwrap();
             let want: Vec<u32> = t.params[top].group(2).iter().map(|p| p.a).collect();
             let got: Vec<u32> = a.params[top].group(2).iter().map(|p| p.a).collect();
