@@ -415,7 +415,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     crate::ainb::graft::add_command(a, &cool_cmd, cool_entry, &format!("{label} cool cmd"))?;
 
     let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
-    if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, false, None)? {
+    if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, false, None, None)? {
         return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
     }
     let pre: Vec<(i32, &str)> = tell_info.as_ref().map(|(tid, tvar)| (*tid, tvar.as_str())).into_iter().collect();

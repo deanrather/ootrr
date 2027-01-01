@@ -36,6 +36,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "spare_enemies", title: "Spare other enemies", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::No, choices: &[], note: "Stop the projectile from hitting other enemies. A donor that never hits them stays that way when this is off." },
         ParamDef { key: "anchor", title: "Drop anchor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("target"), tried: Tried::No, choices: ANCHORS, note: "Drop above the target or above the enemy itself." },
         ParamDef { key: "in_action_root", title: "Dispatch in ActionRoot", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Pick the strike inside ActionRoot instead of editing LandBattle." },
+        ParamDef { key: "min_distance", title: "Minimum trigger distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "0 for any range, or 0.5 to 30.0 metres so the enemy only strikes when the target is farther away than this distance." },
     ],
     heap_extra: 0x28000,
 };
@@ -62,6 +63,7 @@ struct Strike {
     spare_enemies: bool,
     on_self: bool,
     in_action_root: bool,
+    min_distance: f32,
 }
 
 fn read(values: &[(String, J)], at: usize) -> Result<Strike, Fail> {
@@ -91,6 +93,7 @@ fn read(values: &[(String, J)], at: usize) -> Result<Strike, Fail> {
         spare_enemies: param_bool(&CARD, values, "spare_enemies", at)?,
         on_self: anchor == "self",
         in_action_root: param_bool(&CARD, values, "in_action_root", at)?,
+        min_distance: param_f32(&CARD, values, "min_distance", at)?,
         trigger,
         variation,
     };
@@ -127,6 +130,9 @@ fn read(values: &[(String, J)], at: usize) -> Result<Strike, Fail> {
     }
     if !(0..=16).contains(&s.damage) {
         return Err(refuse("use 0 to 16 for damage".into()).into());
+    }
+    if !s.min_distance.is_finite() || (s.min_distance != 0.0 && !(0.5..=30.0).contains(&s.min_distance)) {
+        return Err(refuse("use 0 to disable or 0.5 to 30.0 for min_distance".into()).into());
     }
     Ok(s)
 }
@@ -257,8 +263,9 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     };
     let state: usize = build(a, &seed, tell, &s)?;
     add_command(a, &s.command, state, &format!("{seed} cmd"))?;
+    let min_dist: Option<f32> = (s.min_distance > 0.0).then_some(s.min_distance);
     if s.in_action_root {
-        dispatch_in_root(a, &s.trigger, &format!("{seed} root"), &[state], s.chance)?;
+        dispatch_in_root(a, &s.trigger, &format!("{seed} root"), &[state], s.chance, min_dist)?;
     }
     let projectile: String = derived_projectile_name(&s.donor_projectile, &n.enemy, &s.projectile_name);
     let convert: Conversion = Conversion { damage: s.damage, spare_enemies: s.spare_enemies, ignore_water: true, ..Conversion::default() };
@@ -269,7 +276,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         return Ok(());
     }
     let specs: Vec<(String, i32, f32)> = vec![(s.variation.clone(), 0, 1.0)];
-    if !patch_dispatch(es, rf, n, st, &s.trigger, &s.variation, &specs, s.chance, None, false, None)? {
+    if !patch_dispatch(es, rf, n, st, &s.trigger, &s.variation, &specs, s.chance, None, false, None, min_dist)? {
         return Err(refuse(format!("LandBattle has no {} invoke or ActionVerbContainerSelector entry", s.trigger)).into());
     }
     Ok(())
@@ -643,5 +650,26 @@ mod tests {
         assert!(twice.contains("already has a shooter slot named Thunder"), "{twice}");
         let wrong: String = refusal(run(&mut rf, SHELL, &[&strike("GetAngry", r#","donor_projectile":"BeamosBeam""#)]));
         assert!(wrong.contains("does not shoot BeamosBeam"), "{wrong}");
+    }
+
+    #[test]
+    fn feat_overhead_strike_min_distance_gates_dispatch_and_refuses_bad_values() {
+        let Some(mut rf) = romfs() else { return };
+        let ap: Applied = run(&mut rf, SHELL, &[&strike("GetAngry", r#","min_distance":5.0"#)]).unwrap();
+        let mut saw_gate: bool = false;
+        for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(crate::ainb::audit(&a).is_empty(), "{}: {:?}", e.name, crate::ainb::audit(&a));
+            if a.find_els("QueryMathLessOrEqualF32").into_iter().any(|i| {
+                a.find_in(i, 2, "F32Base")
+                    .and_then(|g| a.input(2, g))
+                    .is_some_and(|x| x.val == 5.0f32.to_le_bytes())
+            }) {
+                saw_gate = true;
+            }
+        }
+        assert!(saw_gate, "overhead_strike missing 5.0 m min_distance gate");
+        let bad: String = refusal(run(&mut rf, SHELL, &[&strike("GetAngry", r#","min_distance":0.2"#)]));
+        assert!(bad.contains("min_distance"), "{bad}");
     }
 }

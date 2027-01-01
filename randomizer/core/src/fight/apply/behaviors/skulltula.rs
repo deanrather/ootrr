@@ -253,8 +253,7 @@ fn build_phase_up(a: &mut Ainb, seed: &str, up_speed: f32) -> Res<usize> {
     until(a, seed, UP_CAP_FRAMES, near_top, move_up)
 }
 
-fn build_phase_hover(a: &mut Ainb, seed: &str, wait_frames: i32, drop_radius: f32) -> Res<usize> {
-    let hold_spd: usize = set_forward_speed_zero(a, &format!("{seed} stop spd"))?;
+pub(super) fn target_distance(a: &mut Ainb, seed: &str) -> Res<(usize, usize)> {
     let tgt: usize = a.add_node(
         &Spec::query(TARGET_ACTOR, &format!("{seed} target"))
             .idle(0, "TargetSlot", s32(0))
@@ -286,6 +285,12 @@ fn build_phase_hover(a: &mut Ainb, seed: &str, wait_frames: i32, drop_radius: f3
     let dist: usize = a.add_node(&dist_sp)?;
     feed(a, tgt, dist, "LastUpdatedPos")?;
     feed(a, pos, dist, "Position")?;
+    Ok((tgt, dist))
+}
+
+fn build_phase_hover(a: &mut Ainb, seed: &str, wait_frames: i32, drop_radius: f32) -> Res<usize> {
+    let hold_spd: usize = set_forward_speed_zero(a, &format!("{seed} stop spd"))?;
+    let (tgt, dist): (usize, usize) = target_distance(a, seed)?;
     let in_rad: usize = a.add_node(
         &Spec::query(LE_F32, &format!("{seed} le"))
             .linked(2, "F32", dist, 0)
@@ -557,7 +562,7 @@ pub(super) fn apply_web_slam(es: &[Entry], n: &Names, st: &mut State, at_idx: us
         }
         let node: usize = build_web_slam(a, &seed, &cfg)?;
         add_command(a, &cmd_name, node, &seed)?;
-        dispatch_in_root(a, cfg.trigger, &format!("{seed} dispatch"), &[node], cfg.chance)?;
+        dispatch_in_root(a, cfg.trigger, &format!("{seed} dispatch"), &[node], cfg.chance, None)?;
         let bad: Vec<String> = audit(a);
         if !bad.is_empty() {
             return Err(E::Msg(format!("skulltula_web_slam: action root audit failed: {}", bad.join("; "))).into());

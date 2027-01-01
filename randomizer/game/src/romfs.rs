@@ -1,3 +1,4 @@
+use std::collections::BTreeMap as BM;
 use std::path::{Path as P, PathBuf as PB};
 use std::sync::Arc;
 
@@ -8,11 +9,14 @@ use crate::sarc;
 use crate::zs::Zs;
 
 const DICTS: &str = "Pack/ZsDic.pack.zs";
+const ACTORS: &str = "Pack/Actor";
+const ACTOR_PARAM: &str = ".engine__actor__ActorParam.bgyml";
 
 pub struct Romfs {
     root: PB,
     files: Arc<dyn Files>,
     pub zs: Zs,
+    parents: Option<Arc<BM<String, Vec<String>>>>,
 }
 
 impl Romfs {
@@ -28,7 +32,30 @@ impl Romfs {
     }
 
     pub fn bare(root: &P) -> Romfs {
-        Romfs { root: root.to_path_buf(), files: files::open(root), zs: Zs::new() }
+        Romfs { root: root.to_path_buf(), files: files::open(root), zs: Zs::new(), parents: None }
+    }
+
+    pub fn actor_parents(&mut self) -> Res<Arc<BM<String, Vec<String>>>> {
+        if let Some(m) = &self.parents {
+            return Ok(m.clone());
+        }
+        let mut out: BM<String, Vec<String>> = BM::new();
+        let mut packs: Vec<String> = self.list(ACTORS)?;
+        packs.sort();
+        for p in packs {
+            let Some(actor) = p.rsplit('/').next().and_then(|n| n.strip_suffix(".pack.zs")).filter(|n| !n.contains("_Dictionary")) else {
+                continue;
+            };
+            let own: String = format!("Actor/{actor}{ACTOR_PARAM}");
+            for e in sarc::parse(&self.read_zs(&p)?)? {
+                if e.name != own && e.name.starts_with("Actor/") && e.name.ends_with(ACTOR_PARAM) {
+                    out.entry(e.name).or_default().push(actor.to_string());
+                }
+            }
+        }
+        let m: Arc<BM<String, Vec<String>>> = Arc::new(out);
+        self.parents = Some(m.clone());
+        Ok(m)
     }
 
     pub fn again(&self) -> Res<Romfs> {

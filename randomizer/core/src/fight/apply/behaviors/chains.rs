@@ -177,15 +177,15 @@ fn reverse_hop(a: &mut Ainb, distance: f32) -> Res<bool> {
     Ok(true)
 }
 
-fn module_calls(a: &Ainb, step: usize) -> Vec<usize> {
+pub(super) fn module_calls(a: &Ainb, step: usize) -> Vec<usize> {
     super::feints::input_closure(a, step).into_iter().filter(|&i| a.el_type(i) == 0 && a.el_name(i).ends_with(".module")).collect()
 }
 
-fn back_hop_step(a: &mut Ainb, step: usize, seed: &str, module: &str) -> Res<usize> {
-    let copy: usize = tuned_copy(a, step, &[], seed)?.ok_or(E::Format("The back hop step is empty"))?;
+pub(super) fn private_module_step(a: &mut Ainb, step: usize, seed: &str, module: &str) -> Res<usize> {
+    let copy: usize = tuned_copy(a, step, &[], seed)?.ok_or(E::Format("The step to copy is empty"))?;
     let calls: Vec<usize> = module_calls(a, copy);
     let &[call] = calls.as_slice() else {
-        return Err(E::Format("The back hop step must call one module"));
+        return Err(E::Format("The step to copy must call one module"));
     };
     rename(a, call, stem(module));
     if !files(a).contains(&file(module)) {
@@ -595,7 +595,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         if i == 0
             && let Some(module) = hop_module.as_ref()
         {
-            step_node = back_hop_step(a, step_node, &format!("{label} back hop"), module)?;
+            step_node = private_module_step(a, step_node, &format!("{label} back hop"), module)?;
         }
         if i == last_idx && !tune.is_empty() {
             step_node = tuned_copy(a, step_node, &tune, &format!("{label} tuned step"))?
@@ -727,7 +727,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             post_phases.push((rec_vid, rvar));
         }
         let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
-        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, track, None)? {
+        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, track, None, None)? {
             return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
         }
         let post_refs: Vec<(i32, &str)> = post_phases.iter().map(|(v, s)| (*v, s.as_str())).collect();
@@ -778,11 +778,11 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         }
         crate::ainb::graft::add_command(a, &full_cmd, entry, &format!("{label} cmd"))?;
         if in_action_root {
-            super::feints::dispatch_in_root(a, &trigger, &format!("{} root {label}", n.enemy), &[entry], chance)?;
+            super::feints::dispatch_in_root(a, &trigger, &format!("{} root {label}", n.enemy), &[entry], chance, None)?;
             return Ok(());
         }
         let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
-        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, track, None)? {
+        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, track, None, None)? {
             return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
         }
         Ok(())

@@ -4,6 +4,7 @@ mod data;
 mod graph;
 #[cfg(test)]
 mod parity;
+mod shadow;
 mod verify;
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
@@ -135,6 +136,7 @@ pub struct Applied {
     pub peers: Vec<(String, usize)>,
     pub extra_packs: Vec<ExtraPack>,
     pub elink_adds: Vec<BoneFx>,
+    pub wards: Vec<fx::Ward>,
     pub heap_extra: i32,
     pub fight_adds: Adds,
     pub module_adds: Adds,
@@ -171,6 +173,7 @@ struct State {
     peers: Vec<(String, usize)>,
     extra_packs: Vec<ExtraPack>,
     elink_adds: Vec<BoneFx>,
+    wards: Vec<fx::Ward>,
     actor_refs: BM<String, String>,
     global_z: Option<Vec<u8>>,
 }
@@ -724,7 +727,7 @@ fn apply_action_root(a: &mut Ainb, items: &[(usize, &str, &str, &J)], notes: &mu
 
 impl State {
     fn new(global_z: Option<Vec<u8>>) -> State {
-        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), extra_packs: Vec::new(), elink_adds: Vec::new(), actor_refs: BM::new(), global_z }
+        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), extra_packs: Vec::new(), elink_adds: Vec::new(), wards: Vec::new(), actor_refs: BM::new(), global_z }
     }
 
     fn add_extra_pack(&mut self, actor: String, donor: Option<String>, base: Vec<Entry>, entries: Vec<Entry>) {
@@ -1407,7 +1410,7 @@ pub fn apply_with_cards(
     }
     notes.sort_by_key(|x| x.change);
     let heap_extra: i32 = behaviors::heap_extra(&r.changes);
-    Ok(Applied { entries: out, notes, own, peers: st.peers, extra_packs: st.extra_packs, elink_adds: st.elink_adds, heap_extra, fight_adds, module_adds })
+    Ok(Applied { entries: out, notes, own, peers: st.peers, extra_packs: st.extra_packs, elink_adds: st.elink_adds, wards: st.wards, heap_extra, fight_adds, module_adds })
 }
 
 fn merge_over(under: Nd, over: Nd) -> Nd {
@@ -1569,6 +1572,8 @@ pub fn stage_many_with_cards(
     let mut m: Made = Made::default();
     let mut notes: Vec<Note> = Vec::new();
     let mut records: Vec<StageRecord> = Vec::new();
+    let mut wards: Vec<fx::Ward> = Vec::new();
+    let mut edited: BS<String> = BS::new();
     if recipes.is_empty() {
         return Ok((m, notes, records));
     }
@@ -1610,6 +1615,9 @@ pub fn stage_many_with_cards(
             m.grown.retain(|g| g.0 != actor_path);
             own.push(&actor_path);
         }
+        if in_place && shadow::changed(&es, &ap.entries, &actor_path)? {
+            edited.insert(actor_path.clone());
+        }
         pk::size_new_with_peers(rf, src_have, rst, &mut m, &r.base, &r.enemy, &ap.peers, &own)?;
         let projectiles: Vec<(String, Option<String>)> = stage_extra_packs(
             rf,
@@ -1633,9 +1641,12 @@ pub fn stage_many_with_cards(
         });
         elink_adds.extend(ap.elink_adds);
         notes.extend(ap.notes);
+        wards.extend(ap.wards);
     }
     m.outs.extend(fx::bone_stage(rf, have, &elink_adds)?);
+    shadow::stage(rf, have, rst, &mut m, &mut t, &edited)?;
     t.outs(&mut m.outs)?;
+    fx::stage_wards(rf, have, &wards, &mut m.outs)?;
     m.records = records.clone();
     Ok((m, notes, records))
 }

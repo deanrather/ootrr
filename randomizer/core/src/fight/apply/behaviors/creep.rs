@@ -184,7 +184,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let entry: usize = build_creep(a, &fight, &seed, normal, strike, &c)?;
     add_command(a, &full_cmd, entry, &format!("{seed} cmd"))?;
     let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
-    if !feints::patch_dispatch(es, rf, n, st, &command, &variation, &specs, chance, None, false, None)? {
+    if !feints::patch_dispatch(es, rf, n, st, &command, &variation, &specs, chance, None, false, None, None)? {
         return Err(refuse(format!("LandBattle has no {command} invoke or ActionVerbContainerSelector entry")).into());
     }
     Ok(())

@@ -2,6 +2,7 @@ mod action_cap;
 mod advanced;
 mod anubis;
 mod arrow_dodge;
+mod attack_ward;
 mod back_walk;
 pub(crate) mod chains;
 mod combat;
@@ -21,6 +22,7 @@ mod selector_row;
 mod skulltula;
 mod spin;
 mod steer;
+mod taunt_lure;
 mod weapon_vfx;
 #[cfg(test)]
 mod wolfos;
@@ -49,6 +51,7 @@ use crate::murmur::murmur3_32;
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
 
+pub const WARD_CARD: &str = attack_ward::CARD.id;
 const BOOL: usize = 1;
 const STR_KIND: usize = 3;
 const INDOOR_QUERY: &str = "QueryTargetIsIndoor";
@@ -867,9 +870,11 @@ pub const CARDS: &[BehaviorCardDef] = &[
     projectile::CARD,
     overhead::CARD,
     action_cap::CARD,
+    attack_ward::CARD,
     flying_aggression::CARD,
     ground_field::CARD,
     selector_row::CARD,
+    taunt_lure::CARD,
     BehaviorCardDef {
         id: "handed_swings",
         name: "Handed Swings",
@@ -933,7 +938,7 @@ pub fn category_of(id: &str) -> &'static str {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
         "Movement & Terrain"
-    } else if id == "feint" || id == "selector_row" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id == "weapon_vfx" || id == "retreat_on_hit" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
+    } else if id == "feint" || id == "selector_row" || id == "taunt_lure" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id == "weapon_vfx" || id == "retreat_on_hit" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
     } else if id.contains("boss") || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
         "Boss & Miniboss"
@@ -1087,10 +1092,12 @@ pub(super) fn apply(
         "projectile_attack" => projectile::apply(base_pack, rf, n, st, at, values),
         "overhead_strike" => overhead::apply(base_pack, rf, n, st, at, values),
         "action_cap" => action_cap::apply(base_pack, rf, n, st, at, values),
+        "attack_ward" => attack_ward::apply(base_pack, rf, n, st, at, values),
         "flying_aggression" => flying_aggression::apply(base_pack, rf, n, st, at, values),
         "ground_field" => ground_field::apply(base_pack, rf, n, st, at, values),
         "selector_row" => selector_row::apply(base_pack, rf, n, st, at, values),
         "weapon_vfx" => weapon_vfx::apply(base_pack, rf, n, st, at, values),
+        "taunt_lure" => taunt_lure::apply(base_pack, rf, n, st, at, values),
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
         "skulltula_fake_retreat" => skulltula::apply(base_pack, n, st, at, values),
         "skulltula_web_slam" => skulltula::apply_web_slam(base_pack, n, st, at, values),
@@ -4007,7 +4014,9 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 91);
+        assert_eq!(all.len(), 93);
+        assert_eq!(find("attack_ward").unwrap().params.len(), 6);
+        assert_eq!(category_of("attack_ward"), "Combat & Attacks");
         assert_eq!(find("action_cap").unwrap().params.len(), 4);
         assert_eq!(find("flying_aggression").unwrap().params.len(), 3);
         assert_eq!(category_of("flying_aggression"), "Combat & Attacks");
@@ -4015,10 +4024,12 @@ mod tests {
         assert_eq!(find("land_battle_stance").unwrap().params.len(), 3);
         assert_eq!(find("ground_field").unwrap().params.len(), 16);
         assert_eq!(category_of("ground_field"), "Combat & Attacks");
-        assert_eq!(find("overhead_strike").unwrap().params.len(), 20);
+        assert_eq!(find("overhead_strike").unwrap().params.len(), 21);
         assert_eq!(category_of("overhead_strike"), "Combat & Attacks");
         assert_eq!(find("arrow_dodge").unwrap().params.len(), 3);
         assert_eq!(find("selector_row").unwrap().params.len(), 9);
+        assert_eq!(find("taunt_lure").unwrap().params.len(), 9);
+        assert_eq!(category_of("taunt_lure"), "Combat & Attacks");
         assert_eq!(find("element_immunity").unwrap().params.len(), 1);
         assert_eq!(find("paralyze_sprint").unwrap().params.len(), 1);
         assert_eq!(find("shield_bash").unwrap().params.len(), 14);
