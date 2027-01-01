@@ -43,6 +43,7 @@ pub mod lake_letter;
 pub mod lake_tree_wall;
 pub mod zr_front_wall;
 pub mod crater_sheik;
+pub mod cutscene_montage;
 pub mod child_temple_walls;
 pub mod adult_deku_tree;
 pub mod adult_well;

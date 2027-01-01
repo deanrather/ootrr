@@ -154,7 +154,7 @@ fn rule_active(picks: &[Pk], r: &Rule) -> bool {
 }
 
 pub(crate) fn files() -> Vec<String> {
-    ALL.iter().map(|s| s.rule.ainb.to_string()).collect()
+    ALL.iter().map(|s| s.rule.ainb.to_string()).chain(crate::cutscene_montage::paths(big_octo::SCENE)).collect()
 }
 
 pub fn fix(rf: &mut Rf, have: Hv, picks: &[Pk]) -> Res<Vec<Ot>> {
@@ -170,8 +170,8 @@ pub fn fix(rf: &mut Rf, have: Hv, picks: &[Pk]) -> Res<Vec<Ot>> {
     Ok(outs)
 }
 
-pub(crate) fn stage_flow(rf: &mut Rf, late: &mut Vec<Ot>, work: &P) -> Res<()> {
-    big_octo::stage_flow(rf, late, work)
+pub(crate) fn stage_flow(rf: &mut Rf, late: &mut Vec<Ot>, work: &P, cuts: bool) -> Res<()> {
+    big_octo::stage_flow(rf, late, work, cuts)
 }
 
 #[cfg(test)]
