@@ -232,9 +232,10 @@ pub fn build_held_with(
     let d: Data = crate::child_wallet::load(&seed.settings()?.settings)?;
     let order: Verdict = fixed_actors(&d, seed)?;
     let mut wants: BM<String, Want> = need(&d, seed, &order.assign)?;
-    if behaviors.treasure_gem || crate::agony_stone::on(&seed.settings()?.settings)? {
-        let w: Want = crate::agony_stone::gem::want()?;
-        wants.entry(w.name.clone()).or_insert(w);
+    if behaviors.treasure_gem || behaviors.progressive_echo_gem || crate::agony_stone::on(&seed.settings()?.settings)? {
+        for w in crate::agony_stone::gem::wants()? {
+            wants.entry(w.name.clone()).or_insert(w);
+        }
     }
     if behaviors.gold_compasses {
         for (pack, _) in crate::dungeon_packs::house_compass_packs() {
@@ -277,7 +278,7 @@ pub fn build_held_with(
     let base: PB = b.root.join("romfs");
     let mut packs: Vec<Job> = jobs(&wants, false)?;
     for j in packs.iter_mut().filter(|j| crate::agony_stone::TIERS.contains(&j.spec.item.as_str())) {
-        j.layers.replay = j.spec.item == crate::agony_stone::SECOND || d.family(crate::agony_stone::ITEM).is_some();
+        j.layers.replay = !crate::agony_stone::credits(&j.spec.item).is_empty() || d.family(crate::agony_stone::ITEM).is_some();
     }
     batch::run(romfs, Some(&base), &packs)?;
     if !twins.is_empty() {
