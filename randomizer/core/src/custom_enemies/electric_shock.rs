@@ -19,7 +19,7 @@ use crate::zs;
 
 pub const RADIUS: f32 = 35.0;
 pub const SENSOR: &str = "Foot_L";
-pub const TAG: &str = "_OOTRR_HookshotShock";
+pub const TAG: &str = "_OOTRR_ElectricShock";
 pub const WINDOW: f32 = 6.0;
 pub const COOLDOWN: f32 = 30.0;
 pub const HEAP_EXTRA: i32 = 0x10000;
@@ -103,7 +103,7 @@ fn listed(es: &[Entry], set: &str, key: &str, name: &str) -> Res<Option<String>>
 
 pub fn active(es: &[Entry], actor: &str) -> Res<Active> {
     let own: String = pk::actor_file(actor);
-    let miss = |what: &str| E::Msg(format!("hookshot shock: {actor} names no {what} in its pack"));
+    let miss = |what: &str| E::Msg(format!("electric shock: {actor} names no {what} in its pack"));
     let physics: String = refd_opt(es, &own, "Components/PhysicsRef").ok_or_else(|| miss("PhysicsParam"))?;
     let set: String = refd_opt(es, &physics, "ControllerSetPath").ok_or_else(|| miss("ControllerSetParam"))?;
     let controller: String = listed(es, &set, CONTROLLERS, "Atk")?.ok_or_else(|| miss("attack controller"))?;
@@ -168,7 +168,7 @@ fn named(n: &Node, name: &str) -> bool {
 }
 
 fn edit(es: &mut [Entry], who: &str, path: &str, f: impl FnOnce(&mut Node) -> Res<()>) -> Res<()> {
-    let e: &mut Entry = es.iter_mut().find(|e| e.name == path).ok_or_else(|| E::Msg(format!("hookshot shock: the pack of {who} has no {path}")))?;
+    let e: &mut Entry = es.iter_mut().find(|e| e.name == path).ok_or_else(|| E::Msg(format!("electric shock: the pack of {who} has no {path}")))?;
     let mut y: Byml = Byml::parse(&e.data)?;
     f(&mut y.root)?;
     e.data = y.write()?;
@@ -176,12 +176,12 @@ fn edit(es: &mut [Entry], who: &str, path: &str, f: impl FnOnce(&mut Node) -> Re
 }
 
 fn rows<'a>(n: &'a mut Node, who: &str, key: &str) -> Res<&'a mut Vec<Node>> {
-    n.get_mut(key).and_then(Node::as_arr_mut).ok_or_else(|| E::Msg(format!("hookshot shock: {who} has no {key} list")))
+    n.get_mut(key).and_then(Node::as_arr_mut).ok_or_else(|| E::Msg(format!("electric shock: {who} has no {key} list")))
 }
 
 fn push_named(list: &mut Vec<Node>, who: &str, name: &str, row: Node) -> Res<()> {
     if list.iter().any(|r| named(r, name)) {
-        return Err(E::Msg(format!("hookshot shock: {who} already has {name}")));
+        return Err(E::Msg(format!("electric shock: {who} already has {name}")));
     }
     list.push(row);
     Ok(())
@@ -199,13 +199,13 @@ fn attack(n: &mut Node, t: &Target) -> Res<i32> {
     let list: &mut Vec<Node> = rows(n, t.actor, LIST)?;
     let sensor: Node = Node::U32(murmur3_32(SENSOR.as_bytes(), 0));
     if list.iter().any(|r| r.get("AtSensors").and_then(Node::as_arr).is_some_and(|a| a.contains(&sensor))) {
-        return Err(E::Msg(format!("hookshot shock: {} already attacks with {SENSOR}", t.actor)));
+        return Err(E::Msg(format!("electric shock: {} already attacks with {SENSOR}", t.actor)));
     }
     let (index, hash): (i32, u32) =
-        FREE_TYPES.into_iter().find(|(_, h)| !list.iter().any(|r| is(r, "AttackType", *h))).ok_or_else(|| E::Msg(format!("hookshot shock: {} has no free attack type", t.actor)))?;
+        FREE_TYPES.into_iter().find(|(_, h)| !list.iter().any(|r| is(r, "AttackType", *h))).ok_or_else(|| E::Msg(format!("electric shock: {} has no free attack type", t.actor)))?;
     let electric = |r: &Node| r.get("DamageElements").and_then(Node::as_arr).is_some_and(|a| a.contains(&Node::U32(ELECTRIC)));
     let mut row: Node =
-        list.iter().find(|r| is(r, "AttackType", t.shock) && electric(r)).cloned().ok_or_else(|| E::Msg(format!("hookshot shock: {} has no electric attack to copy", t.actor)))?;
+        list.iter().find(|r| is(r, "AttackType", t.shock) && electric(r)).cloned().ok_or_else(|| E::Msg(format!("electric shock: {} has no electric attack to copy", t.actor)))?;
     row.set("AttackType", Node::U32(hash));
     row.set("AtSensors", Node::Arr(vec![sensor]));
     row.set("DamageElements", Node::Arr(vec![Node::U32(ELECTRIC)]));
@@ -241,30 +241,30 @@ fn count(a: &mut Ainb, seed: &str, frames: f32) -> Res<usize> {
 pub fn watch(raw: &[u8], who: &str, attack_type: i32) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     if !a.find_els(HIT).is_empty() {
-        return Err(E::Msg(format!("hookshot shock: the graph of {who} already watches the hookshot")));
+        return Err(E::Msg(format!("electric shock: the graph of {who} already watches for electric shock")));
     }
-    let old: usize = root(&a).ok_or_else(|| E::Msg(format!("hookshot shock: the graph of {who} has no root")))?;
-    let mut ask: Spec = Spec::node(HIT, "ootrr-hookshock#ask").prop(BOOL, "IsCheckPlayerAttackOnly", b(false)).prop(BOOL, "OutputOnlyOnEnter", b(false)).out(BOOL, "IsHit").out(BOOL, "IsHitHookShot");
+    let old: usize = root(&a).ok_or_else(|| E::Msg(format!("electric shock: the graph of {who} has no root")))?;
+    let mut ask: Spec = Spec::node(HIT, "ootrr-elecshock#ask").prop(BOOL, "IsCheckPlayerAttackOnly", b(false)).prop(BOOL, "OutputOnlyOnEnter", b(false)).out(BOOL, "IsHit").out(BOOL, "IsHitHookShot");
     ask.role = QUERY;
     let ask: usize = a.add_node(&ask)?;
-    let hooked: usize = a.add_node(&Spec::query("QueryLogicalConjunction", "ootrr-hookshock#hooked").linked(BOOL, "ValueA", ask, 0).linked(BOOL, "ValueB", ask, 1).out(BOOL, "Result"))?;
-    let kind: usize = a.add_node(&Spec::query(DAMAGE_KIND, "ootrr-hookshock#kind").constant(S32, "DamageType", s32(HAMMER)).out(BOOL, "Bool"))?;
-    let hammered: usize = a.add_node(&Spec::query("QueryLogicalConjunction", "ootrr-hookshock#hammered").linked(BOOL, "ValueA", ask, 0).linked(BOOL, "ValueB", kind, 0).out(BOOL, "Result"))?;
-    let either: usize = a.add_node(&Spec::query("QueryLogicalDisjunction", "ootrr-hookshock#either").linked(BOOL, "ValueA", hooked, 0).linked(BOOL, "ValueB", hammered, 0).out(BOOL, "Result"))?;
-    let wait: usize = a.add_node(&Spec::node("ExecuteGenericBoolForceResult", "ootrr-hookshock#wait").prop(S32, "FalseResult", s32(0)).prop(S32, "TrueResult", s32(2)).linked(BOOL, "Bool", either, 0))?;
-    let window: usize = count(&mut a, "ootrr-hookshock#window", WINDOW)?;
+    let hooked: usize = a.add_node(&Spec::query("QueryLogicalConjunction", "ootrr-elecshock#hooked").linked(BOOL, "ValueA", ask, 0).linked(BOOL, "ValueB", ask, 1).out(BOOL, "Result"))?;
+    let kind: usize = a.add_node(&Spec::query(DAMAGE_KIND, "ootrr-elecshock#kind").constant(S32, "DamageType", s32(HAMMER)).out(BOOL, "Bool"))?;
+    let hammered: usize = a.add_node(&Spec::query("QueryLogicalConjunction", "ootrr-elecshock#hammered").linked(BOOL, "ValueA", ask, 0).linked(BOOL, "ValueB", kind, 0).out(BOOL, "Result"))?;
+    let either: usize = a.add_node(&Spec::query("QueryLogicalDisjunction", "ootrr-elecshock#either").linked(BOOL, "ValueA", hooked, 0).linked(BOOL, "ValueB", hammered, 0).out(BOOL, "Result"))?;
+    let wait: usize = a.add_node(&Spec::node("ExecuteGenericBoolForceResult", "ootrr-elecshock#wait").prop(S32, "FalseResult", s32(0)).prop(S32, "TrueResult", s32(2)).linked(BOOL, "Bool", either, 0))?;
+    let window: usize = count(&mut a, "ootrr-elecshock#window", WINDOW)?;
     let shock: usize = a.add_node(
-        &Spec::node("ExecuteSensorHitSetupAttack", "ootrr-hookshock#shock")
+        &Spec::node("ExecuteSensorHitSetupAttack", "ootrr-elecshock#shock")
             .idle(S32, "AttackDirection", s32(0))
             .constant(S32, "AttackType", s32(attack_type))
             .idle(S32, "ExtraAttributes", s32(0))
             .idle(S32, "ExtraDamage", s32(0))
             .idle(F32, "DamageRate", f32b(1.0)),
     )?;
-    let both: usize = a.add_node(&Spec::composite(SIMULTANEOUS, "ootrr-hookshock#both").prop(S32, "EndPolicy", s32(0)).prop(S32, "ResultPolicy", s32(1)).kid(window, "").kid(shock, ""))?;
-    let rest: usize = count(&mut a, "ootrr-hookshock#rest", COOLDOWN)?;
+    let both: usize = a.add_node(&Spec::composite(SIMULTANEOUS, "ootrr-elecshock#both").prop(S32, "EndPolicy", s32(0)).prop(S32, "ResultPolicy", s32(1)).kid(window, "").kid(shock, ""))?;
+    let rest: usize = count(&mut a, "ootrr-elecshock#rest", COOLDOWN)?;
     let cycle: usize = a.add_node(
-        &Spec::composite(SEQUENTIAL, "ootrr-hookshock#cycle")
+        &Spec::composite(SEQUENTIAL, "ootrr-elecshock#cycle")
             .prop(S32, "BusyPolicy", s32(0))
             .prop(S32, "NumLoop", s32(0))
             .prop(S32, "PlayPolicy", s32(0))
@@ -276,25 +276,25 @@ pub fn watch(raw: &[u8], who: &str, attack_type: i32) -> Res<Vec<u8>> {
             .kid(both, "")
             .kid(rest, ""),
     )?;
-    let top: usize = a.add_node(&Spec::composite(SIMULTANEOUS, "ootrr-hookshock#root").prop(S32, "EndPolicy", s32(0)).prop(S32, "ResultPolicy", s32(0)).kid(old, "").kid(cycle, ""))?;
+    let top: usize = a.add_node(&Spec::composite(SIMULTANEOUS, "ootrr-elecshock#root").prop(S32, "EndPolicy", s32(0)).prop(S32, "ResultPolicy", s32(0)).kid(old, "").kid(cycle, ""))?;
     set_root(&mut a, top)?;
     let bad: Vec<String> = crate::ainb::audit(&a);
     if !bad.is_empty() {
-        return Err(E::Msg(format!("hookshot shock: the graph of {who} has problems: {}", bad.join(", "))));
+        return Err(E::Msg(format!("electric shock: the graph of {who} has problems: {}", bad.join(", "))));
     }
     a.write()
 }
 
 fn watch_in(es: &mut [Entry], who: &str, graph: &str, attack_type: i32) -> Res<()> {
-    let e: &mut Entry = es.iter_mut().find(|e| e.name == graph).ok_or_else(|| E::Msg(format!("hookshot shock: {graph} is missing for {who}")))?;
+    let e: &mut Entry = es.iter_mut().find(|e| e.name == graph).ok_or_else(|| E::Msg(format!("electric shock: {graph} is missing for {who}")))?;
     e.data = watch(&e.data, who, attack_type)?;
     Ok(())
 }
 
 pub fn patch(base: &[Entry], t: &Target) -> Res<Patched> {
     let at: Active = active(base, t.actor)?;
-    let near: String = listed(base, &at.set, BODIES, t.beside)?.ok_or_else(|| E::Msg(format!("hookshot shock: {} loads no {} sensor", t.actor, t.beside)))?;
-    let layer: String = ref_str_opt(base, &near, "LayerSensor").ok_or_else(|| E::Msg(format!("hookshot shock: {near} has no sensor layer")))?;
+    let near: String = listed(base, &at.set, BODIES, t.beside)?.ok_or_else(|| E::Msg(format!("electric shock: {} loads no {} sensor", t.actor, t.beside)))?;
+    let layer: String = ref_str_opt(base, &near, "LayerSensor").ok_or_else(|| E::Msg(format!("electric shock: {near} has no sensor layer")))?;
     let mut es: Vec<Entry> = base.to_vec();
     let mut kind: i32 = 0;
     edit(&mut es, t.actor, &at.attack, |n| {
@@ -308,18 +308,18 @@ pub fn patch(base: &[Entry], t: &Target) -> Res<Patched> {
     let mut contact: String = String::new();
     edit(&mut es, t.actor, &at.controller, |n| {
         let units: &mut Vec<Node> = rows(n, t.actor, UNITS)?;
-        let mut unit: Node = units.iter().find(|u| named(u, t.beside)).cloned().ok_or_else(|| E::Msg(format!("hookshot shock: {} has no {} sensor", t.actor, t.beside)))?;
+        let mut unit: Node = units.iter().find(|u| named(u, t.beside)).cloned().ok_or_else(|| E::Msg(format!("electric shock: {} has no {} sensor", t.actor, t.beside)))?;
         contact = unit.get(CONTACT).and_then(Node::as_str).unwrap_or_default().to_string();
         unit.set("Name", text(SENSOR));
         unit.set("ShapeName", text(shape_name()));
         push_named(units, t.actor, SENSOR, unit)
     })?;
     if listed(base, &at.set, CONTACTS, &contact)?.is_none() {
-        return Err(E::Msg(format!("hookshot shock: {} loads no contact collection {contact:?}", t.actor)));
+        return Err(E::Msg(format!("electric shock: {} loads no contact collection {contact:?}", t.actor)));
     }
     for (name, data) in [(shape_file(t.family), sphere(RADIUS)?), (body_file(t.family), body(&layer)?)] {
         if es.iter().any(|e| e.name == name) {
-            return Err(E::Msg(format!("hookshot shock: {} already has {name}", t.actor)));
+            return Err(E::Msg(format!("electric shock: {} already has {name}", t.actor)));
         }
         es.push(Entry { name, data });
     }
@@ -352,7 +352,7 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
         if let Some(g) = graph
             && shared.insert(g, (t.actor, kind)).is_some_and(|(_, n)| n != kind)
         {
-            return Err(E::Msg(format!("hookshot shock: {} needs another attack type than its shared graph", t.actor)));
+            return Err(E::Msg(format!("electric shock: {} needs another attack type than its shared graph", t.actor)));
         }
     }
     m.sizes.sort();
@@ -377,7 +377,7 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, only: Option<&B
     if targets.is_empty() {
         return Ok(0);
     }
-    let n: usize = pk::write_staged(rf, pack, rst, "hookshot shock: no size table", |rf, have, t| stage(rf, have, t, &targets))?;
+    let n: usize = pk::write_staged(rf, pack, rst, "electric shock: no size table", |rf, have, t| stage(rf, have, t, &targets))?;
     for t in targets {
         let a: &mut ManifestActor = actors.entry(t.actor.to_string()).or_insert_with(|| ManifestActor { base: t.actor.to_string(), in_place: true, layers: Vec::new() });
         if !a.layers.iter().any(|l| l == LAYER) {
@@ -466,9 +466,9 @@ mod tests {
     #[test]
     fn regression_the_shock_lands_in_the_files_each_enemy_loads_after_the_enhanced_stage() {
         let Some(mut rf) = game() else { return };
-        let load: std::path::PathBuf = std::env::temp_dir().join("ootrr-hookshock-after-enhanced");
+        let load: std::path::PathBuf = std::env::temp_dir().join("ootrr-elecshock-after-enhanced");
         let _ = std::fs::remove_dir_all(&load);
-        let pack: Pack = Pack::begin(&load, crate::TITLE_ID, "hookshock").unwrap();
+        let pack: Pack = Pack::begin(&load, crate::TITLE_ID, "elecshock").unwrap();
         let mut rst: Option<Rst> = Some(rsizetable::load(&mut rf).unwrap());
         let mut actors: BM<String, ManifestActor> = BM::new();
         crate::fight::standalone::apply_shipped_in_place(&mut rf, &pack, &mut rst, true, &mut actors, &mut Vec::new(), &mut BM::new()).unwrap();

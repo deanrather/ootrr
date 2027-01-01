@@ -1,7 +1,7 @@
 use crate::ainb::{retitle, Ainb};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::floormaster_mini::{file as ai_file, rename, repoint, stem as ai_stem};
-use crate::custom_enemies::hookshot_shock::is_shape;
+use crate::custom_enemies::electric_shock::is_shape;
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::custom_enemies::readback as rb;
 use crate::difficulty::size_data::SizeSpec;

@@ -628,7 +628,7 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
         &mut projectiles,
         &mut gamedata_flags,
     )?;
-    let _: usize = ce::hookshot_shock::write(&mut rf, &pk, &mut rst, only_set.as_ref(), &mut actors)?;
+    let _: usize = ce::electric_shock::write(&mut rf, &pk, &mut rst, only_set.as_ref(), &mut actors)?;
 
     let _: usize = write_gamedata_flags(&mut rf, &pk, &mut rst, &gamedata_flags)?;
 
@@ -1076,14 +1076,14 @@ mod tests {
     }
 
     #[test]
-    fn feat_build_enemies_always_adds_the_hookshot_shock_to_the_picked_enemies() {
+    fn feat_build_enemies_always_adds_the_electric_shock_to_the_picked_enemies() {
         let Some(romfs) = romfs_dir() else { return };
         for enhanced in [true, false] {
-            let load: PB = temp_dir(&format!("hookshock-{enhanced}"));
+            let load: PB = temp_dir(&format!("elecshock-{enhanced}"));
             let built: BuiltEnemies = build_enemies(
                 &romfs,
                 &load,
-                "hookshock",
+                "elecshock",
                 &BuildEnemiesOpts {
                     enhanced,
                     extra_behaviors: None,

@@ -1112,7 +1112,7 @@ pub fn build_data_held_with(
     }
     let (skin_files, skin_lines): (usize, Vec<String>) = crate::custom_enemies::skin::write(&mut rf, &pk, &mut rst)?;
     extra += skin_files;
-    extra += crate::custom_enemies::hookshot_shock::write(&mut rf, &pk, &mut rst, None, &mut manifest_actors)?;
+    extra += crate::custom_enemies::electric_shock::write(&mut rf, &pk, &mut rst, None, &mut manifest_actors)?;
     if let Some(t) = p.difficulty.sizes()? {
         extra += crate::difficulty::size_place::write(&mut rf, &pk, &mut rst, &sized_placed, t, p.difficulty.pin_life())?;
         for (base, tier) in &sized_placed {
@@ -2429,8 +2429,8 @@ mod tests {
     }
 
     #[test]
-    fn feat_a_seed_build_always_adds_the_hookshot_shock_and_size_clones_carry_it() {
-        use crate::custom_enemies::hookshot_shock::{self as hs, is_shape, TARGETS};
+    fn feat_a_seed_build_always_adds_the_electric_shock_and_size_clones_carry_it() {
+        use crate::custom_enemies::electric_shock::{self as el, is_shape, TARGETS};
         let Some(root) = real() else {
             return;
         };
@@ -2442,8 +2442,8 @@ mod tests {
                 s.set(id, crate::settings::Value::Bool(true)).unwrap();
             }
             s.set(crate::difficulty::enhance_enemies::SETTING, crate::settings::Value::Bool(on)).unwrap();
-            let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "hookshot shock", &crate::slice::generate::GenOpts::default()).unwrap();
-            let load: PB = std::env::temp_dir().join(format!("ootrr-hookshot-shock-{on}"));
+            let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "electric shock", &crate::slice::generate::GenOpts::default()).unwrap();
+            let load: PB = std::env::temp_dir().join(format!("ootrr-electric-shock-{on}"));
             let _ = std::fs::remove_dir_all(&load);
             let b: Built = build_for(&g.seed_file, &root, &load, "shock", Host::Longshot).unwrap();
             let mut clones: usize = 0;
@@ -2456,7 +2456,7 @@ mod tests {
                 clones += usize::from(of && !TARGETS.iter().any(|t| t.actor == name));
             }
             assert!(clones > 0, "no size clone of a target was built");
-            for p in hs::sources() {
+            for p in el::sources() {
                 assert!(b.root.join("romfs").join(&p).is_file(), "{p}");
             }
             let _ = std::fs::remove_dir_all(&load);
