@@ -70,6 +70,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::difficulty::flows::BOTTLE_FLOWS.iter().map(|(f, _)| f.to_string()));
     out.extend(crate::difficulty::darkness::sources());
     out.extend(crate::difficulty::fairy_cutscene::sources());
+    out.extend(crate::pot_slice::twin::smash::sources());
     out.extend(bomb_lift::PACKS.iter().map(|s| bomb_lift::pack_of(s)));
     out.insert(crate::dungeon_credit::POUCH_TABLE.to_string());
     out.insert(crate::enhanced_camera::PACK.to_string());

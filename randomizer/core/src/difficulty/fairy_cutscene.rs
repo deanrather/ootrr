@@ -127,7 +127,7 @@ fn ram_str64_row(name: &str) -> Node {
     ])
 }
 
-fn ram_vec3_row(name: &str) -> Node {
+pub(crate) fn ram_vec3_row(name: &str) -> Node {
     let zero: Node = Node::Map(vec![
         ("x".to_string(), Node::F32(0.0)),
         ("y".to_string(), Node::F32(0.0)),

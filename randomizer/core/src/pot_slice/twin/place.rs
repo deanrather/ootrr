@@ -3,7 +3,6 @@ use std::collections::BTreeSet as BS;
 use super::{Kind, Look};
 use crate::byml::{Byml, Node};
 use crate::difficulty::ambush::{actor, link, vec3, GROUPS as SHARED};
-use crate::enemy_insanity::scene;
 use crate::error::{Error as E, Res};
 use crate::placement::hash_of;
 
@@ -171,18 +170,6 @@ pub fn reveal(y: &mut Byml, raw: &[u8], hash: u64, k: &Kind, flag: &str, item: &
     a.set(PRESENCE, before(flag));
     all.push(a);
     Ok(pick)
-}
-
-pub fn stage_scene(y: &mut Byml, raw: &[u8], f: &str, hash: u64, pick: u64) -> Res<()> {
-    let key: u64 = super::scene_key(hash);
-    scene::check_free(y, raw, key, f, &format!("breakable {hash}"))?;
-    let all: &mut Vec<Node> = list(y)?;
-    let shown: &Node = all.iter().find(|a| hash_of(a) == Some(pick)).ok_or_else(|| E::Msg(format!("gold twins: the pickup of actor {hash} is not in the scene")))?;
-    let at: [f32; 3] = vec3(shown, "Translate").ok_or_else(|| E::Msg(format!("gold twins: the pickup of actor {hash} has no position")))?;
-    let room: Option<Node> = shown.get("Dynamic").and_then(|d| d.get(ROOM)).cloned();
-    let (request, anchor, _, _): (Node, Node, u64, u64) = scene::actors(key, pick, at, room);
-    all.extend([request, anchor]);
-    Ok(())
 }
 
 /// Adds a logic group that runs `module` over the twins, each named by its id in the graph.

@@ -1,8 +1,6 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::byml::Byml;
-use crate::enemy_insanity::credit::is_junk;
-use crate::enemy_insanity::scene::{self, Reveal};
 use crate::error::{Error as E, Res};
 use crate::loot_hints::Hints;
 use crate::placement::hash_of;
@@ -75,7 +73,6 @@ pub struct Picks<'a> {
     pub lift: &'a mut dyn FnMut(&str) -> Res<f32>,
     pub shares: &'a mut dyn FnMut(&place::Claim) -> Res<bool>,
     pub hints: &'a Hints<'a>,
-    pub junk: &'a dyn Fn(&str) -> bool,
 }
 
 fn tag_of(seed: &str, tags: &mut BS<u16>) -> u16 {
@@ -99,10 +96,6 @@ fn member(s: &Spot, item: &str, taken: &mut Vec<String>, refs: &mut Vec<(String,
     logic::Member { id, pick, flag: s.flag.clone() }
 }
 
-fn reveal_ids(s: &Spot, taken: &mut Vec<String>, refs: &mut Vec<(String, u64)>) -> Option<Reveal> {
-    s.scene.then(|| scene::ids(&s.file, twin::scene_key(s.hash), taken, refs))
-}
-
 pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&str, String>, template: &[u8], tags: &mut BS<u16>, picks: &mut Picks, plan: &mut twin::Plan) -> Res<usize> {
     let mut here: Vec<Spot> = Vec::new();
     let mut steered: BM<u64, (String, Vec<(String, Spot)>)> = BM::new();
@@ -120,12 +113,8 @@ pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&
                 let tw: u64 = place::split(y, raw, t.hash, &look, flag)?;
                 let up: f32 = (picks.lift)(&t.actor)?;
                 let pick: u64 = place::reveal(y, raw, t.hash, k, flag, &t.actor, up)?;
-                let scene: bool = !(picks.junk)(&t.item);
-                if scene {
-                    place::stage_scene(y, raw, f, t.hash, pick)?;
-                }
                 items.insert(tw, t.actor.clone());
-                let spot: Spot = Spot { loc: t.name.clone(), hash: t.hash, twin: tw, pick, file: f.to_string(), flag: flag.clone(), look, scene };
+                let spot: Spot = Spot { loc: t.name.clone(), hash: t.hash, twin: tw, pick, file: f.to_string(), flag: flag.clone(), look };
                 match claim {
                     Some(c) => steered.entry(c.group).or_insert_with(|| (c.module, Vec::new())).1.push((c.id, spot)),
                     None => here.push(spot),
@@ -142,7 +131,7 @@ pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&
     let mut taken: Vec<String> = steered.keys().flat_map(|g| place::ids(y, *g)).collect();
     for (g, (from, spots)) in steered {
         let mut refs: Vec<(String, u64)> = Vec::new();
-        let twins: Vec<steer::Steered> = spots.iter().map(|(of, s)| steer::Steered { of: of.clone(), member: member(s, &items[&s.twin], &mut taken, &mut refs), reveal: reveal_ids(s, &mut taken, &mut refs) }).collect();
+        let twins: Vec<steer::Steered> = spots.iter().map(|(of, s)| steer::Steered { of: of.clone(), member: member(s, &items[&s.twin], &mut taken, &mut refs) }).collect();
         let (module, path): (String, String) = logic::names(tag_of(&format!("{} {f} steered {g}", twin::SEED), tags));
         place::extend(y, g, &from, &module, &refs)?;
         let file: String = steer::file_of(&from).ok_or_else(|| E::Msg(format!("gold twins: {from} is not a graph")))?;
@@ -151,9 +140,9 @@ pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&
     }
     for (ci, chunk) in here.chunks(logic::CHUNK).enumerate() {
         let mut refs: Vec<(String, u64)> = Vec::new();
-        let members: Vec<(logic::Member, String, Option<Reveal>)> = chunk
+        let members: Vec<(logic::Member, String)> = chunk
             .iter()
-            .map(|s| (member(s, &items[&s.twin], &mut taken, &mut refs), named(s.look.kind.from, f, s.hash, &mut taken, &mut refs), reveal_ids(s, &mut taken, &mut refs)))
+            .map(|s| (member(s, &items[&s.twin], &mut taken, &mut refs), named(s.look.kind.from, f, s.hash, &mut taken, &mut refs)))
             .collect();
         let (module, path): (String, String) = logic::names(tag_of(&format!("{} {f} {ci}", twin::SEED), tags));
         let hash: u64 = crate::difficulty::ambush::fresh(&[raw], &format!("{} {f} group {ci}", twin::SEED));
@@ -266,8 +255,7 @@ pub fn apply_with(rf: &mut Romfs, d: &Data, ts: &[Give], edits: &mut Vec<Edited>
         }
         Ok(read.get(&file).and_then(|a| a.as_ref()).is_some_and(|a| steer::can(a, &c.id)))
     };
-    let junk = |item: &str| -> bool { is_junk(d, item) };
-    let mut picks: Picks = Picks { stays: &mut stays, lift: &mut lift, shares: &mut shares, hints, junk: &junk };
+    let mut picks: Picks = Picks { stays: &mut stays, lift: &mut lift, shares: &mut shares, hints };
     for (f, list) in by {
         let at: Option<usize> = edits.iter().position(|e| e.file == f);
         let (raw, old): (Vec<u8>, usize) = match at {
@@ -327,17 +315,9 @@ pub fn lines(ts: &[Give], limit: usize) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf as PB;
-
     use super::*;
-    use crate::ainb::scene::{check_one_shot_requester, REQUEST_NODE};
-    use crate::ainb::Ainb;
     use crate::byml::Node;
-    use crate::enemy_rando::data::data as enemies;
     use crate::pot_slice::data::Kind;
-    use crate::pot_slice::targets::targets;
-    use crate::settings::{seed::SeedFile, Settings};
-    use crate::slice::data::State;
 
     fn pot(h: u64, drop: Option<&str>) -> Node {
         let mut m: Vec<(String, Node)> = vec![("Gyaml".to_string(), Node::Str("Obj_Pot_A_01".to_string())), ("Hash".to_string(), Node::U64(h))];
@@ -409,82 +389,6 @@ mod tests {
         let mut pot: Byml = file(vec![rock(4, Some(vec![(rocks::TABLE.to_string(), Node::Str("DropTable_Obj_Heart".to_string()))]))]);
         give_one(&mut pot, &give_of(4, "", "Obj_Rupee_Blue")).unwrap();
         assert_eq!(peek(&pot, 4)[0].table, "DropTable_Obj_Heart");
-    }
-
-    fn named_node(a: &Ainb, id: &str) -> Option<usize> {
-        (0..a.els.len()).find(|&i| a.prop_str(i, logic::NAME) == Some(id))
-    }
-
-    #[test]
-    fn feat_every_breakable_kind_plays_the_reveal_scene_for_non_junk_only() {
-        let root: PB = ootrr_game::test_romfs::path();
-        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
-            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", root.display());
-            return;
-        }
-        let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let d: Data = Data::load().unwrap();
-        let names: BS<&String> = d.pots.state.iter().filter(|(n, s)| **s == State::Eligible && d.pots.kind_of(n) != Some(Kind::Flying)).map(|(n, _)| n).collect();
-        let put: BM<String, String> = names.iter().enumerate().map(|(i, n)| (n.to_string(), if i % 2 == 0 { "Megaton Hammer" } else { "Rupees (20)" }.to_string())).collect();
-        let mut seed: SeedFile = SeedFile::new("s", &Settings::default(), "g", put.clone()).unwrap();
-        seed.drops.extend(names.iter().map(|n| (n.to_string(), "Obj_Rupee_Blue".to_string())));
-        let ts: Vec<Give> = targets(&d, &seed).unwrap();
-        let mut edits: Vec<Edited> = Vec::new();
-        let plan: twin::Plan = apply(&mut rf, &d, &ts, &mut edits).unwrap().plan;
-        let mut graphs: Vec<Ainb> = plan.graphs.iter().map(|g| Ainb::parse(&g.1).unwrap()).collect();
-        for c in &plan.copies {
-            graphs.push(Ainb::parse(&steer::build(&rf.read(&c.from).unwrap(), &c.twins).unwrap()).unwrap());
-        }
-        let mut asks: usize = 0;
-        for a in &graphs {
-            for i in a.find_els(REQUEST_NODE).into_iter().filter(|&i| a.prop_str(i, logic::NAME).is_some_and(|n| n.starts_with(scene::REQUEST))) {
-                asks += usize::from(check_one_shot_requester(a, i).is_empty());
-            }
-        }
-        let mut seen: BM<&str, [usize; 2]> = BM::new();
-        let files: BM<&str, Byml> = edits.iter().map(|e| (e.file.as_str(), Byml::parse(&e.bytes).unwrap())).collect();
-        for s in &plan.spots {
-            let plays: bool = put[&s.loc] == "Megaton Hammer";
-            let y: &Byml = &files[s.file.as_str()];
-            let key: u64 = twin::scene_key(s.hash);
-            let at = |h: u64| -> Option<&Node> { crate::slice::banc::actors(y).iter().find(|a| hash_of(a) == Some(h)) };
-            let (request, anchor): (Option<&Node>, Option<&Node>) = (at(scene::req_hash(key)), at(scene::anchor_hash(key)));
-            assert_eq!((s.scene, request.is_some(), anchor.is_some()), (plays, plays, plays), "{}", s.loc);
-            if let Some(r) = request {
-                let pick: &Node = at(s.pick).unwrap();
-                assert_eq!(r.get("Dynamic").and_then(|x| x.get(scene::REQUEST_KEY)).and_then(Node::as_str), Some(scene::EVENT));
-                assert_eq!(r.get("Dynamic").and_then(|x| x.get(place::ROOM)), pick.get("Dynamic").and_then(|x| x.get(place::ROOM)), "{}", s.loc);
-                assert_eq!(r.get("Translate"), pick.get("Translate"), "{}", s.loc);
-            }
-            seen.entry(s.look.kind.from).or_default()[usize::from(plays)] += 1;
-        }
-        let wired: usize = graphs.iter().map(|a| logic::wired(a).len()).sum();
-        let want: usize = plan.spots.iter().filter(|s| s.scene).count();
-        let steered: usize = plan.copies.iter().flat_map(|c| &c.twins).filter(|t| t.reveal.is_some()).count();
-        for c in plan.copies.iter().zip(&graphs[plan.graphs.len()..]) {
-            for t in &c.0.twins {
-                assert_eq!(t.reveal.as_ref().is_some_and(|r| named_node(c.1, &r.request).is_some()), t.reveal.is_some(), "{}", t.of);
-            }
-        }
-        eprintln!("breakable reveals: {want} scenes, {steered} of them in steered graphs, junk and non-junk by kind {seen:?}");
-        assert_eq!((asks, wired), (want, plan.spots.len()));
-        assert!(steered > 0);
-        assert!(seen.contains_key(twin::HIVE) && seen.len() >= 5 && seen.values().all(|n| n[1] > 0), "{seen:?}");
-    }
-
-    #[test]
-    fn feat_breakable_scene_hashes_never_meet_an_enemy_scene_or_another_actor() {
-        let d: Data = Data::load().unwrap();
-        let ours: BS<u64> = d.pots.locs.iter().flat_map(|l| l.refs.iter().map(|r| r.hash)).collect();
-        let foes: BS<u64> = enemies().unwrap().placements.iter().filter_map(|p| p.hash).collect();
-        assert!(ours.len() > 400 && foes.len() > 400, "{} {}", ours.len(), foes.len());
-        let scenes = |keys: &mut dyn Iterator<Item = u64>| -> BS<u64> { keys.flat_map(|k| [scene::req_hash(k), scene::anchor_hash(k)]).collect() };
-        let pots: BS<u64> = scenes(&mut ours.iter().map(|h| twin::scene_key(*h)));
-        let used: BS<u64> = scenes(&mut ours.iter().chain(&foes).copied());
-        assert_eq!(pots.len(), 2 * ours.len());
-        assert!(pots.is_disjoint(&used));
-        let rest: BS<u64> = ours.iter().flat_map(|h| [*h, twin::twin_hash(*h), twin::pick_hash(*h)]).chain(foes.iter().flat_map(|h| [*h, crate::enemy_insanity::give::pick_hash(*h)])).collect();
-        assert!(pots.is_disjoint(&rest));
     }
 
     #[test]

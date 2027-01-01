@@ -169,7 +169,9 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, looks: &[Look]) -> R
         }
         let src: String = pack_of(l.kind.from);
         let id: u32 = dict_id(&rf.read(&src)?).unwrap_or(PACK_DICT);
-        let raw: Vec<u8> = sarc::write(&twin(&sarc::parse(&start(rf, Some(&work.to_path_buf()), &src)?)?, l, &ds)?)?;
+        let mut es: Vec<Entry> = twin(&sarc::parse(&start(rf, Some(&work.to_path_buf()), &src)?)?, l, &ds)?;
+        super::smash::patch_twin(&mut es)?;
+        let raw: Vec<u8> = sarc::write(&es)?;
         outs.push(Out { path, old: 0, new: raw.len(), z: zs::compress_raw(&raw, Some(id))? });
     }
     for table in TABLES {
