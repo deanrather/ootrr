@@ -257,12 +257,18 @@ fn feat_extinguished_fire_keese_is_never_told_to_spit() {
         for spit in spits {
             let [(roll, _)]: [(usize, usize); 1] = a.parents_of(spit).try_into().unwrap();
             assert_eq!(a.el_name(source(a, roll, BOOL, "Input")), "QueryGenericGetRandomBool");
-            let [(gate, _)]: [(usize, usize); 1] = a.parents_of(roll).try_into().unwrap();
+            let [(dist_gate, _)]: [(usize, usize); 1] = a.parents_of(roll).try_into().unwrap();
+            let cmp: usize = source(a, dist_gate, BOOL, "Input");
+            assert_eq!(a.el_name(cmp), "QueryMathLessOrEqualF32");
+            let base_in: usize = a.find_in(cmp, 2, "F32Base").unwrap();
+            assert_eq!(a.input(2, base_in).unwrap().val, 3.5f32.to_le_bytes());
+            let [(gate, _)]: [(usize, usize); 1] = a.parents_of(dist_gate).try_into().unwrap();
             let asks: usize = source(a, gate, BOOL, "Input");
             assert_eq!((a.prop_s32(asks, "BlackboardType"), a.prop_str(asks, "BlackboardKey")), (Some(1), Some("IsFireKeese")));
             let fallback: usize = kids(a, roll)[1];
             assert_eq!(kids(a, roll), [spit, fallback]);
-            assert_eq!(kids(a, gate), [roll, fallback]);
+            assert_eq!(kids(a, dist_gate), [fallback, roll]);
+            assert_eq!(kids(a, gate), [dist_gate, fallback]);
             assert!(!under(a, fallback).contains(&spit));
             assert!(under(a, fallback).iter().any(|&i| named(a, "").contains(&i)));
         }

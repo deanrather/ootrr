@@ -23,6 +23,7 @@
         "recover_as": "Walk",
         "require_bool": "IsFireKeese",
         "require_value": true,
+        "min_distance": 3.5,
         "reset_form_on_shoot": true
       }
     },
