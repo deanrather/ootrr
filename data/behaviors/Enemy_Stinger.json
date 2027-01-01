@@ -1,0 +1,101 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Stinger",
+  "base": "Enemy_Stinger",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "flock_pressure",
+      "card": "flying_aggression",
+      "values": {
+        "attack_permission_limit": 5,
+        "skip_return_home": false,
+        "keep_battle_distance": 32.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "roll_swoop",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "RollSwoop",
+        "chance": 40,
+        "steps": ["BasicAttack"],
+        "lead_as": "Roll",
+        "lead_frames": 42,
+        "gap": 0,
+        "recovery": 24,
+        "recover_as": "Hover",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_dive",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DoubleDive",
+        "chance": 33,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 0,
+        "cut": 130,
+        "recovery": 42,
+        "recover_as": "Hover",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "hydro_spit",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "HydroSpit",
+        "chance": 25,
+        "donor_actor": "Enemy_Octorok",
+        "donor_projectile": "Octorok_Bullet",
+        "slot": "HydroSpit",
+        "bone": "Skl_Root",
+        "muzzle_y": 0.2,
+        "muzzle_z": 0.7,
+        "charge": 100,
+        "charge_as": "Hover",
+        "speed": 14.0,
+        "follow": 30,
+        "recovery": 54,
+        "recover_as": "Dig",
+        "damage": 2,
+        "aim_from_actor": true,
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "barb_dart",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "BarbDart",
+        "chance": 20,
+        "donor_actor": "Enemy_SkullKid",
+        "donor_projectile": "SkullKid_Bullet",
+        "slot": "BarbDart",
+        "bone": "Skl_Root",
+        "muzzle_y": 0.2,
+        "muzzle_z": 0.7,
+        "charge": 100,
+        "charge_as": "TwistL",
+        "speed": 18.0,
+        "follow": 24,
+        "recovery": 54,
+        "recover_as": "Dig",
+        "damage": 2,
+        "aim_from_actor": true,
+        "in_action_root": true
+      }
+    }
+  ]
+}

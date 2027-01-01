@@ -1245,4 +1245,78 @@ mod tests {
             let _ = fs::remove_dir_all(&load);
         }
     }
+
+    #[test]
+    fn feat_stinger_enhanced_builds_cleanly_audits_zero_and_preserves_default_off() {
+        let Some(romfs) = romfs_dir() else { return };
+        let load_on: PB = temp_dir("stinger-enh-on");
+        let built_on: BuiltEnemies = build_enemies(
+            &romfs,
+            &load_on,
+            "stinger-on",
+            &BuildEnemiesOpts {
+                enhanced: true,
+                only: vec!["Enemy_Stinger".to_string(), "Enemy_Stinger_UnderWater".to_string()],
+                host: Host::Longshot,
+                ..BuildEnemiesOpts::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(built_on.manifest.skipped.len(), 0);
+        assert!(built_on.manifest.actors.contains_key("Enemy_Stinger"));
+        assert!(built_on.manifest.actors.contains_key("Enemy_Stinger_UnderWater"));
+        assert!(built_on.manifest.projectiles.len() >= 5, "expected 5 derived Stinger projectiles, got {:?}", built_on.manifest.projectiles);
+        let mut rf: Romfs = Romfs::open(&romfs).unwrap();
+        for (actor, root_cmds) in [
+            ("Enemy_Stinger", &["BasicAttack"][..]),
+            ("Enemy_Stinger_UnderWater", &["BasicAttack:UnderWater", "BasicAttack:Ground"][..]),
+        ] {
+            let pz: Vec<u8> = fs::read(built_on.root.join("romfs").join(pk::pack_of(actor))).unwrap();
+            let raw: Vec<u8> = rf.zs.decompress(&pz).unwrap();
+            let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&raw).unwrap();
+            let mut saw_perm_5: bool = false;
+            for e in es.iter().filter(|e| e.name.ends_with(".ainb")) {
+                let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&e.data).unwrap();
+                let issues: Vec<String> = crate::ainb::audit(&a);
+                assert!(issues.is_empty(), "{actor} {} audit: {issues:?}", e.name);
+                for g in a.find_els("SelectorGameBalanceAttackPermission") {
+                    if a.in_s32(g, "AttackPermissionLimit") == Some(5) {
+                        saw_perm_5 = true;
+                    }
+                }
+            }
+            assert!(saw_perm_5, "{actor} missing AttackPermissionLimit == 5 from flying_aggression");
+            let ar_entry: &crate::sarc::Entry = es
+                .iter()
+                .find(|e| e.name.contains(actor) && e.name.ends_with(".action.root.ainb"))
+                .unwrap();
+            let ar: crate::ainb::Ainb = crate::ainb::Ainb::parse(&ar_entry.data).unwrap();
+            for cmd in root_cmds {
+                assert!(ar.cmd_root(cmd).is_some(), "{actor} missing root command {cmd}");
+            }
+        }
+
+        let load_off: PB = temp_dir("stinger-enh-off");
+        let built_off: BuiltEnemies = build_enemies(
+            &romfs,
+            &load_off,
+            "stinger-off",
+            &BuildEnemiesOpts {
+                enhanced: false,
+                only: vec!["Enemy_Stinger".to_string(), "Enemy_Stinger_UnderWater".to_string()],
+                host: Host::Longshot,
+                ..BuildEnemiesOpts::default()
+            },
+        )
+        .unwrap();
+        assert!(built_off.manifest.projectiles.is_empty(), "default-off should emit no projectiles: {:?}", built_off.manifest.projectiles);
+        for actor in ["Enemy_Stinger", "Enemy_Stinger_UnderWater"] {
+            if let Some(entry) = built_off.manifest.actors.get(actor) {
+                assert!(!entry.layers.iter().any(|l| l == "enhanced"), "{actor} applied enhanced layer when enhanced=false");
+            }
+        }
+
+        let _ = fs::remove_dir_all(&load_on);
+        let _ = fs::remove_dir_all(&load_off);
+    }
 }
