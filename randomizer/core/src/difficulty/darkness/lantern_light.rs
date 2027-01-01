@@ -12,24 +12,56 @@ const TIMETABLE_FILE: &str = "System/GameGraphics/LightTimeTableList/Main.game__
 const FOG_FILE: &str = "System/GameGraphics/VolumeFogAreaParam/SceneConnectArea_White_HrlField_04.game__gfx__VolumeFogAreaParam.bgyml";
 const LIST: &str = "LightRigSettingList";
 const RIVER_TIMETABLE: &str = "HrlField_ZoraRiverEntrance";
-const RIVER_LIGHT: f32 = 0.03;
+const RIVER_LIGHT: f32 = 0.002;
 const FOG_SCALES: [(&str, &str, f32); 3] =
     [("Fog1Params", "EmissionRate", 0.05), ("Fog1Params", "MieScatterRate", 0.15), ("Fog2Params", "MieScatterRate", 0.15)];
 const COLOR_TEMPERATURE: f32 = 2400.0;
-const INTENSITY: f32 = 8.0;
-const SOURCE_RADIUS: f32 = 0.25;
 const ENTRY_ROOM: u32 = 0x200;
-const LANTERNS: [(f32, &[&str]); 10] = [
-    (-0.19, &["Land_Kakariko_Lamp_A_01", "Land_Kakariko_Lamp_A_08"]),
-    (-0.40, &["Land_Kakariko_Lamp_A_02"]),
-    (-0.28, &["Land_Kakariko_Lamp_A_04"]),
-    (-0.33, &["Land_Kakariko_Lamp_A_05", "Land_Kakariko_Lamp_A_06", "Land_Kakariko_Lamp_A_07"]),
-    (0.24, &["Land_Kakariko_Lamp_B_01"]),
-    (0.38, &["Land_Kakariko_Lamp_B_02"]),
-    (0.27, &["Land_LakeHrl_Lantern_A_01"]),
-    (-0.61, &["Land_LakeHrl_Lantern_B_01"]),
-    (-0.32, &["Land_LakeHrl_Lantern_B_02"]),
-    (-0.41, &["Land_DampeGrave_Lamp_A_01"]),
+
+struct Glow {
+    intensity: f32,
+    radius: f32,
+}
+
+struct Lantern {
+    glow: Glow,
+    y: f32,
+    z: f32,
+    classes: &'static [&'static str],
+}
+
+const TALL: Glow = Glow { intensity: 12.0, radius: 0.30 };
+const LOW: Glow = Glow { intensity: 8.0, radius: 0.25 };
+const TEMPLE: Glow = Glow { intensity: 10.0, radius: 0.28 };
+const OIL: Glow = Glow { intensity: 8.0, radius: 0.28 };
+
+const fn lantern(glow: Glow, y: f32, z: f32, classes: &'static [&'static str]) -> Lantern {
+    Lantern { glow, y, z, classes }
+}
+
+const LANTERNS: [Lantern; 22] = [
+    lantern(TALL, -0.19, 0.0, &["Land_Kakariko_Lamp_A_01", "Land_Kakariko_Lamp_A_08"]),
+    lantern(TALL, -0.40, 0.0, &["Land_Kakariko_Lamp_A_02"]),
+    lantern(TALL, -0.28, 0.0, &["Land_Kakariko_Lamp_A_04"]),
+    lantern(TALL, -0.33, 0.0, &["Land_Kakariko_Lamp_A_05", "Land_Kakariko_Lamp_A_06", "Land_Kakariko_Lamp_A_07"]),
+    lantern(TALL, -0.41, 0.0, &["Land_DampeGrave_Lamp_A_01"]),
+    lantern(LOW, 0.24, 0.0, &["Land_Kakariko_Lamp_B_01"]),
+    lantern(LOW, 0.38, 0.0, &["Land_Kakariko_Lamp_B_02"]),
+    lantern(LOW, 0.27, 0.0, &["Land_LakeHrl_Lantern_A_01"]),
+    lantern(LOW, -0.61, 0.0, &["Land_LakeHrl_Lantern_B_01"]),
+    lantern(LOW, -0.32, 0.0, &["Land_LakeHrl_Lantern_B_02"]),
+    lantern(TEMPLE, 0.24, 0.53, &["Land_ForestTemple_Lamp_B_01"]),
+    lantern(TEMPLE, -2.74, 0.0, &["Land_ForestTemple_Lamp_C_01", "Land_ForestTemple_Lamp_C_01_Default"]),
+    lantern(TEMPLE, -0.97, 0.0, &["Land_ForestTemple_Lamp_C_02"]),
+    lantern(TEMPLE, 0.38, 0.40, &["Land_ForestTemple_Lamp_D_01"]),
+    lantern(TEMPLE, 0.33, 0.0, &["Land_Gerudo_FortressExteriorLamp_A_01"]),
+    lantern(TEMPLE, 0.38, 0.0, &["Land_Gerudo_FortressExteriorLamp_A_02"]),
+    lantern(OIL, -0.09, 0.36, &["Land_Gerudo_FortressPrisonOilLamp_A_01"]),
+    lantern(OIL, 0.23, 0.0, &["Land_Gerudo_FortressPrisonOilLamp_A_02"]),
+    lantern(TEMPLE, -0.37, 0.12, &["Land_ShadowTemple_Lamp_A_01", "Land_ShadowTemple_Lamp_A_03"]),
+    lantern(TEMPLE, 4.92, 0.0, &["Land_ShadowTemple_Lamp_A_04", "Land_ShadowTemple_Lamp_A_07"]),
+    lantern(TEMPLE, 1.73, 0.28, &["Land_SpiritTemple_Lamp_A_01", "Land_SpiritTemple_Lamp_A_03"]),
+    lantern(TEMPLE, 0.53, 0.23, &["Land_SpiritTemple_Lamp_A_02"]),
 ];
 
 fn bad(m: &str) -> E {
@@ -56,20 +88,20 @@ fn actor_ref(class: &str) -> String {
     format!("Work/Actor/{class}.engine__actor__ActorParam.gyml")
 }
 
-fn light(version: u16, i: usize, y: f32) -> Res<Vec<u8>> {
+fn light(version: u16, i: usize, l: &Lantern) -> Res<Vec<u8>> {
     let mut offset: Node = Node::Map(Vec::new());
-    for (k, v) in [("X", 0.0), ("Y", y), ("Z", 0.0)] {
+    for (k, v) in [("X", 0.0), ("Y", l.y), ("Z", l.z)] {
         offset.set(k, Node::F32(v));
     }
     let mut root: Node = Node::Map(Vec::new());
     root.set("ColorTemperature", Node::F32(COLOR_TEMPERATURE));
-    root.set("Intensity", Node::F32(INTENSITY));
+    root.set("Intensity", Node::F32(l.glow.intensity));
     root.set("IsEnableExposure", Node::Bool(false));
     root.set("IsUseColorTemperature", Node::Bool(true));
     root.set("IsValidVolumeFog", Node::Bool(false));
     root.set("Name", Node::Str(light_name(i)));
     root.set("PositionOffset", offset);
-    root.set("SourceRadius", Node::F32(SOURCE_RADIUS));
+    root.set("SourceRadius", Node::F32(l.glow.radius));
     Byml { root, version, big: false }.write()
 }
 
@@ -78,8 +110,8 @@ fn add_lanterns(raw: &[u8]) -> Res<Vec<u8>> {
     let Some(Node::Arr(list)) = y.root.get_mut(LIST) else {
         return Err(bad("the actor light list is missing"));
     };
-    for (i, (_, classes)) in LANTERNS.iter().enumerate() {
-        for class in *classes {
+    for (i, l) in LANTERNS.iter().enumerate() {
+        for class in l.classes {
             let actor: String = actor_ref(class);
             if !list.iter().any(|e| e.get("Actor").and_then(Node::as_str) == Some(actor.as_str())) {
                 list.push(rig_entry(&actor, &light_ref(i)));
@@ -126,15 +158,15 @@ pub fn stage(rf: &Romfs, have: Have) -> Res<Vec<Out>> {
         edit_plain(rf, have, TIMETABLE_FILE, dim_river_light)?,
         edit_plain(rf, have, FOG_FILE, dim_river_fog)?,
     ];
-    for (i, (y, _)) in LANTERNS.iter().enumerate() {
-        let z: Vec<u8> = light(version, i, *y)?;
+    for (i, l) in LANTERNS.iter().enumerate() {
+        let z: Vec<u8> = light(version, i, l)?;
         outs.push(Out { path: light_file(i), old: 0, new: z.len(), z });
     }
     Ok(outs)
 }
 
 pub fn size_with(rf: &Romfs, t: &mut Rst, len_of: &dyn Fn(&str) -> Res<usize>) -> Res<()> {
-    let classes: u32 = LANTERNS.iter().map(|(_, c)| c.len() as u32).sum();
+    let classes: u32 = LANTERNS.iter().map(|l| l.classes.len() as u32).sum();
     for (path, room) in [(GROUP_FILE, ENTRY_ROOM * classes), (TIMETABLE_FILE, 0), (FOG_FILE, 0)] {
         raise(rf, t, path, path, len_of(path)?, room)?;
     }
@@ -158,20 +190,36 @@ mod tests {
     use crate::enemy_souls::Mode;
     use crate::murmur::murmur3_32 as mm3;
 
-    const WANT: [(&str, f32); 13] = [
-        ("Land_Kakariko_Lamp_A_01", -0.19),
-        ("Land_Kakariko_Lamp_A_02", -0.40),
-        ("Land_Kakariko_Lamp_A_04", -0.28),
-        ("Land_Kakariko_Lamp_A_05", -0.33),
-        ("Land_Kakariko_Lamp_A_06", -0.33),
-        ("Land_Kakariko_Lamp_A_07", -0.33),
-        ("Land_Kakariko_Lamp_A_08", -0.19),
-        ("Land_Kakariko_Lamp_B_01", 0.24),
-        ("Land_Kakariko_Lamp_B_02", 0.38),
-        ("Land_LakeHrl_Lantern_A_01", 0.27),
-        ("Land_LakeHrl_Lantern_B_01", -0.61),
-        ("Land_LakeHrl_Lantern_B_02", -0.32),
-        ("Land_DampeGrave_Lamp_A_01", -0.41),
+    const WANT: [(&str, f32, f32, f32, f32); 29] = [
+        ("Land_Kakariko_Lamp_A_01", -0.19, 0.0, 12.0, 0.30),
+        ("Land_Kakariko_Lamp_A_02", -0.40, 0.0, 12.0, 0.30),
+        ("Land_Kakariko_Lamp_A_04", -0.28, 0.0, 12.0, 0.30),
+        ("Land_Kakariko_Lamp_A_05", -0.33, 0.0, 12.0, 0.30),
+        ("Land_Kakariko_Lamp_A_06", -0.33, 0.0, 12.0, 0.30),
+        ("Land_Kakariko_Lamp_A_07", -0.33, 0.0, 12.0, 0.30),
+        ("Land_Kakariko_Lamp_A_08", -0.19, 0.0, 12.0, 0.30),
+        ("Land_DampeGrave_Lamp_A_01", -0.41, 0.0, 12.0, 0.30),
+        ("Land_Kakariko_Lamp_B_01", 0.24, 0.0, 8.0, 0.25),
+        ("Land_Kakariko_Lamp_B_02", 0.38, 0.0, 8.0, 0.25),
+        ("Land_LakeHrl_Lantern_A_01", 0.27, 0.0, 8.0, 0.25),
+        ("Land_LakeHrl_Lantern_B_01", -0.61, 0.0, 8.0, 0.25),
+        ("Land_LakeHrl_Lantern_B_02", -0.32, 0.0, 8.0, 0.25),
+        ("Land_ForestTemple_Lamp_B_01", 0.24, 0.53, 10.0, 0.28),
+        ("Land_ForestTemple_Lamp_C_01", -2.74, 0.0, 10.0, 0.28),
+        ("Land_ForestTemple_Lamp_C_01_Default", -2.74, 0.0, 10.0, 0.28),
+        ("Land_ForestTemple_Lamp_C_02", -0.97, 0.0, 10.0, 0.28),
+        ("Land_ForestTemple_Lamp_D_01", 0.38, 0.40, 10.0, 0.28),
+        ("Land_Gerudo_FortressExteriorLamp_A_01", 0.33, 0.0, 10.0, 0.28),
+        ("Land_Gerudo_FortressExteriorLamp_A_02", 0.38, 0.0, 10.0, 0.28),
+        ("Land_Gerudo_FortressPrisonOilLamp_A_01", -0.09, 0.36, 8.0, 0.28),
+        ("Land_Gerudo_FortressPrisonOilLamp_A_02", 0.23, 0.0, 8.0, 0.28),
+        ("Land_ShadowTemple_Lamp_A_01", -0.37, 0.12, 10.0, 0.28),
+        ("Land_ShadowTemple_Lamp_A_03", -0.37, 0.12, 10.0, 0.28),
+        ("Land_ShadowTemple_Lamp_A_04", 4.92, 0.0, 10.0, 0.28),
+        ("Land_ShadowTemple_Lamp_A_07", 4.92, 0.0, 10.0, 0.28),
+        ("Land_SpiritTemple_Lamp_A_01", 1.73, 0.28, 10.0, 0.28),
+        ("Land_SpiritTemple_Lamp_A_02", 0.53, 0.23, 10.0, 0.28),
+        ("Land_SpiritTemple_Lamp_A_03", 1.73, 0.28, 10.0, 0.28),
     ];
 
     fn none(_: &str) -> Option<Vec<u8>> {
@@ -217,7 +265,24 @@ mod tests {
     }
 
     #[test]
-    fn feat_lantern_light_hangs_a_warm_light_on_all_thirteen_lanterns() {
+    fn feat_lantern_light_skips_nothing_the_game_already_lights() {
+        let Some(rf) = romfs() else {
+            return;
+        };
+        let wanted: Vec<String> = WANT.iter().map(|w| actor_ref(w.0)).collect();
+        let files: Vec<String> = rf.list("System/GameGraphics/LocationalLightRigGroupSetting").unwrap();
+        assert!(files.iter().any(|f| f == GROUP_FILE));
+        for f in &files {
+            for e in vanilla(&rf, f).get(LIST).and_then(Node::as_arr).unwrap_or_default() {
+                let lit: bool = ["PointLightRigSetting", "SpotLightRigSetting"].iter().any(|k| e.get(k).and_then(Node::as_str).is_some_and(|s| !s.is_empty()));
+                let actor: &str = e.get("Actor").and_then(Node::as_str).unwrap_or_default();
+                assert!(!lit || !wanted.iter().any(|w| w == actor), "{actor} already has a light in {f}");
+            }
+        }
+    }
+
+    #[test]
+    fn feat_lantern_light_hangs_a_warm_light_on_every_lantern() {
         let Some(mut rf) = romfs() else {
             return;
         };
@@ -229,7 +294,7 @@ mod tests {
             let after: &[Node] = group.get(LIST).and_then(Node::as_arr).unwrap();
             assert_eq!(after.len(), before.len() + WANT.len());
             assert_eq!(&after[..before.len()], before);
-            for (class, y) in WANT {
+            for (class, y, z, intensity, radius) in WANT {
                 assert!(rf.has(&format!("Pack/Actor/{class}.pack.zs")).unwrap(), "{class} is not an actor");
                 let actor: String = format!("Work/Actor/{class}.engine__actor__ActorParam.gyml");
                 let hits: Vec<&Node> = after.iter().filter(|e| e.get("Actor").and_then(Node::as_str) == Some(&actor)).collect();
@@ -244,9 +309,10 @@ mod tests {
                 assert!(!rf.has(&file).unwrap(), "{file} replaces a game file");
                 let l: Node = root_of(&outs, &file);
                 assert_eq!(num(l.get("PositionOffset").and_then(|o| o.get("Y"))), y, "{class}");
+                assert_eq!(num(l.get("PositionOffset").and_then(|o| o.get("Z"))), z, "{class}");
                 assert_eq!(num(l.get("ColorTemperature")), 2400.0);
-                assert_eq!(num(l.get("Intensity")), 8.0);
-                assert_eq!(num(l.get("SourceRadius")), 0.25);
+                assert_eq!(num(l.get("Intensity")), intensity, "{class}");
+                assert_eq!(num(l.get("SourceRadius")), radius, "{class}");
                 assert_eq!(l.get("IsUseColorTemperature"), Some(&Node::Bool(true)));
                 assert_eq!(l.get("IsEnableExposure"), Some(&Node::Bool(false)));
                 assert_eq!(l.get("IsValidVolumeFog"), Some(&Node::Bool(false)));
@@ -280,7 +346,7 @@ mod tests {
         assert!(!a.is_empty());
         assert_eq!(a.len(), b.len());
         for (x, y) in a.iter().zip(&b) {
-            assert_eq!(num(y.get("Intensity")), num(x.get("Intensity")) * 0.03);
+            assert_eq!(num(y.get("Intensity")), num(x.get("Intensity")) * 0.002);
             assert_eq!(y.get("Color"), x.get("Color"));
             assert_eq!(y.get("Hour"), x.get("Hour"));
         }
@@ -307,7 +373,7 @@ mod tests {
             assert!(darkness::sources().contains(&s), "{s} is not a declared source");
         }
         let outs: Vec<Out> = stage(&rf, &none).unwrap();
-        assert_eq!(outs.len(), 13);
+        assert_eq!(outs.len(), 25);
         let before: Rst = crate::rsizetable::load(&mut rf).unwrap();
         let mut t: Rst = crate::rsizetable::load(&mut rf).unwrap();
         size_with(&rf, &mut t, &|p| Ok(outs.iter().find(|o| o.path == p).unwrap().new)).unwrap();
@@ -318,5 +384,8 @@ mod tests {
                 None => assert!(o.old == 0 && now > o.new, "{}", o.path),
             }
         }
+        let group: &Out = outs.iter().find(|o| o.path == GROUP_FILE).unwrap();
+        let grown: usize = (t.get(GROUP_FILE).unwrap() - before.get(GROUP_FILE).unwrap()) as usize;
+        assert!(grown >= group.new - group.old + 0x200 * WANT.len());
     }
 }
