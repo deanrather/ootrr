@@ -4250,7 +4250,7 @@ mod tests {
         assert_eq!(find("land_battle_stance").unwrap().params.len(), 3);
         assert_eq!(find("ground_field").unwrap().params.len(), 16);
         assert_eq!(category_of("ground_field"), "Combat & Attacks");
-        assert_eq!(find("overhead_strike").unwrap().params.len(), 21);
+        assert_eq!(find("overhead_strike").unwrap().params.len(), 22);
         assert_eq!(category_of("overhead_strike"), "Combat & Attacks");
         assert_eq!(find("armos_tactics").unwrap().params.len(), 12);
         assert_eq!(find("arrow_dodge").unwrap().params.len(), 3);

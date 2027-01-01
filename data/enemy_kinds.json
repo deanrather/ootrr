@@ -360,7 +360,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "playability",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_BabyDodongo_Dictionary": {
     "name": "Baby Dodongo",
@@ -491,7 +491,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Bari_Dictionary": {
     "name": "Bari",
@@ -621,7 +621,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "does not run enableglasstruth.module",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Beamos_Dictionary": {
     "name": "Beamos",
@@ -935,7 +935,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Bubble_Blue_Dictionary": {
     "name": "Bubble (Blue)",
@@ -1067,7 +1067,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "roams too far"
   },
@@ -1383,7 +1383,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Bubble_Red_Dictionary": {
     "name": "Bubble (Red)",
@@ -1515,7 +1515,7 @@
     "soul_exempt": false,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Bubble_White_Dictionary": {
     "name": "Bubble (White)",
@@ -1699,7 +1699,7 @@
     "can_be_hand_placed": true,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "does not run enableglasstruth.module",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_C_BigOcto": {
     "name": "Custom Big Octo",
@@ -1779,7 +1779,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "does not run enableglasstruth.module",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_C_BombchuGibdo": {
     "name": "Bombchu Lady Gibdo",
@@ -1930,7 +1930,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "roams too far"
   },
@@ -2043,7 +2043,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "roams too far"
   },
@@ -2205,7 +2205,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "enhanced": "wip"
   },
   "Enemy_C_DeadHandMob": {
     "name": "Custom Dead Hand (Mob)",
@@ -2258,7 +2259,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "enhanced": "wip"
   },
   "Enemy_C_DeadHandMobHand": {
     "name": "Custom Dead Hand's Hand (Mob)",
@@ -2308,7 +2310,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "companion hand held by Enemy_C_DeadHandMob",
     "holds_item": false,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "enhanced": "wip"
   },
   "Enemy_C_DeadHandSolo": {
     "name": "Custom Dead Hand (Solo)",
@@ -2359,7 +2362,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "enhanced": "wip"
   },
   "Enemy_C_FlareDancer": {
     "name": "Custom Flare Dancer",
@@ -2685,7 +2689,7 @@
     "soul_exempt": false,
     "can_be_randomly_placed": false,
     "can_be_hand_placed": true,
-    "enhanced": "done"
+    "enhanced": "wip"
   },
   "Enemy_C_KnuckleBlack": {
     "name": "Custom Iron Knuckle (Black)",
@@ -3757,7 +3761,7 @@
     "can_be_hand_placed": true,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
-    "enhanced": "done"
+    "enhanced": "wip"
   },
   "Enemy_C_StalchildBig": {
     "name": "Custom Stalchild (Big)",
@@ -3806,7 +3810,7 @@
     "can_be_hand_placed": true,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
-    "enhanced": "done"
+    "enhanced": "wip"
   },
   "Enemy_C_Tailpasaran": {
     "name": "Custom Tailpasaran",
@@ -3856,7 +3860,8 @@
     "ground_lift": 0.9,
     "soul_exempt": false,
     "holds_item": false,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "enhanced": "wip"
   },
   "Enemy_C_TektiteBlue": {
     "name": "Custom Tektite (Blue)",
@@ -4114,7 +4119,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "annoying"
   },
@@ -4298,7 +4303,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_DeadHand_Dictionary": {
     "name": "Dead Hand",
@@ -4388,7 +4393,7 @@
     "dies": "always_respawns",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_DeadHand_Hand_Dictionary": {
     "name": "Dead Hand's Hand",
@@ -6628,7 +6633,7 @@
     "dies": "splits",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "does not run enableglasstruth.module",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Floormaster_Dictionary": {
     "name": "Floormaster",
@@ -6888,7 +6893,7 @@
     "dies": "splits",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "already a vanilla Lens-of-Truth variant",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_FlyingPot": {
     "name": "Mimic Pot",
@@ -7343,7 +7348,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_GhostPicturePerformer_PhantomGanon": {
     "name": "Phantom Ganon's Painting",
@@ -8138,7 +8143,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "roams too far"
   },
@@ -8358,7 +8363,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Guay_Flock": {
     "name": "Guay (Flock)",
@@ -8720,7 +8725,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "done",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "roams too far"
   },
@@ -8853,7 +8858,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "done",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "roams too far"
   },
@@ -8986,7 +8991,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "done",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "roams too far"
   },
@@ -9725,7 +9730,7 @@
     "soul_exempt": false,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "does not run enableglasstruth.module",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_MiddleBoss_BigOcto_Dictionary": {
     "name": "Big Octo",
@@ -10209,7 +10214,7 @@
     "soul_exempt": false,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_MiddleBoss_GerudoThief_03": {
     "name": "Gerudo Thief (Encounter 3)",
@@ -10259,7 +10264,7 @@
     "soul_exempt": false,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_MiddleBoss_GerudoThief_04": {
     "name": "Gerudo Thief (Encounter 4)",
@@ -10309,7 +10314,7 @@
     "soul_exempt": false,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_MiddleBoss_GerudoThief_Dictionary": {
     "name": "Gerudo Thief (Encounter 1)",
@@ -11046,7 +11051,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Octorok_Dictionary": {
     "name": "Octorok",
@@ -11175,7 +11180,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Peahat_AircraftCarrier": {
     "name": "Peahat (Flying)",
@@ -11226,7 +11231,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Peahat_Dictionary": {
     "name": "Peahat",
@@ -11481,7 +11486,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "roams too far"
   },
@@ -11619,7 +11624,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "annoying"
   },
@@ -13684,7 +13689,7 @@
     "holds_item": false,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Scrub_Mad_Dictionary": {
     "name": "Mad Scrub",
@@ -14388,7 +14393,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "done"
+    "enhanced": "wip"
   },
   "Enemy_Skulltula_Dictionary": {
     "name": "Skulltula",
@@ -14643,7 +14648,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "already a vanilla Lens-of-Truth variant",
-    "enhanced": "done"
+    "enhanced": "wip"
   },
   "Enemy_C_Skullfloortulla": {
     "name": "Skullfloortulla",
@@ -14695,7 +14700,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "still in development: not approved for release yet",
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "enhanced": "wip"
   },
   "Enemy_Skullwalltula": {
     "name": "Skullwalltula",
@@ -14881,7 +14887,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "does not run enableglasstruth.module",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Spike_Dictionary": {
     "name": "Spike",
@@ -15043,7 +15049,7 @@
     "cannot_be_placed_reason": "needs fixing: disappears via ActionVerb 96 when !IsInCreateTime or !IsTargetInfoUpToDate even at night; use Enemy_C_Stalchild instead",
     "soul_exempt": false,
     "can_be_invisible": true,
-    "enhanced": "done"
+    "enhanced": "wip"
   },
   "Enemy_Stalchild_Big": {
     "name": "Stalchild (Big)",
@@ -15088,7 +15094,7 @@
     "cannot_be_placed_reason": "needs fixing: placed alone it removes itself (Disappear) with Link about 4 m away, 1 of 1 sweep run",
     "soul_exempt": false,
     "can_be_invisible": true,
-    "enhanced": "done"
+    "enhanced": "wip"
   },
   "Enemy_Stalchild_Big_Dictionary": {
     "name": "Stalchild (Big)",
@@ -15316,7 +15322,7 @@
     "links_not_needed": "its only actor link is its partner, read only to pick a battle ally (EnemyCommon SetBattlingAllyFromReferenceLink in Stalfos.brain.LandBattle); the Forest Temple's Enemy_Stalfos_Weak named Stalfos_C runs the same graphs with no link at all; its respawn comes from its death table, not its partner",
     "soul_exempt": false,
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Stalfos_Dictionary": {
     "name": "Stalfos",
@@ -15408,7 +15414,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Stalfos_Haribote": {
     "name": "Stalfos (Prop)",
@@ -15511,7 +15517,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Stalfos_Weak_Dictionary": {
     "name": "Stalfos (Weak)",
@@ -15603,7 +15609,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "playability",
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "annoying"
   },
@@ -15737,7 +15743,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "annoying"
   },
@@ -16329,7 +16335,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_TorchSlug_Dictionary": {
     "name": "Torch Slug",
@@ -16709,7 +16715,7 @@
     "holds_item": false,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Wallmaster_Dictionary": {
     "name": "Wallmaster",

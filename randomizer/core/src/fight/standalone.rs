@@ -1180,11 +1180,7 @@ mod tests {
             for enemy in bubbles {
                 let path: String = pk::pack_of(enemy);
                 let file: PB = built.root.join("romfs").join(&path);
-                assert_eq!(pack_supports_friendly_fire(&mut rf, enemy), enemy != "Enemy_Bubble_Red", "{enemy}");
-                if enemy == "Enemy_Bubble_Red" {
-                    assert_eq!(file.exists(), enhanced, "{enemy} enhanced {enhanced}");
-                    continue;
-                }
+                assert!(pack_supports_friendly_fire(&mut rf, enemy), "{enemy}");
                 let plain: Recipe = Recipe {
                     format: crate::fight::recipe::FORMAT_V2,
                     enemy: enemy.to_string(),

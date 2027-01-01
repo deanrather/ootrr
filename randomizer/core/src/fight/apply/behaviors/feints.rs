@@ -1282,7 +1282,6 @@ pub fn clear_on_enter(a: &mut Ainb, cmd: &str, key: &str, seed: &str) -> Res<()>
 
 #[cfg(test)]
 mod tests {
-    use super::super::combat::slot_hash;
     use super::*;
     use crate::ainb::audit;
     use crate::fight::apply::{apply as apply_recipe, Applied};
@@ -1879,7 +1878,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_freezard_shipped_recipe_wires_three_variations() {
+    fn feat_freezard_shipped_recipe_wires_four_variations() {
         let Some(mut rf) = romfs() else { return };
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Freezard")).unwrap()).unwrap();
         assert!(can_feint_pack(&es));
@@ -1895,7 +1894,7 @@ mod tests {
             assert!(audit(&a).is_empty(), "{} audit: {:?}", e.name, audit(&a));
         }
         assert!(ap.own.iter().any(|p| p.contains("Enemy_Freezard") && p.contains("_AtkAll_")));
-        assert_eq!(ap.extra_packs.len(), 1);
+        assert_eq!(ap.extra_packs.len(), 2);
 
         let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
         let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
@@ -1908,7 +1907,7 @@ mod tests {
         for (command, variation, verb_num, cls, p) in [
             ("BasicAttack", "SpinBreath", 112i32, SET_VERB, 0.33f32),
             ("BasicAttack", "DoubleBreath", 112i32, SET_VERB, 0.50f32),
-            ("PreLaunch", "FrostBolt", 179i32, INVOKE, 0.40f32),
+            ("PreLaunch", "FrostBolt", 179i32, INVOKE, 0.35f32),
         ] {
             assert!(aa.cmd_root(command).is_some(), "missing vanilla {command}");
             assert!(aa.cmd_root(&format!("{command}:{variation}")).is_some(), "missing {command}:{variation}");
@@ -1928,13 +1927,24 @@ mod tests {
             let got: f32 = f32::from_le_bytes([odds.val[0], odds.val[1], odds.val[2], odds.val[3]]);
             assert!((got - p).abs() < 1e-5, "{command}:{variation} chance {got}");
         }
+        for (command, verb_num) in [
+            ("PreLaunch:FrostNova", 179i32),
+            ("Wait:FrostNovaCool", 40),
+            ("PreLaunch:DoubleBreathGap1", 179),
+            ("BasicAttack:DoubleBreathStep1", 112),
+            ("Wait:DoubleBreathCool", 40),
+            ("Wait:FrostBoltCool", 40),
+        ] {
+            assert!(aa.cmd_root(command).is_some(), "missing {command}");
+            assert_eq!(matching_invokes(&sa, verb_num, command.split(':').nth(1).unwrap()).len(), 1, "{command}");
+        }
         assert_eq!(matching_invokes(&sa, 112, "").len(), 1);
-        assert_eq!(matching_invokes(&sa, 179, "").len(), 1);
+        assert!(!matching_invokes(&sa, 179, "").is_empty());
         assert!(aa.cmd_root("PreLaunch:SpinBreathTell").is_some());
         assert_eq!(matching_invokes(&sa, 179, "SpinBreathTell").len(), 1);
         assert!(aa.cmd_root("Wait:SpinBreathCool").is_some());
         assert_eq!(matching_invokes(&sa, 40, "SpinBreathCool").len(), 1);
-        assert_eq!(sa.find_els(DRAW).len(), 3);
+        assert_eq!(sa.find_els(DRAW).len(), 4);
         assert!(aa.find_els("ExecutePhysicsCctSetAngularVelocityMps").len() >= 4);
         let spin_mod_path: &String = ap.own.iter().find(|p| p.contains("SpinBreath") && p.ends_with(".module.ainb")).unwrap();
         let orig_mod_bytes: &[u8] = &find_entry(&es, "AI/Freezard.action.BasicAttack.module.ainb").unwrap().data;
@@ -2163,10 +2173,10 @@ mod tests {
         }
         let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
         let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
-        for cmd in ["BasicAttack", "BasicAttack:Retract", "BasicAttack:Creep", "BasicAttack:Double", "PreparatoryOperation01:Retreat"] {
+        for cmd in ["BasicAttack", "BasicAttack:Retract", "BasicAttack:Creep", "PreparatoryOperation01:Retreat"] {
             assert!(aa.cmd_root(cmd).is_some(), "missing ActionRoot command {cmd}");
         }
-        for cmd in ["BasicAttack:FeintShort", "BasicAttack:FeintLong"] {
+        for cmd in ["BasicAttack:FeintShort", "BasicAttack:FeintLong", "BasicAttack:Double"] {
             assert!(aa.cmd_root(cmd).is_none(), "old ActionRoot command {cmd}");
         }
         let kids = |a: &Ainb, i: usize| -> Vec<usize> { a.params[i].group(2).iter().map(|p| p.a as usize).collect() };
@@ -2232,18 +2242,18 @@ mod tests {
             .find(|p| p.contains("LandBattle") && !p.contains("Escape") && p.ends_with(".actionseq.root.ainb"))
             .unwrap();
         let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
-        for name in ["", "Retract", "Creep", "Double"] {
+        for name in ["", "Retract", "Creep"] {
             assert_eq!(variations(&sa, name), invokes, "LandBattle invokes for {name:?}");
         }
         let motion: Vec<usize> = kids(&aa, aa.cmd_root("PreparatoryOperation01:Retreat").unwrap());
         assert_eq!(motion.len(), 2);
         let moving: Vec<usize> = kids(&aa, motion[0]);
         assert_eq!(moving.len(), 5);
-        assert_eq!(number(&aa, moving[1], "SpeedMps"), Some(-1.6));
+        assert_eq!(number(&aa, moving[1], "SpeedMps"), Some(-2.4));
         assert_eq!(aa.prop_str(moving[2], "ASCommand"), Some("Walk"));
-        assert_eq!(number(&aa, moving[3], "ASRate"), Some(2.5));
+        assert_eq!(number(&aa, moving[3], "ASRate"), Some(3.0));
         let until: Vec<usize> = kids(&aa, moving[0]);
-        assert_eq!(frames(&aa, until[1]), Some(108.0));
+        assert_eq!(frames(&aa, until[1]), Some(84.0));
         assert_eq!(aa.find_els("QueryPerimeterDetectorCliffCheck").len(), 2);
         assert_eq!(aa.find_els("QueryPerimeterDetectorWallInfo").len(), 2);
         let retreats: Vec<usize> = sa.find_els(INVOKE).into_iter().filter(|&i| sa.in_s32(i, "ActionVerb") == Some(109)).collect();
@@ -2361,7 +2371,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_dinolfos_moveset_adds_five_variations_and_fire_only_when_enhanced() {
+    fn feat_dinolfos_moveset_adds_four_variations_and_fire_only_when_enhanced() {
         let Some(mut rf) = romfs() else { return };
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Dinolfos")).unwrap()).unwrap();
         let raw: String = std::fs::read_to_string(
@@ -2381,7 +2391,7 @@ mod tests {
         }
 
         let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parsed).unwrap();
-        assert_eq!(r.changes.len(), 6);
+        assert_eq!(r.changes.len(), 8);
         let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
         assert_eq!(ap.elink_adds.len(), 6);
         assert!(ap.elink_adds.iter().all(|x| x.user == "Enemy_Dinolfos" && x.bone == "Weapon_R"));
@@ -2398,27 +2408,19 @@ mod tests {
 
         let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
         let aa: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
-        let moves: [(&str, i32, &str, f32); 5] = [
+        let moves: [(&str, i32, &str, f32); 4] = [
             ("BasicAttack", 112, "FeintShort", 0.30 * 0.5),
             ("BasicAttack", 112, "FeintLong", 0.30 * 0.5),
             ("BasicAttack", 112, "FlankDouble", 0.70 * 0.40),
-            ("RushAttack", 116, "FireBreath", 0.45),
-            ("RushAttack", 116, "CrossRush", 0.55 * 0.40),
+            ("RushAttack", 116, "CrossRush", 0.40),
         ];
         for variation in ["FeintShort", "FeintLong"] {
             let root: usize = aa.cmd_root(&format!("BasicAttack:{variation}")).unwrap();
             let update: usize = aa.params[root].group(2)[1].a as usize;
             assert_eq!(aa.el_type(update), PARALLEL, "{variation} must have no counter reaction switch");
         }
-        let shooter: String = refd_opt(&ap.entries, &pk::actor_file("Enemy_Dinolfos"), "Components/ShooterRef").unwrap();
-        assert!(ap.own.contains(&shooter), "{shooter} is not a private file");
-        assert_eq!(ap.extra_packs.len(), 1);
-        let projectile: &str = "PoeHyrule_Bullet_FireBall_Enemy_Dinolfos_Ootrr";
-        assert_eq!(ap.extra_packs[0].actor, projectile);
-        assert_eq!(ap.extra_packs[0].donor.as_deref(), Some("PoeHyrule_Bullet_FireBall"));
-        let shooter_by: By = By::parse(&find_entry(&ap.entries, &shooter).unwrap().data).unwrap();
-        let shot: &Nd = shooter_by.root.get("ShootableActorSettings").and_then(Nd::as_arr).unwrap().first().unwrap();
-        assert_eq!(shot.get("Actor").and_then(Nd::as_str), Some(pk::work(&pk::actor_file(projectile)).as_str()));
+        assert!(aa.cmd_root("RushAttack:FireBreath").is_none());
+        assert!(ap.extra_packs.is_empty());
         let seq_path: &String = ap.own.iter().find(|p| p.contains("LandBattle") && p.ends_with(".actionseq.root.ainb")).unwrap();
         let sa: Ainb = Ainb::parse(&find_entry(&ap.entries, seq_path).unwrap().data).unwrap();
         let invokes = |verb: i32, variation: &str| -> usize {
@@ -2435,7 +2437,7 @@ mod tests {
             .filter(|e| ap.own.contains(&e.name) && e.name.starts_with("Game/BSA/ActionVerbContainerSelector/"))
             .map(|e| (e, By::parse(&e.data).unwrap()))
             .collect();
-        assert_eq!(selectors.len(), 3);
+        assert_eq!(selectors.len(), 5);
         for (command, verb, variation, share) in moves {
             assert!(aa.cmd_root(&format!("{command}:{variation}")).is_some(), "missing {command}:{variation}");
             assert_eq!(invokes(verb, variation), usize::from(command == "RushAttack"), "{command}:{variation}");
@@ -2495,15 +2497,12 @@ mod tests {
     }
 
     #[test]
-    fn feat_dodongo_five_move_kit_applies_and_is_inherited_by_clone() {
+    fn feat_dodongo_move_kit_applies_and_is_inherited_by_clone() {
         let Some(mut rf) = romfs() else { return };
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_Dodongo")).unwrap()).unwrap();
         let basic_hash: u32 = murmur3_32(b"BasicAttack", 0);
         let dir: std::path::PathBuf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/behaviors");
-        for (enemy, bullet) in [
-            ("Enemy_Dodongo", "PoeHyrule_Bullet_FireBall_Enemy_Dodongo_Ootrr"),
-            ("Enemy_C_Dodongo", "PoeHyrule_Bullet_FireBall_Enemy_C_Dodongo"),
-        ] {
+        for enemy in ["Enemy_Dodongo", "Enemy_C_Dodongo"] {
             let raw: String = std::fs::read_to_string(dir.join(format!("{enemy}.json"))).unwrap();
             let parsed: Recipe = crate::fight::recipe::parse(&raw).unwrap();
             let off: Recipe = crate::fight::recipe::Layers::enhanced(false).resolve(&parsed).unwrap();
@@ -2527,33 +2526,17 @@ mod tests {
                 .collect();
             assert_eq!(selectors.len(), 1, "{enemy}");
             let sel: By = By::parse(&selectors[0].data).unwrap();
-            for var in ["", "Feint", "FlameTail", "DoubleSpin", "EmberSpit"] {
+            for (var, share) in [("", 0.498f32), ("Feint", 0.17), ("FlameTail", 0.166), ("DoubleSpin", 0.166)] {
                 let cmd: String = if var.is_empty() { "BasicAttack".to_string() } else { format!("BasicAttack:{var}") };
                 assert!(aa.cmd_root(&cmd).is_some(), "{enemy} missing {cmd}");
                 let w: Vec<(f32, f32)> = find_selector_weights(&sel, basic_hash, var);
                 assert_eq!(w.len(), 2, "{enemy} {cmd}");
                 for (weight, _) in w {
-                    assert!((weight - 0.2).abs() < 0.01, "{enemy} {cmd} weight {weight}");
+                    assert!((weight - share).abs() < 1e-4, "{enemy} {cmd} weight {weight}");
                 }
             }
-
-            assert!(ap.extra_packs.iter().any(|p| p.actor == bullet), "{enemy} has no {bullet} pack");
-            let shooter: String = refd_opt(&ap.entries, &pk::actor_file(enemy), "Components/ShooterRef").unwrap();
-            assert!(ap.own.contains(&shooter), "{enemy} {shooter}");
-            let shooter_by: By = By::parse(&find_entry(&ap.entries, &shooter).unwrap().data).unwrap();
-            let slots: Vec<(Option<u32>, Option<&str>)> = shooter_by
-                .root
-                .get("ShootableActorSettings")
-                .and_then(Nd::as_arr)
-                .unwrap()
-                .iter()
-                .map(|s| (slot_hash(s), s.get("Actor").and_then(Nd::as_str)))
-                .collect();
-            let fire: String = pk::work(&pk::actor_file("Dodongo_Bullet_Fire"));
-            let ember: String = pk::work(&pk::actor_file(bullet));
-            let want: Vec<(Option<u32>, Option<&str>)> =
-                vec![(Some(murmur3_32(b"Dodongo_Bullet_Fire", 0)), Some(fire.as_str())), (Some(murmur3_32(b"FireBall", 0)), Some(ember.as_str()))];
-            assert_eq!(slots, want, "{enemy}");
+            assert!(aa.cmd_root("BasicAttack:EmberSpit").is_none(), "{enemy}");
+            assert!(ap.extra_packs.iter().all(|p| !p.actor.starts_with("PoeHyrule_Bullet_FireBall")), "{enemy}");
         }
     }
 
@@ -2737,13 +2720,13 @@ mod tests {
         assert!(audit(&back).is_empty(), "{:?}", audit(&back));
     }
 
-    const STALFOS_VARIANTS: [&str; 4] = ["Enemy_Stalfos", "Enemy_Stalfos_Weak", "Enemy_Stalfos_ForChild", "Enemy_Stalfos_AlwaysRespawn"];
-
     #[test]
     fn feat_stalfos_in_place_enhanced_builds_and_audits_cleanly() {
         let Some(mut rf) = romfs() else { return };
+        let variants: Vec<String> = crate::custom_enemies::shipped_in_place().unwrap().into_iter().map(|r| r.enemy).filter(|e| e.starts_with("Enemy_Stalfos")).collect();
+        assert_eq!(variants.len(), 4, "{variants:?}");
         let mut taken: BS<String> = BS::new();
-        for enemy in STALFOS_VARIANTS {
+        for enemy in &variants {
             let ap: Applied = stalfos_variant_applies(&mut rf, enemy);
             let actor: String = pk::actor_file(enemy);
             for name in ap.own.iter().filter(|n| **n != actor) {
@@ -2811,10 +2794,12 @@ mod tests {
     }
 
     const SIMPLE: &str = "AI/Simple.actionseq.root.ainb";
-    const RUSHES: [(&str, f32); 3] = [
-        ("Feint", 0.35),
-        ("Double", 0.325),
-        ("", 0.325),
+    const RUSHES: [(&str, f32); 5] = [
+        ("Feint", 0.2),
+        ("Pivot", 0.2),
+        ("Shockwave", 0.198),
+        ("Bash", 0.201),
+        ("", 0.201),
     ];
 
     fn shipped(enemy: &str, enhanced: bool) -> Recipe {

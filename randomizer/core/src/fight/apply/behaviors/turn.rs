@@ -85,7 +85,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         if a.prop_f32(quick_root, "RotateLerpRatio").is_some() {
             a.set_prop_f32(quick_root, "RotateLerpRatio", quick_lerp.min(1.0))?;
         }
-        feints::dispatch_in_root(a, "Turn", &format!("{} quick turn", n.enemy), &[quick_root], quick_chance)?;
+        feints::dispatch_in_root(a, "Turn", &format!("{} quick turn", n.enemy), &[quick_root], quick_chance, None)?;
     }
     if (scale - 1.0).abs() > 1e-4 {
         let mods: Vec<String> = es

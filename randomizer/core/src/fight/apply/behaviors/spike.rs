@@ -551,12 +551,11 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
 
     let proj_name: String = derived_projectile_name(&donor_projectile, &n.enemy, "");
     let conv: Conversion = Conversion {
-        element: "",
         damage: dart_damage,
-        elink_user: "",
         spare_enemies: true,
         ignore_water: true,
         survive_water: true,
+        ..Conversion::default()
     };
     attach_shooter_pack(&CARD, es, rf, n, st, at_idx, &donor_actor, &donor_projectile, &proj_name, 30.0, 1.0, 1.0, 0, &conv, true, Some(&slot))?;
 

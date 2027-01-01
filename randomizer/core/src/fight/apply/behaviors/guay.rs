@@ -110,7 +110,7 @@ fn feat_guay_enhanced_graphs_audit_clean_in_every_pack_and_keep_the_vanilla_file
             seen += 1;
         }
         assert!(seen > 0, "{enemy}");
-        for e in es.iter().filter(|e| e.name != pk::actor_file(enemy)) {
+        for e in es.iter().filter(|e| !e.name.starts_with("Actor/")) {
             assert!(find_entry(&ap.entries, &e.name).unwrap().data == e.data, "{enemy} {}", e.name);
         }
     }

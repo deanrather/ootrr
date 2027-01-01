@@ -211,7 +211,8 @@ fn feat_wolfos_enhanced_graphs_audit_clean_and_new_nodes_match_shipped_shapes() 
         let first: usize = graph(&es, &format!("AI/{enemy}.action.root.ainb")).els.len();
         assert!(a.els.len() > first, "{enemy}");
         for i in (first..a.els.len()).filter(|&i| !a.el_name(i).is_empty()) {
-            let known: &Vec<Shape> = shipped.get(a.el_name(i)).unwrap_or_else(|| panic!("{enemy} {} is not a shipped node", a.el_name(i)));
+            let origin: String = a.el_name(i).replace(&format!("_{}_Ootrr_TauntLure", enemy.trim_start_matches("Enemy_")), "");
+            let known: &Vec<Shape> = shipped.get(&origin).unwrap_or_else(|| panic!("{enemy} {} is not a shipped node", a.el_name(i)));
             assert!(known.contains(&shape(&a, i)), "{enemy} {} {:?}\nshipped {known:?}", a.el_name(i), shape(&a, i));
         }
         let fight: Ainb = fight_graph(&ap);
@@ -421,8 +422,8 @@ fn feat_wolfos_chains_play_their_steps_with_the_shipped_cuts() {
 #[test]
 fn feat_wolfos_never_leap_straight_up_and_each_has_five_moves() {
     let moves: [(&str, &[&str]); 2] = [
-        (GREY, &["feint", "feral_flurry", "howl_pounce", "arrow_dodge"]),
-        (WHITE, &["frost_field", "vault_lunge", "feint", "guard_frost_field", "arrow_dodge"]),
+        (GREY, &["feint", "feral_flurry", "howl_pounce", "arrow_dodge", "taunt_lure"]),
+        (WHITE, &["frost_field", "vault_lunge", "feint", "guard_frost_field", "arrow_dodge", "taunt_lure"]),
     ];
     for (enemy, want) in moves {
         let r: Recipe = recipe(enemy, true);
@@ -607,7 +608,7 @@ fn feat_projectile_attack_refuses_values_the_game_cannot_use() {
     }
     twice.changes.push(again);
     let e: String = crate::fight::apply::apply(&es, &twice, &mut rf).err().unwrap().to_string();
-    assert!(e.contains("an earlier card already changed the enemy's shooter"), "{e}");
+    assert!(e.contains("give this one its own projectile name"), "{e}");
 }
 
 #[test]

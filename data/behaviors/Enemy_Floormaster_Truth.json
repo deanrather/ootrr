@@ -25,7 +25,7 @@
         "donor_projectile": "PhantomGanon_Bullet_Thunder",
         "slot": "PhantomThunder",
         "tell_as": "Appear",
-        "tell_frames": 120,
+        "tell_frames": 174,
         "fire_at": 100,
         "charge_fx": "Barrier",
         "anchor": "self",

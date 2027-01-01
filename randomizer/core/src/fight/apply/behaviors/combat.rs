@@ -3785,6 +3785,14 @@ mod tests {
         let mut life: Nd = root(&ap.entries, &life_now);
         let vanilla: Nd = root(es, &life_was);
         life.set("DamageParameters", vanilla.get("DamageParameters").unwrap().clone());
+        if enemy == "Enemy_C_DeadHandSolo" {
+            let shared_hearts: Nd = root(es, &refd_opt(es, &life_was, "LifeParameters").unwrap());
+            let mut hearts: Nd = root(&ap.entries, &refd_opt(&ap.entries, &life_now, "LifeParameters").unwrap());
+            assert_eq!(hearts.get("MaxLife"), Some(&Nd::I32(14)), "{enemy}");
+            hearts.set("MaxLife", shared_hearts.get("MaxLife").unwrap().clone());
+            assert_eq!(hearts, shared_hearts, "{enemy}");
+            life.set("LifeParameters", vanilla.get("LifeParameters").unwrap().clone());
+        }
         assert_eq!(life, vanilla, "{enemy}");
     }
 
