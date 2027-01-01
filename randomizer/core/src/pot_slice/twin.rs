@@ -37,6 +37,7 @@ pub const KEY: &str = "_Key";
 pub const JUNK: &str = "_Junk";
 pub const FLAG_HEAD: &str = "RandoBrk.";
 pub const SEED: &str = "ootrr gold twin";
+pub const SCENE_SALT: u64 = 0x4252_4b00_0000_0000;
 pub const HIVE: &str = "Obj_Kokiri_Beehive_A_01";
 /// How far above the breakable's base its revealed pickup stands, in metres.
 pub const LIFT: f32 = 0.5;
@@ -196,6 +197,10 @@ pub fn pick_hash(h: u64) -> u64 {
     if t == 0 { 1 } else { t }
 }
 
+pub fn scene_key(h: u64) -> u64 {
+    h ^ SCENE_SALT
+}
+
 /// Where the pickup of a twin stands, given the base of the breakable. A beehive hangs out of
 /// reach, so its pickup stands on the floor of the hole below, half way to the middle of the
 /// hole, which keeps it clear of the walls.
@@ -222,6 +227,7 @@ pub struct Spot {
     pub file: String,
     pub flag: String,
     pub look: Look,
+    pub scene: bool,
 }
 
 #[derive(Debug, Clone, Default)]

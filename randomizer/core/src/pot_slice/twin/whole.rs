@@ -6,11 +6,13 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS, HashMap as HM};
 use std::fs;
 use std::path::PathBuf as PB;
 
-use super::{flag_of, kind_of, logic, look, looks, pack, pick_hash, place, seat, twin_hash, Kind, Look};
+use super::{flag_of, kind_of, logic, look, looks, pack, pick_hash, place, scene_key, seat, twin_hash, Kind, Look};
 use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
 use crate::catalog::Loc;
 use crate::chest_slot::LIST;
+use crate::enemy_insanity::credit::is_junk;
+use crate::enemy_insanity::scene;
 use crate::modpack::Host;
 use crate::pickup_pack::pack_of;
 use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO};
@@ -97,6 +99,7 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
     let Some(root) = real() else { return };
     let d: Data = Data::load().unwrap();
     let g: Generated = generate_data(&d, &settings(), "gold twins whole", &GenOpts::default()).unwrap();
+    let mut scenes: [usize; 2] = [0; 2];
     let load: PB = std::env::temp_dir().join(format!("ootrr_gold_twins_{}", std::process::id()));
     let _ = fs::remove_dir_all(&load);
     let b = crate::slice::edit::build_for(&g.seed_file, &root, &load, "gold_twins", Host::Hookshot).unwrap();
@@ -215,6 +218,13 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
                     assert!(crate::ainb::audit(&a).is_empty());
                     graphs.insert(gp.clone(), (logic::wired(&a), a));
                 }
+                let plays: bool = !is_junk(&d, &g.seed_file.placements[&l.name]);
+                let key: u64 = scene_key(r.hash);
+                for h in [scene::req_hash(key), scene::anchor_hash(key)] {
+                    assert_eq!(actor(now, h).is_some(), plays, "{}", l.name);
+                    assert_eq!(group_of(now, h).map(|x| x.0), plays.then(|| module.clone()), "{}", l.name);
+                }
+                scenes[usize::from(plays)] += 1;
                 let (pairs, graph): &(Vec<logic::Member>, Ainb) = &graphs[&gp];
                 assert!(pairs.contains(&logic::Member { id: id.clone(), pick: pid.clone(), flag: flag.clone() }), "{} {id} {pid} {flag}", l.name);
                 assert!(pairs.len() <= logic::CHUNK);
@@ -228,6 +238,8 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
     }
     eprintln!("gold twins: {} locations with several copies, {} of them mixed: {:?}", ages, mixed.len(), mixed.iter().take(12).collect::<Vec<_>>());
     eprintln!("gold twins: {twins} twins, {legacy} without one {why:?}, {} flags, {} graphs, kinds {kinds:?}", flags.len(), graphs.len());
+    eprintln!("gold twins: {} junk items show at once, {} others play the reveal scene", scenes[0], scenes[1]);
+    assert!(scenes.iter().all(|n| *n > 0), "{scenes:?}");
     eprintln!("gold twins: {steered} of them are steered by the scene, {linked} on a condition, {ring} rocks of the Kokiri ring");
     assert!(steered >= 20 && linked > 0 && ring >= 8, "{steered} {linked} {ring}");
     // Every item is a standard pickup; all but the listed ones have a body that can fall.

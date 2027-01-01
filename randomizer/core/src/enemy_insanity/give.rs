@@ -88,7 +88,6 @@ pub struct Spot {
     pub moved: bool,
     pub tell: Option<Look>,
     pub scene: bool,
-    pub small_scene: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,10 +128,6 @@ impl Plan {
 
     pub fn tell_maps(&self) -> BS<String> {
         self.spots.iter().filter(|s| s.tell.is_some()).map(|s| s.file.clone()).collect()
-    }
-
-    pub fn has_small_scene(&self) -> bool {
-        self.spots.iter().any(|s| s.small_scene)
     }
 
     pub fn note(&self) -> Option<String> {
@@ -399,8 +394,7 @@ pub fn apply_all(rf: &mut Romfs, ed: &Ed, items: &[Item], pots: &[Pot], edits: &
         let at: [f32; 3] = [spot[0] as f32, spot[1] as f32 + LIFT + lift, spot[2] as f32];
         let tell_at: [f32; 3] = [at[0], spot[1] as f32 + TELL_LIFT, at[2]];
         let tell: Option<Look> = j.pot.is_none().then_some(Look { kind: &MOTH, key: j.key });
-        let use_scene: bool = j.pot.is_none() && scene::needs_cutscene(&kind, j.p.pos, spot);
-        let small_scene: bool = use_scene && j.junk;
+        let use_scene: bool = j.pot.is_none() && !j.junk && scene::needs_cutscene(&kind, j.p.pos, spot);
         {
             let (y, raw): &mut (Byml, Vec<u8>) = fs.get(rf, &stat)?;
             let mut check: Vec<u64> = vec![ph];
@@ -421,13 +415,13 @@ pub fn apply_all(rf: &mut Romfs, ed: &Ed, items: &[Item], pots: &[Pot], edits: &
                 l.push(tell_actor(&t.name(),tell_hash(j.h), tell_at, room.clone(), &fl));
             }
             if use_scene {
-                let (req, anc, _, _): (Node, Node, u64, u64) = scene::actors(j.h, ph, at, room, scene::event_for(j.junk));
+                let (req, anc, _, _): (Node, Node, u64, u64) = scene::actors(j.h, ph, at, room);
                 l.push(req);
                 l.push(anc);
             }
         }
         fs.dirty.insert(stat.clone());
-        let s: Spot = Spot { loc: j.loc.to_string(), hash: j.h, pick: ph, file: stat.clone(), actor: j.actor.to_string(), at, flag: fl, owned, moved, tell, scene: use_scene, small_scene };
+        let s: Spot = Spot { loc: j.loc.to_string(), hash: j.h, pick: ph, file: stat.clone(), actor: j.actor.to_string(), at, flag: fl, owned, moved, tell, scene: use_scene };
         if owned {
             let c: Claim = claim(&fs.get(rf, &stat)?.0, j.h).ok_or_else(|| E::Msg(format!("enemy items: {} is steered by more than one logic group, or not by its own id", j.p.id)))?;
             steered.entry((stat.clone(), c.group)).or_insert_with(|| (c.module.clone(), in_room, Vec::new())).2.push((c.id, s));
@@ -931,25 +925,7 @@ fn enemy_of_create(a: &Ainb, p: usize) -> Option<String> {
     if let Some(id) = a.prop_str(src, NAME) {
         return Some(id.to_string());
     }
-    if a.el_name(src) != scene::LATCH {
-        return None;
-    }
-    let l: crate::ainb::Input = a.find_in(src, BOOL, "BoolMulti").and_then(|g| a.input(BOOL, g))?;
-    let either: usize = usize::try_from(l.src).ok()?;
-    let m: crate::ainb::Input = a.find_in(either, BOOL, "BoolMulti").and_then(|g| a.input(BOOL, g))?;
-    if m.src > -100 {
-        return None;
-    }
-    let start: usize = (-100 - i32::from(m.src)) as usize;
-    for k in 0..m.plug as usize {
-        let o: usize = (start + k) * 8;
-        let node: usize = u16::from_le_bytes([a.multi[o], a.multi[o + 1]]) as usize;
-        if a.el_name(node) == scene::DELAY {
-            let d: crate::ainb::Input = a.find_in(node, BOOL, "Bool").and_then(|g| a.input(BOOL, g))?;
-            return usize::try_from(d.src).ok().and_then(|e| a.prop_str(e, NAME)).map(str::to_string);
-        }
-    }
-    None
+    scene::watched(a, src).and_then(|e| a.prop_str(e, NAME)).map(str::to_string)
 }
 
 pub fn wired(a: &Ainb) -> Vec<Member> {
@@ -1020,7 +996,7 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, plan: &Plan) -> Res<
 }
 
 pub fn sources() -> Vec<String> {
-    let mut out: Vec<String> = vec![logic::GRAPH.to_string(), REDEAD_DEATH.to_string(), scene::FLOW_PATH.to_string(), crate::pickup_pack::pack_of(MOTH.from), crate::pickup_pack::tag::TAG.to_string()];
+    let mut out: Vec<String> = vec![logic::GRAPH.to_string(), REDEAD_DEATH.to_string(), crate::pickup_pack::pack_of(MOTH.from), crate::pickup_pack::tag::TAG.to_string()];
     out.extend(pack::TABLES.iter().map(|t| t.to_string()));
     out.extend(look::sources(&Look { kind: &MOTH, key: true }));
     out
