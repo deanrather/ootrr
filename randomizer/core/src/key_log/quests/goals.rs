@@ -6,6 +6,7 @@ use crate::key_log::quest::{Objective, Quest, Task};
 use crate::key_log::tally::{goal_name, tag, Tally};
 use crate::medal_gate::{Goal, LACS_PLAYED};
 use crate::rainbow_bridge::PLAYED;
+use crate::sot_swap::TRAVELED as ADULT;
 use crate::triforce::COUNTER;
 
 const LACS: &str = "LightArrows";
@@ -34,8 +35,8 @@ fn count(name: &str, g: Goal) -> Res<Count> {
     Ok(Count { text: format!("{things}: {}/{n}", tag(&t)?), done: goal_name(&t), tallies: vec![t], least: Vec::new() })
 }
 
-fn rule(flag: &str) -> Option<Rule> {
-    Rule::all([(flag.to_string(), true)])
+fn rule(flags: &[&str]) -> Option<Rule> {
+    Rule::all(flags.iter().map(|f| (f.to_string(), true)))
 }
 
 fn light_arrows(g: Goal) -> Res<Quest> {
@@ -47,7 +48,7 @@ fn light_arrows(g: Goal) -> Res<Quest> {
         description: LACS_BODY.to_string(),
         intro: false,
         unlock: None,
-        done_override: rule(LACS_PLAYED),
+        done_override: rule(&[LACS_PLAYED]),
         tallies: c.tallies,
         any: Vec::new(),
         least: c.least,
@@ -57,6 +58,7 @@ fn light_arrows(g: Goal) -> Res<Quest> {
 
 fn rainbow_bridge(g: Goal) -> Res<Quest> {
     let c: Count = count(BRIDGE, g)?;
+    let grow: Task = Task::Left { done: ADULT.to_string(), text: "Become an Adult".to_string() };
     let visit: Task = Task::Left { done: PLAYED.to_string(), text: "Approach Ganon's Castle".to_string() };
     Ok(Quest {
         id: BRIDGE_ID.to_string(),
@@ -64,11 +66,11 @@ fn rainbow_bridge(g: Goal) -> Res<Quest> {
         description: BRIDGE_BODY.to_string(),
         intro: false,
         unlock: None,
-        done_override: rule(PLAYED),
+        done_override: rule(&[ADULT, PLAYED]),
         tallies: c.tallies,
         any: Vec::new(),
         least: c.least,
-        objectives: vec![Objective { id: format!("{BRIDGE_ID}_Objective"), name: "Build the Bridge".to_string(), tasks: vec![Task::Counter { done: c.done, text: c.text }, visit] }],
+        objectives: vec![Objective { id: format!("{BRIDGE_ID}_Objective"), name: "Build the Bridge".to_string(), tasks: vec![Task::Counter { done: c.done, text: c.text }, grow, visit] }],
     })
 }
 
@@ -92,6 +94,7 @@ mod tests {
     const TEMPLE: &str = "Someone waits for you in the Temple of Time.\nReturn there once you hold all that is needed.";
     const SCENE: &str = "HavePlayedEvent.Dm_TimeTemple_0130";
     const CROSSED: &str = "HavePlayedEvent.GanonCastle_Adult_Field_Rainbow";
+    const GROWN: &str = "Market_Child_Firsttime_GotoAdult";
     const SIX: [&str; 6] = ["IsGet.Item_Medal_Fire", "IsGet.Item_Medal_Forest", "IsGet.Item_Medal_Light", "IsGet.Item_Medal_Shadow", "IsGet.Item_Medal_Spirit", "IsGet.Item_Medal_Water"];
     const STONES: [&str; 3] = ["IsGet.Item_Stone_Fire", "IsGet.Item_Stone_Forest", "IsGet.Item_Stone_Water"];
 
@@ -172,9 +175,19 @@ mod tests {
     fn check_bridge(c: &Card, line: String) {
         assert_eq!((c.id.as_str(), c.kind, c.title.as_str()), ("OOTRR_RainbowBridge", Kind::Single, "Rainbow Bridge"));
         assert_eq!((c.body.as_str(), c.heading.as_str()), ("A bridge of light leads to Ganon's Castle.\nGather what is needed to make it appear.", "Build the Bridge"));
-        assert_eq!(c.lines, [Line::Shown(line), Line::Left { done: CROSSED.to_string(), text: "Approach Ganon's Castle".to_string() }]);
-        assert_eq!(c.gates(), [NEVER, CROSSED, ALWAYS, ALWAYS, ALWAYS]);
-        assert_eq!(c.done, wants(CROSSED));
+        let left = |flag: &str, text: &str| -> Line { Line::Left { done: flag.to_string(), text: text.to_string() } };
+        assert_eq!(c.lines, [Line::Shown(line), left(GROWN, "Become an Adult"), left(CROSSED, "Approach Ganon's Castle")]);
+        assert_eq!(c.gates(), [NEVER, GROWN, CROSSED, ALWAYS, ALWAYS]);
+        assert_eq!(c.done, Rule::all([(GROWN.to_string(), true), (CROSSED.to_string(), true)]));
+    }
+
+    #[test]
+    fn feat_the_adult_flag_is_written_by_the_first_draw_and_by_an_adult_start_with_or_without_the_sword() {
+        assert!(crate::story_skip::DRAW_FLAGS.contains(&GROWN));
+        for shuffled in [false, true] {
+            let o: crate::start_state::Ops = crate::start_age::ops(&[], shuffled, false, crate::qol::navi_return::HOME_ADULT);
+            assert!(o.flags.contains(&(GROWN.to_string(), true)), "shuffled {shuffled}");
+        }
     }
 
     #[test]
