@@ -185,6 +185,23 @@ mod tests {
     }
 
     #[test]
+    fn feat_biri_and_bari_enhanced_recipes_audit_clean() {
+        let Some(mut rf) = romfs() else { return };
+        for (enemy, raw) in [
+            ("Enemy_Biri", include_str!("../../../../../../data/behaviors/Enemy_Biri.json")),
+            ("Enemy_Bari", include_str!("../../../../../../data/behaviors/Enemy_Bari.json")),
+        ] {
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
+            let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parse(raw).unwrap()).unwrap();
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(audit(&a).is_empty(), "{enemy} {}: {:?}", e.name, audit(&a));
+            }
+        }
+    }
+
+    #[test]
     fn feat_peahat_family_recipes_apply_cleanly_and_keep_default_off_parity() {
         let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
         let on: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(true);

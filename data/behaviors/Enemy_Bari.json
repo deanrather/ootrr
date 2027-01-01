@@ -1,0 +1,53 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Bari",
+  "base": "Enemy_Bari",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "electric_immune",
+      "card": "element_immunity",
+      "values": {
+        "element": "electric"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "spin_cycle",
+      "card": "action_cap",
+      "values": {
+        "command": "BasicAttack",
+        "frames": 150,
+        "random_frames": 30,
+        "loop_in_land_battle": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "thunder_drop",
+      "card": "overhead_strike",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "ThunderDrop",
+        "chance": 20,
+        "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
+        "donor_projectile": "PhantomGanon_Bullet_Thunder",
+        "slot": "Thunder",
+        "tell_as": "AttackAfter",
+        "tell_frames": 160,
+        "tell_pulses": 4,
+        "fire_at": 80,
+        "charge_fx": "CounterAttack",
+        "height": 3.5,
+        "drop_speed": 10.0,
+        "damage": 4,
+        "recovery": 24,
+        "recover_as": "Wait",
+        "spare_enemies": true,
+        "anchor": "self",
+        "in_action_root": true
+      }
+    }
+  ]
+}

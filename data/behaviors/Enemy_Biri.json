@@ -6,9 +6,51 @@
   "enhanced": [
     {
       "op": "behavior",
+      "id": "electric_immune",
+      "card": "element_immunity",
+      "values": {
+        "element": "electric"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "swarm",
+      "card": "attack_permission_limit",
+      "values": {
+        "limit": 3
+      }
+    },
+    {
+      "op": "behavior",
       "id": "leap_shock",
       "card": "attack_chain",
-      "values": { "move": "Biri: leap then shock", "gap": 6, "recovery": 36 }
+      "values": {
+        "move": "Biri: leap then shock",
+        "variation": "LeapShock",
+        "chance": 35,
+        "gap": 6,
+        "recovery": 36,
+        "recover_as": "Walk",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "shock_pulse",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "ShockPulse",
+        "steps": ["BasicAttack", "None"],
+        "cut": 120,
+        "gap": 30,
+        "gap_as": "Jump_St",
+        "cut_last": 1,
+        "recovery": 47,
+        "recover_as": "AfterAttack",
+        "chance": 35,
+        "in_action_root": true
+      }
     }
   ]
 }
