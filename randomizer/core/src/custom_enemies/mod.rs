@@ -6,6 +6,7 @@ pub mod bombchu_gibdo;
 pub mod bongo_hand;
 pub mod bubble;
 pub mod darklink;
+pub mod dead_hand;
 pub mod dev_pack;
 pub mod dodongo;
 pub mod flare_dancer;
@@ -14,6 +15,7 @@ pub mod gerudo;
 pub mod gohma_laser;
 pub mod guay;
 pub mod gossip_missile;
+pub mod hookshot_shock;
 pub mod kamikaze_keese;
 pub mod kit;
 pub mod knuckles;
@@ -29,7 +31,9 @@ pub mod poe;
 pub mod readback;
 pub mod skin;
 pub mod skull_kid;
+pub mod skullwalltula;
 pub mod stalchild;
+pub mod tailpasaran;
 pub mod tektites;
 pub mod titan_tektite;
 pub mod volvagia;
@@ -81,12 +85,13 @@ fn write_tektites(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, placed: &[&s
     tektites::write(rf, pk, rst, &tektites::classes(placed), layers)
 }
 
-pub const FAMILIES: [Family; 25] = [
+pub const FAMILIES: [Family; 28] = [
     Family { name: "leevers", base_of: leevers::base_of, sources: || vec![pack::pack_of(leevers::BASE), pack::pack_of(leevers::GIANT_BASE), leevers::GLOBAL.to_string()], scan: Scan::Leevers, write: Write::Placed(leevers::write) },
     Family { name: "tektites", base_of: tektites::base_of, sources: || pairs(&tektites::PAIRS), scan: Scan::Seen(tektites::placed), write: Write::Placed(write_tektites) },
     Family { name: "knuckles", base_of: knuckles::base_of, sources: || pairs(&knuckles::PAIRS), scan: Scan::Seen(knuckles::placed), write: Write::Placed(knuckles::write) },
     Family { name: "gerudo", base_of: gerudo::base_of, sources: gerudo::sources, scan: Scan::Seen(gerudo::placed), write: Write::Placed(gerudo::write) },
     Family { name: "darklink", base_of: darklink::base_of, sources: darklink::sources, scan: Scan::Seen(darklink::placed), write: Write::Placed(darklink::write) },
+    Family { name: "dead_hand", base_of: dead_hand::base_of, sources: dead_hand::sources, scan: Scan::Seen(dead_hand::placed), write: Write::Placed(dead_hand::write) },
     Family { name: "anubis", base_of: anubis::base_of, sources: || packs(&[anubis::BASE]), scan: Scan::Seen(anubis::placed), write: Write::Placed(anubis::write) },
     Family { name: "bubble", base_of: bubble::base_of, sources: || pairs(&bubble::PAIRS), scan: Scan::Seen(bubble::placed), write: Write::Placed(bubble::write) },
     Family { name: "moblin_club", base_of: moblin_club::base_of, sources: || packs(&[moblin_club::BASE]), scan: Scan::Seen(moblin_club::placed), write: Write::Placed(moblin_club::write) },
@@ -96,7 +101,7 @@ pub const FAMILIES: [Family; 25] = [
     Family { name: "wallmaster", base_of: wallmaster::base_of, sources: || vec![pack::pack_of(wallmaster::BASE), wallmaster::RETURN_FLOW.to_string()], scan: Scan::Seen(wallmaster::placed), write: Write::Placed(wallmaster::write) },
     Family { name: "guay", base_of: guay::base_of, sources: || packs(&[guay::FLOCK_BASE, guay::BOSS_BASE]), scan: Scan::Seen(guay::placed), write: Write::Placed(guay::write) },
     Family { name: "skull_kid", base_of: skull_kid::base_of, sources: || vec![pack::pack_of(skull_kid::BASE), skull_kid::DEATH_PROC.to_string()], scan: Scan::Seen(skull_kid::placed), write: Write::Placed(skull_kid::write) },
-    Family { name: "big_octo", base_of: big_octo::base_of, sources: || packs(&[big_octo::BASE]), scan: Scan::Seen(big_octo::placed), write: Write::Placed(big_octo::write) },
+    Family { name: "big_octo", base_of: big_octo::base_of, sources: || vec![pack::pack_of(big_octo::BASE), big_octo::REACT_TABLE.to_string()], scan: Scan::Seen(big_octo::placed), write: Write::Placed(big_octo::write) },
     Family { name: "flare_dancer", base_of: flare_dancer::base_of, sources: || packs(&[flare_dancer::BASE]), scan: Scan::Seen(flare_dancer::placed), write: Write::Placed(flare_dancer::write) },
     Family { name: "middle_boss_lizalfos", base_of: middle_boss_lizalfos::base_of, sources: || packs(&[middle_boss_lizalfos::BASE]), scan: Scan::Seen(middle_boss_lizalfos::placed), write: Write::Placed(middle_boss_lizalfos::write) },
     Family {
@@ -119,6 +124,8 @@ pub const FAMILIES: [Family; 25] = [
     Family { name: "kamikaze_keese", base_of: kamikaze_keese::base_of, sources: kamikaze_keese::sources, scan: Scan::Seen(kamikaze_keese::placed), write: Write::Placed(kamikaze_keese::write) },
     Family { name: "bongo_hand", base_of: bongo_hand::base_of, sources: bongo_hand::sources, scan: Scan::Seen(bongo_hand::placed), write: Write::Placed(bongo_hand::write) },
     Family { name: "gossip_missile", base_of: gossip_missile::base_of, sources: gossip_missile::sources, scan: Scan::Seen(gossip_missile::placed), write: Write::Placed(gossip_missile::write) },
+    Family { name: "skullwalltula", base_of: skullwalltula::base_of, sources: skullwalltula::sources, scan: Scan::Seen(skullwalltula::placed), write: Write::Placed(skullwalltula::write) },
+    Family { name: "tailpasaran", base_of: tailpasaran::base_of, sources: || packs(&[tailpasaran::BASE]), scan: Scan::Seen(tailpasaran::placed), write: Write::Placed(tailpasaran::write) },
 ];
 
 pub fn base_of(g: &str) -> Option<&'static str> {
@@ -130,13 +137,14 @@ pub fn origin(g: &str) -> &str {
 }
 
 pub fn sources() -> Vec<String> {
-    let mut out: Vec<String> = volvagia::sources(&volvagia::SHAPE);
+    let mut out: Vec<String> = volvagia::sources();
     out.extend(gohma_laser::sources());
     out.extend(likelike_storage::sources());
     for f in &FAMILIES {
         out.extend((f.sources)());
     }
     out.extend(skin::sources());
+    out.extend(hookshot_shock::sources());
     out
 }
 
@@ -200,29 +208,46 @@ pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: b
 }
 
 pub const IN_PLACE_RECIPES: &[(&str, &str)] = &[
+    ("Enemy_Amos", include_str!("../../../../data/behaviors/Enemy_Amos.json")),
+    ("Enemy_Amos_AlwaysRespawn", include_str!("../../../../data/behaviors/Enemy_Amos_AlwaysRespawn.json")),
+    ("Enemy_Anubis", include_str!("../../../../data/behaviors/Enemy_Anubis.json")),
     ("Enemy_Biri", include_str!("../../../../data/behaviors/Enemy_Biri.json")),
+    ("Enemy_Dekubaba", include_str!("../../../../data/behaviors/Enemy_Dekubaba.json")),
+    ("Enemy_Dekubaba_Withered", include_str!("../../../../data/behaviors/Enemy_Dekubaba_Withered.json")),
     ("Enemy_Dinolfos", include_str!("../../../../data/behaviors/Enemy_Dinolfos.json")),
     ("Enemy_Dodongo", include_str!("../../../../data/behaviors/Enemy_Dodongo.json")),
     ("Enemy_DungeonBoss_Ganon", include_str!("../../../../data/behaviors/Enemy_DungeonBoss_Ganon.json")),
     ("Enemy_DungeonBoss_Twinrova", include_str!("../../../../data/behaviors/Enemy_DungeonBoss_Twinrova.json")),
     ("Enemy_DungeonBoss_Volvagia", include_str!("../../../../data/behaviors/Enemy_DungeonBoss_Volvagia.json")),
+    ("Enemy_Freezard", include_str!("../../../../data/behaviors/Enemy_Freezard.json")),
+    ("Enemy_Gibdo", include_str!("../../../../data/behaviors/Enemy_Gibdo.json")),
     ("Enemy_IronKnuckle_Black", include_str!("../../../../data/behaviors/Enemy_IronKnuckle_Black.json")),
     ("Enemy_IronKnuckle_Silver", include_str!("../../../../data/behaviors/Enemy_IronKnuckle_Silver.json")),
     ("Enemy_IronKnuckle_White", include_str!("../../../../data/behaviors/Enemy_IronKnuckle_White.json")),
     ("Enemy_Keese", include_str!("../../../../data/behaviors/Enemy_Keese.json")),
     ("Enemy_Keese_Fire", include_str!("../../../../data/behaviors/Enemy_Keese_Fire.json")),
     ("Enemy_Keese_Ice", include_str!("../../../../data/behaviors/Enemy_Keese_Ice.json")),
+    ("Enemy_LikeLike", include_str!("../../../../data/behaviors/Enemy_LikeLike.json")),
     ("Enemy_Lizalfos", include_str!("../../../../data/behaviors/Enemy_Lizalfos.json")),
+    ("Enemy_MiddleBoss_BigOcto", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_BigOcto.json")),
     ("Enemy_MiddleBoss_DarkLink", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_DarkLink.json")),
     ("Enemy_MiddleBoss_GerudoThief", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_GerudoThief.json")),
+    ("Enemy_MiddleBoss_GerudoThief_02", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_GerudoThief_02.json")),
+    ("Enemy_MiddleBoss_GerudoThief_03", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_GerudoThief_03.json")),
+    ("Enemy_MiddleBoss_GerudoThief_04", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_GerudoThief_04.json")),
     ("Enemy_MiddleBoss_Lizalfos", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_Lizalfos.json")),
     ("Enemy_Moblin", include_str!("../../../../data/behaviors/Enemy_Moblin.json")),
+    ("Enemy_Moblin_Club", include_str!("../../../../data/behaviors/Enemy_Moblin_Club.json")),
+    ("Enemy_ReDead", include_str!("../../../../data/behaviors/Enemy_ReDead.json")),
     ("Enemy_ShellBlade", include_str!("../../../../data/behaviors/Enemy_ShellBlade.json")),
     ("Enemy_SkullKid", include_str!("../../../../data/behaviors/Enemy_SkullKid.json")),
     ("Enemy_Skulltula", include_str!("../../../../data/behaviors/Enemy_Skulltula.json")),
     ("Enemy_Skulltula_Truth", include_str!("../../../../data/behaviors/Enemy_Skulltula_Truth.json")),
     ("Enemy_Stalchild", include_str!("../../../../data/behaviors/Enemy_Stalchild.json")),
     ("Enemy_Stalchild_Big", include_str!("../../../../data/behaviors/Enemy_Stalchild_Big.json")),
+    ("Enemy_Stalfos", include_str!("../../../../data/behaviors/Enemy_Stalfos.json")),
+    ("Enemy_Tektite_Blue", include_str!("../../../../data/behaviors/Enemy_Tektite_Blue.json")),
+    ("Enemy_Tektite_Red", include_str!("../../../../data/behaviors/Enemy_Tektite_Red.json")),
     ("Enemy_Wolfos", include_str!("../../../../data/behaviors/Enemy_Wolfos.json")),
     ("Enemy_Wolfos_White", include_str!("../../../../data/behaviors/Enemy_Wolfos_White.json")),
 ];
@@ -382,12 +407,13 @@ mod tests {
     #[test]
     fn the_families_are_listed_once_each_in_the_order_they_are_written() {
         let names: Vec<&str> = FAMILIES.iter().map(|f| f.name).collect();
-        let want: [&str; 25] = [
+        let want: [&str; 28] = [
             "leevers",
             "tektites",
             "knuckles",
             "gerudo",
             "darklink",
+            "dead_hand",
             "anubis",
             "bubble",
             "moblin_club",
@@ -408,6 +434,8 @@ mod tests {
             "kamikaze_keese",
             "bongo_hand",
             "gossip_missile",
+            "skullwalltula",
+            "tailpasaran",
         ];
         assert_eq!(names, want);
         let late: Vec<&str> = FAMILIES.iter().filter(|f| matches!(f.write, Write::Encounter(_))).map(|f| f.name).collect();
@@ -450,7 +478,7 @@ mod tests {
             assert!(own.iter().all(|s| all.contains(s)), "{}", f.name);
             n += own.len();
         }
-        let v: Vec<String> = volvagia::sources(&volvagia::SHAPE);
+        let v: Vec<String> = volvagia::sources();
         assert!(v.iter().all(|s| all.contains(s)));
         let g: Vec<String> = gohma_laser::sources();
         assert!(g.iter().all(|s| all.contains(s)));
@@ -458,7 +486,9 @@ mod tests {
         assert!(l.iter().all(|s| all.contains(s)));
         let sk: Vec<String> = skin::sources();
         assert!(sk.iter().all(|s| all.contains(s)));
-        assert_eq!(all.len(), n + v.len() + g.len() + l.len() + sk.len());
+        let hs: Vec<String> = hookshot_shock::sources();
+        assert!(hs.iter().all(|s| all.contains(s)));
+        assert_eq!(all.len(), n + v.len() + g.len() + l.len() + sk.len() + hs.len());
         assert!(all.contains(&leevers::GLOBAL.to_string()) && all.contains(&beamos::MODEL_SRC.to_string()) && all.contains(&skull_kid::DEATH_PROC.to_string()));
     }
 

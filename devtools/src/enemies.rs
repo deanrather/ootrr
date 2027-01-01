@@ -6,7 +6,7 @@ use crate::crowd::{MAX_KINDS as MK, SPAWNS as SP, loads as ld};
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::Json;
 
-const KEEP: [&str; 12] = ["id", "hash", "origin", "gate", "kind", "pos", "rot_y", "age", "room", "scope", "always", "behavior"];
+const KEEP: [&str; 13] = ["id", "hash", "origin", "gate", "kind", "pos", "rot_y", "age", "room", "scope", "always", "behavior", "alt_spot"];
 
 fn behaviors(rows: &[Json]) -> Json {
     let mut by: Vec<(String, Vec<String>)> = Vec::new();
@@ -107,7 +107,9 @@ pub fn kinds_with_local(repo: Option<&P>, modkit: Option<&P>) -> Res<Json> {
             .with("radius", num(body.and_then(|b| b.get("radius"))))
             .with("height", num(body.and_then(|b| b.get("height"))))
             .with("hp", hp(r.get("notes"), local_kinds.and_then(|lk| lk.get(k))))
-            .with("rank", num(r.get("rank")));
+            .with("rank", num(r.get("rank")))
+            .with("can_guard", Json::Bool(r.get("can_guard").and_then(Json::as_bool).unwrap_or(true)))
+            .with("cannot_guard_reason", r.get("cannot_guard_reason").cloned().unwrap_or(Json::Null));
         out.push(o);
     }
     let mut loads: Json = Json::obj();
@@ -136,7 +138,8 @@ pub fn gates(modkit: Option<&P>, map: &str) -> Res<Json> {
             o.put("name", b.get("name").cloned().unwrap_or(Json::Null));
             o.put("walls", if chest.is_some() { Json::Arr(Vec::new()) } else { b.get("walls").cloned().unwrap_or(Json::Null) });
             o.put("chest", chest.cloned().unwrap_or(Json::Null));
-            o.put("shut_in", Json::Bool(r.get("shut_in").and_then(Json::as_bool) == Some(true)));
+            o.put("cameras", r.get("cameras").cloned().unwrap_or(Json::Null));
+            o.put("playtest", r.get("playtest").cloned().unwrap_or(Json::Null));
             o.put("zone", crate::gates::enemies(r).and_then(|e| e.get("zone")).cloned().unwrap_or(Json::Null));
             let is_held: bool = crate::gates::held(r);
             o.put("held", Json::Bool(is_held));
@@ -202,7 +205,7 @@ mod tests {
         let chest: &Json = &rows[1];
         assert_eq!(chest.get("id").and_then(Json::as_str), Some("extra/gate_04"));
         assert_eq!(chest.get("chest").and_then(|c| c.get("hash")).and_then(Json::as_str), Some("00000000000000cc"));
-        assert_eq!((chest.get("name").and_then(Json::as_str), chest.get("walls"), chest.get("shut_in")), (Some("C"), Some(&Json::Arr(Vec::new())), Some(&Json::Bool(false))));
+        assert_eq!((chest.get("name").and_then(Json::as_str), chest.get("walls")), (Some("C"), Some(&Json::Arr(Vec::new()))));
         assert!(chest.get("zone").is_some_and(|z| *z != Json::Null) && chest.get("held") == Some(&Json::Bool(true)));
         assert_eq!(rows[0].get("chest"), Some(&Json::Null));
         assert_eq!(rows[0].get("id").and_then(Json::as_str), Some("extra/gate_01"));

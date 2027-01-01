@@ -78,7 +78,7 @@ pub(crate) fn stage_chest(rf: &mut Romfs, have: Have, d: Option<&ed::Data>, g: &
             None => Vec::new(),
         };
         let plan: Plan = place_with(&mut m.ys, &raws, g, &found, &souls)?;
-        let (lock, scene, moved): (Scene, Scene, bool) = gs::place_chest_gate(&mut m.ys, &mut m.yd, &raws, g.id, &found, &plan, h).map_err(|e| E::Msg(format!("enemy gates: chest gate {} in {map}: {e}", g.id)))?;
+        let (lock, scene, moved): (Scene, Scene, bool) = gs::place_chest_gate(&mut m.ys, &mut m.yd, &raws, g.id, &found, &plan, h, g.cameras).map_err(|e| E::Msg(format!("enemy gates: chest gate {} in {map}: {e}", g.id)))?;
         m.moved |= moved;
         let c: Chest = Chest { plan, flag: flag_of(g), lock, scene, hash: h };
         if let Some(what) = out.first().and_then(|f: &Chest| differs(f, &c)) {

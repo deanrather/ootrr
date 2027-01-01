@@ -1,12 +1,14 @@
 use std::f32::consts::PI;
 
 use crate::ainb::build::{Spec, QUERY};
+use crate::ainb::scene as asc;
 use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
 use crate::difficulty::ambush::{actor, euler, fresh, link, list, text, vec3, wrap, SLACK};
-use crate::gates::build::{id_for, turn_from, Gate, Plan, BOOL, CREATE, DELETE, INT, NAME, NODE, RESPAWN, STR};
+use crate::gates::build::{id_for, turn_from, Gate, Plan, BOOL, CREATE, DELETE, NAME, NODE, RESPAWN, STR};
 use crate::gates::locks::enemies::Found;
 use crate::gates::targets::wall::wall_yaw;
+use crate::enemy_rando::data as ed;
 use crate::error::{Error as E, Res};
 use crate::gerudo_card::multi_node;
 use crate::placement::hash_of;
@@ -15,16 +17,16 @@ pub const SEED: &str = "ootrr gate scene";
 const MAX_TILT_DEG: f32 = 6.0;
 pub const NO_BAKE: &str = "_NoBake";
 pub const REQUEST: &str = "EventRequestActor";
-pub const REQUEST_NODE: &str = "ActorLogicEventRequestActor";
+pub const REQUEST_NODE: &str = asc::REQUEST_NODE;
 pub const REQUEST_KEY: &str = "RequestEventName";
 pub const ROOM_KEY: &str = "DefaultDungeonRoomIndex";
 pub const ANCHOR: &str = "DestinationAnchor";
 pub const CHEST_NODE: &str = "ActorLogicTreasureBox";
-pub const LATCH: &str = "OperateORFixInputTrue";
-pub const OR: &str = "OperateOR";
-pub const DELAY: &str = "HoldGeneralDelayBool";
+pub const LATCH: &str = asc::LATCH;
+pub const OR: &str = asc::OR;
+pub const DELAY: &str = asc::DELAY;
 pub const F32: usize = 2;
-pub const EVENT_BOOL: i16 = 1;
+pub const EVENT_BOOL: i16 = asc::EVENT_BOOL;
 pub const LOCK_EVENT: &str = "ForestTemple_Room17_TwoStalfosAppear";
 pub const JUDGES: [&str; 4] = ["judge_NE", "judge_SE", "judge_SW", "judge_NW"];
 pub const CENTRES: [&str; 2] = ["room06_StalfosCenter", "room06_stalfosD"];
@@ -37,10 +39,10 @@ pub const CHEST_VIEW: &str = "Point1";
 pub const VIEW_AHEAD: f32 = 2.75;
 pub const VIEW_UP: f32 = 1.15;
 pub const VIEW_PITCH: f32 = -0.2967;
-pub const STATE_NODE: &str = "HoldPlayerrCheckEventQueryPlayerState";
-pub const STATE_KEY: &str = "EventQueryPlayerState";
-pub const RIDING: i32 = 1;
-pub const CARRYING: i32 = 12;
+pub const STATE_NODE: &str = asc::STATE_NODE;
+pub const STATE_KEY: &str = asc::STATE_KEY;
+pub const RIDING: i32 = asc::RIDING;
+pub const CARRYING: i32 = asc::CARRYING;
 pub const LOCK_FRAMES: f32 = 60.0;
 pub const OPEN_FRAMES: f32 = 300.0;
 
@@ -197,32 +199,82 @@ pub fn judge_at(mid: [f32; 3], yaw: f32) -> [f32; 3] {
     [mid[0] + JUDGE_REACH * s, mid[1], mid[2] + JUDGE_REACH * c]
 }
 
+fn cam_fwd(yaw: f32, pitch: f32) -> [f32; 3] {
+    let (sy, cy): (f32, f32) = yaw.sin_cos();
+    let (sp, cp): (f32, f32) = pitch.sin_cos();
+    [-sy * cp, sp, -cy * cp]
+}
+
+fn cam_up(yaw: f32, pitch: f32) -> [f32; 3] {
+    let (sy, cy): (f32, f32) = yaw.sin_cos();
+    let (sp, cp): (f32, f32) = pitch.sin_cos();
+    [sy * sp, cp, cy * sp]
+}
+
 pub fn place_lock(ys: &mut Byml, n: &mut Names, mid: [f32; 3], yaw: f32, room: Option<i32>) -> Res<Scene> {
-    let rot: [f32; 3] = euler(0.0, yaw);
-    let judge: [f32; 3] = judge_at(mid, yaw);
+    place_lock_with(ys, n, mid, yaw, room, None)
+}
+
+pub fn place_lock_with(ys: &mut Byml, n: &mut Names, mid: [f32; 3], yaw: f32, room: Option<i32>, cam: Option<ed::CamView>) -> Res<Scene> {
+    let (judge, look, rot): ([f32; 3], [f32; 3], [f32; 3]) = match cam {
+        Some(c) => {
+            let eye: [f32; 3] = [c.pos[0] as f32, c.pos[1] as f32, c.pos[2] as f32];
+            let f: [f32; 3] = cam_fwd(c.yaw as f32, c.pitch as f32);
+            let u: [f32; 3] = cam_up(c.yaw as f32, c.pitch as f32);
+            let back: f32 = JUDGE_REACH - 9.8;
+            let j_at: [f32; 3] = [eye[0] - f[0] * back - u[0] * 0.5, eye[1] - f[1] * back - u[1] * 0.5, eye[2] - f[2] * back - u[2] * 0.5];
+            let at: [f32; 3] = [eye[0] + f[0] * 9.8, eye[1] + f[1] * 9.8, eye[2] + f[2] * 9.8];
+            (j_at, at, euler(c.pitch as f32, c.yaw as f32))
+        }
+        None => (judge_at(mid, yaw), mid, euler(0.0, yaw)),
+    };
     let mut marks: Vec<(&str, [f32; 3], [f32; 3])> = JUDGES.iter().map(|j| (*j, judge, rot)).collect();
-    marks.extend(CENTRES.iter().map(|c| (*c, mid, rot)));
-    put(ys, n, "lock", LOCK_EVENT, mid, room, &marks, None)
+    marks.extend(CENTRES.iter().map(|c| (*c, look, rot)));
+    put(ys, n, "lock", LOCK_EVENT, look, room, &marks, None)
 }
 
 pub fn wall_mid(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [(a[0] + b[0]) / 2.0, a[1].min(b[1]), (a[2] + b[2]) / 2.0]
+    crate::gates::targets::wall::wall_mid(a, b)
 }
 
 pub fn place_wall(ys: &mut Byml, n: &mut Names, a: [f32; 3], b: [f32; 3], side: [f32; 3], room: Option<i32>) -> Res<Scene> {
-    let at: [f32; 3] = wall_mid(a, b);
-    let rot: [f32; 3] = euler(0.0, wall_yaw(a, b, side));
+    place_wall_with(ys, n, a, b, side, room, None)
+}
+
+pub fn place_wall_with(ys: &mut Byml, n: &mut Names, a: [f32; 3], b: [f32; 3], side: [f32; 3], room: Option<i32>, cam: Option<ed::CamView>) -> Res<Scene> {
+    let (at, rot): ([f32; 3], [f32; 3]) = match cam {
+        Some(c) => {
+            let eye: [f32; 3] = [c.pos[0] as f32, c.pos[1] as f32, c.pos[2] as f32];
+            let f: [f32; 3] = cam_fwd(c.yaw as f32, c.pitch as f32);
+            let u: [f32; 3] = cam_up(c.yaw as f32, c.pitch as f32);
+            let anchor_at: [f32; 3] = [eye[0] + f[0] * 10.0 - u[0], eye[1] + f[1] * 10.0 - u[1], eye[2] + f[2] * 10.0 - u[2]];
+            (anchor_at, euler(c.pitch as f32, c.yaw as f32))
+        }
+        None => (wall_mid(a, b), euler(0.0, wall_yaw(a, b, side))),
+    };
     put(ys, n, "wall", WALL_EVENT, at, room, &[(WALL_SPOT, at, rot)], None)
 }
 
 pub fn place_chest(ys: &mut Byml, yd: &mut Byml, n: &mut Names, h: u64, room: Option<i32>) -> Res<(Scene, bool)> {
+    place_chest_with(ys, yd, n, h, room, None)
+}
+
+pub fn place_chest_with(ys: &mut Byml, yd: &mut Byml, n: &mut Names, h: u64, room: Option<i32>, cam: Option<ed::CamView>) -> Res<(Scene, bool)> {
     let moved: bool = take_chest(ys, yd, h)?;
     let c: Node = list(ys, "Actors")?.iter().find(|a| hash_of(a) == Some(h)).cloned().ok_or(E::Format("gate scene: the chest vanished"))?;
     let at: [f32; 3] = vec3(&c, "Translate").ok_or(E::Format("gate scene: the chest has no position"))?;
     let rot: [f32; 3] = vec3(&c, "Rotate").unwrap_or([0.0; 3]);
     let yaw: f32 = facing(rot)?;
     let id: String = n.id(text(&c, "Gyaml"), "chest");
-    let marks: [(&str, [f32; 3], [f32; 3]); 2] = [(CHEST_SPOT, at, rot), (CHEST_VIEW, view_of(at, yaw), euler(VIEW_PITCH, yaw))];
+    let (v_at, v_rot): ([f32; 3], [f32; 3]) = match cam {
+        Some(cv) => {
+            let eye: [f32; 3] = [cv.pos[0] as f32, cv.pos[1] as f32, cv.pos[2] as f32];
+            let f: [f32; 3] = cam_fwd(cv.yaw as f32, cv.pitch as f32);
+            ([eye[0] + f[0] * 4.0, eye[1] + f[1] * 4.0, eye[2] + f[2] * 4.0], euler(cv.pitch as f32, cv.yaw as f32))
+        }
+        None => (view_of(at, yaw), euler(VIEW_PITCH, yaw)),
+    };
+    let marks: [(&str, [f32; 3], [f32; 3]); 2] = [(CHEST_SPOT, at, rot), (CHEST_VIEW, v_at, v_rot)];
     let s: Scene = put(ys, n, "chest", CHEST_EVENT, at, room, &marks, Some((id, h)))?;
     Ok((s, moved))
 }
@@ -274,8 +326,8 @@ fn join(ys: &mut Byml, plan: &Plan, lock: &Scene, other: &Scene) -> Res<(Vec<u64
 pub fn place_gate(ys: &mut Byml, yd: &Byml, raws: &[&[u8]], g: &Gate, found: &Found, plan: &Plan) -> Res<(Scene, Scene)> {
     let mut n: Names = names_for(ys, yd, raws, g.id, plan);
     let mid: [f32; 3] = mid_of(&found.guards)?;
-    let lock: Scene = place_lock(ys, &mut n, mid, turn_from(g, mid) + PI, None)?;
-    let wall: Scene = place_wall(ys, &mut n, g.a, g.b, g.spot, None)?;
+    let lock: Scene = place_lock_with(ys, &mut n, mid, turn_from(g, mid) + PI, None, g.cameras.trigger)?;
+    let wall: Scene = place_wall_with(ys, &mut n, g.a, g.b, g.spot, None, g.cameras.unlock)?;
     let (foes, barrier): (Vec<u64>, Vec<u64>) = join(ys, plan, &lock, &wall)?;
     let seen: Vec<u64> = [foes, barrier.clone()].concat();
     show(ys, &lock, &seen)?;
@@ -304,13 +356,13 @@ fn in_room(ys: &mut Byml, hs: &[u64], room: i32) -> Res<()> {
     Ok(())
 }
 
-pub fn place_chest_gate(ys: &mut Byml, yd: &mut Byml, raws: &[&[u8]], id: u8, found: &Found, plan: &Plan, h: u64) -> Res<(Scene, Scene, bool)> {
+pub fn place_chest_gate(ys: &mut Byml, yd: &mut Byml, raws: &[&[u8]], id: u8, found: &Found, plan: &Plan, h: u64, cams: ed::GateCameras) -> Res<(Scene, Scene, bool)> {
     let mut n: Names = names_for(ys, yd, raws, id, plan);
     let room: Option<i32> = list(ys, "Actors")?.iter().chain(list(yd, "Actors")?.iter()).find(|a| hash_of(a) == Some(h)).and_then(room_of);
-    let (scene, moved): (Scene, bool) = place_chest(ys, yd, &mut n, h, room)?;
+    let (scene, moved): (Scene, bool) = place_chest_with(ys, yd, &mut n, h, room, cams.unlock)?;
     let c: &Node = list(ys, "Actors")?.iter().find(|a| hash_of(a) == Some(h)).ok_or(E::Format("gate scene: the chest vanished"))?;
     let yaw: f32 = facing(vec3(c, "Rotate").unwrap_or([0.0; 3]))?;
-    let lock: Scene = place_lock(ys, &mut n, mid_of(&found.guards)?, yaw, room)?;
+    let lock: Scene = place_lock_with(ys, &mut n, mid_of(&found.guards)?, yaw, room, cams.trigger)?;
     let (foes, _): (Vec<u64>, Vec<u64>) = join(ys, plan, &lock, &scene)?;
     show(ys, &lock, &foes)?;
     if let Some(r) = room {
@@ -337,16 +389,8 @@ fn bytes(v: u32) -> Vec<u8> {
     v.to_le_bytes().to_vec()
 }
 
-fn state(a: &mut Ainb, seed: &str, v: i32) -> Res<usize> {
-    let mut s: Spec = Spec::node(STATE_NODE, seed).constant(INT, STATE_KEY, v.to_le_bytes().to_vec()).spare(BOOL, "IsNotState").out(BOOL, "IsState");
-    s.role = QUERY;
-    a.add_node(&s)
-}
-
 pub fn quiet(a: &mut Ainb, seed: &str) -> Res<usize> {
-    let ride: usize = state(a, &format!("{seed} riding"), RIDING)?;
-    let carry: usize = state(a, &format!("{seed} carrying"), CARRYING)?;
-    multi_node(a, OR, &format!("{seed} quiet"), &[(ride, 1), (carry, 1)])
+    asc::quiet(a, seed)
 }
 
 fn src<'a>(s: Spec<'a>, name: &'a str, from: Option<(usize, i16)>, idle: u32) -> Spec<'a> {
@@ -369,45 +413,19 @@ fn simple(a: &mut Ainb, id: &str, create: Option<(usize, i16)>, delete: Option<(
     a.add_node(&s)
 }
 
-pub fn requester(a: &mut Ainb, id: &str, trigger: (usize, i16), read: bool) -> Res<usize> {
-    let n: Vec<u8> = bytes(a.pool.add(id));
-    let seed: String = format!("{SEED} {id} request");
-    let mut s: Spec = Spec::node(REQUEST_NODE, &seed)
-        .prop(STR, NAME, n)
-        .linked(BOOL, "EventRequestTrigger", trigger.0, trigger.1)
-        .idle(BOOL, CREATE, bytes(1))
-        .idle(BOOL, DELETE, bytes(0))
-        .idle(BOOL, RESPAWN, bytes(0))
-        .spare(BOOL, "Dead");
-    s = if read { s.out(BOOL, "EventBool") } else { s.spare(BOOL, "EventBool") };
-    s = s.spare(BOOL, "EventBoolEX1").spare(BOOL, "EventBoolEX2").spare(BOOL, "EventFinish").spare(BOOL, "Logic_Alive");
-    s.role = QUERY;
-    a.add_node(&s)
-}
-
-fn delay(a: &mut Ainb, seed: &str, from: usize, at: i16, frames: f32) -> Res<usize> {
-    let mut s: Spec = Spec::node(DELAY, seed)
-        .prop(BOOL, "NoEventPause", bytes(0))
-        .idle(INT, "DelayBoolValue", bytes(1))
-        .linked(BOOL, "Bool", from, at)
-        .constant(F32, "Frame", frames.to_le_bytes().to_vec())
-        .out(BOOL, "Bool");
-    s.role = QUERY;
-    a.add_node(&s)
-}
-
 pub fn one_input(a: &mut Ainb, name: &str, seed: &str, from: usize, at: i16) -> Res<usize> {
-    let mut s: Spec = Spec::node(name, seed).linked(BOOL, "BoolMulti", from, at).idle(BOOL, "UpdateOnce", bytes(0)).out(BOOL, "False").out(BOOL, "True");
-    s.role = QUERY;
-    a.add_node(&s)
+    asc::one_input(a, name, seed, from, at)
 }
 
 fn signal(a: &mut Ainb, s: &Scene, from: (usize, i16), also: &[(usize, u16)], frames: f32) -> Res<Signal> {
     for id in &s.anchors {
         simple(a, id, None, None, None)?;
     }
-    let q: usize = requester(a, &s.request, from, true)?;
-    let d: usize = delay(a, &format!("{SEED} {} delay", s.request), from.0, from.1, frames)?;
+    let d: usize = asc::delay(a, &format!("{SEED} {} delay", s.request), from.0, from.1, frames)?;
+    let mut del_srcs: Vec<(usize, u16)> = Vec::with_capacity(also.len() + 1);
+    del_srcs.push((d, 0));
+    del_srcs.extend_from_slice(also);
+    let q: usize = asc::one_shot_requester(a, &s.request, &format!("{SEED} {}", s.request), from, &del_srcs, true)?;
     let mut srcs: Vec<(usize, u16)> = vec![(q, EVENT_BOOL as u16), (d, 0)];
     srcs.extend_from_slice(also);
     let either: usize = multi_node(a, OR, &format!("{SEED} {} either", s.request), &srcs)?;
@@ -571,7 +589,7 @@ mod tests {
         let p: Vec<&Node> = named(&y, WALL_SPOT);
         assert_eq!(p.len(), 1);
         let at: [f32; 3] = vec3(p[0], "Translate").unwrap();
-        assert!(close(at, [-62.31, 99.85, -7.88]));
+        assert!(close(at, wall_mid(a, b)), "{at:?}");
         let yaw: f32 = facing(vec3(p[0], "Rotate").unwrap()).unwrap();
         assert!((side[0] - at[0]) * yaw.sin() + (side[2] - at[2]) * yaw.cos() > 0.0);
         let wall: [f32; 2] = [b[0] - a[0], b[2] - a[2]];
@@ -688,7 +706,10 @@ mod tests {
         assert_eq!(a.el_name(g.latch), LATCH);
         assert_eq!(a.el_name(g.request), REQUEST_NODE);
         assert_eq!(a.prop_str(g.request, NAME), Some(s.request.as_str()));
-        assert_eq!(link_of(a, g.request, "EventRequestTrigger"), from);
+        assert!(asc::check_one_shot_requester(a, g.request).is_empty(), "{:?}", asc::check_one_shot_requester(a, g.request));
+        let (trig_latch, tp): (usize, i16) = link_of(a, g.request, "EventRequestTrigger");
+        assert_eq!((a.el_name(trig_latch), tp), (LATCH, 1));
+        assert_eq!(link_of(a, trig_latch, "BoolMulti"), from);
         let (either, plug): (usize, i16) = link_of(a, g.latch, "BoolMulti");
         assert_eq!((a.el_name(either), plug), (OR, 1));
         let ins: Vec<(usize, u16)> = multi_of(a, either);

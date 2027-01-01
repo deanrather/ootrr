@@ -327,15 +327,15 @@ pub fn flag_name(raw: &str) -> String {
                 "Step" => "Step".to_string(),
                 x => core_human(x),
             };
-            return format!("{} — Room {room_num} {what}", map_name(mp));
+            return format!("{}, Room {room_num} {what}", map_name(mp));
         }
         if let [mp, room] = parts.as_slice() {
             let room_num: &str = room.strip_prefix("DungeonRoom").unwrap_or(room).trim_start_matches('0');
             let room_num: &str = if room_num.is_empty() { "0" } else { room_num };
-            return format!("{} — Room {room_num}", map_name(mp));
+            return format!("{}, Room {room_num}", map_name(mp));
         }
         if let [mp] = parts.as_slice() {
-            return format!("{} — Dungeon Progress", map_name(mp));
+            return format!("{}, Dungeon Progress", map_name(mp));
         }
     }
     if let Some(hash) = clean.strip_prefix("IsTreasureBoxOpen.") {
@@ -429,8 +429,8 @@ mod tests {
 
     #[test]
     fn feat_human_flags_materials_and_textures_format_cleanly() {
-        assert_eq!(flag_name("DungeonRoomStep.BottomOfTheWell.DungeonRoom004.ClearRoom"), "Bottom of the Well — Room 4 Cleared");
-        assert_eq!(flag_name("DungeonRoomStep.ForestTemple_MQ.DungeonRoom009.BeenInTheRoom"), "Forest Temple (MQ) — Room 9 Visited");
+        assert_eq!(flag_name("DungeonRoomStep.BottomOfTheWell.DungeonRoom004.ClearRoom"), "Bottom of the Well, Room 4 Cleared");
+        assert_eq!(flag_name("DungeonRoomStep.ForestTemple_MQ.DungeonRoom009.BeenInTheRoom"), "Forest Temple (MQ), Room 9 Visited");
         assert_eq!(flag_name("IsTreasureBoxOpen.9143177002861777924"), "Chest Opened (9143177002861777924)");
         assert_eq!(flag_name("IsGoldSkullDead.IsGoldSkullDead_7152962033963346563"), "Gold Skulltula Killed (7152962033963346563)");
         assert_eq!(flag_name("0x000ff6ea"), "0x000ff6ea");
