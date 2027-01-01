@@ -1,8 +1,8 @@
 use std::path::Path as P;
 
 use crate::ainb::build::{Spec, QUERY};
-use crate::ainb::scene::{delay, one_shot_requester, AND, EVENT_BOOL, OR};
-pub use crate::ainb::scene::{one_input, quiet, DELAY, LATCH};
+use crate::ainb::scene::{delay, one_shot_requester, EVENT_BOOL, OR};
+pub use crate::ainb::scene::{one_input, quiet, AND, DELAY, LATCH};
 use crate::ainb::Ainb;
 use crate::bfevfl::{idx, Bf, Entry, Event, Flow, Kind as Ev, Val};
 use crate::byml::{Byml, Node};
