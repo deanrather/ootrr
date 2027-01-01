@@ -139,7 +139,7 @@ mod tests {
         ("can_kill_biri", Dir::Both, "the kind's dies_by_* values in data/enemy_kinds.json (5314c945) move the weapons both ways: the sword, the Boomerang, the Hookshot and the Bow count for either age without a second item beside them. Only the Nuts-with-bombchus way is lost (upstream's other Nuts, Magic_Meter and can_take_damage ways also need a sword, which now counts alone). The Hookshot and the Bow are adult items"),
         ("can_kill_blue_bubble", Dir::Both, "any one weapon the kind's dies_by values name kills it, and sticks are excluded"),
         ("can_kill_deku_baba", Dir::Both, "the three magic-arrow ways are gone (bow unknown); the sword (either age) and the hammer are in on the kind's dies_by values"),
-        ("can_kill_dinolfos", Dir::Both, "the Slingshot-with-Nuts way is gone (the slingshot does not kill it); Din's Fire is in, seen in the remake, 4 Dec 2026"),
+        ("can_kill_dinolfos", Dir::Narrower, "the Stick and Slingshot-with-Nuts ways are gone (neither kills it), and Din's Fire stays out because Enhanced Dinolfos are immune to fire"),
         ("can_kill_dodongo", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
         ("can_kill_flare_dancer", Dir::Narrower, "only bomb-with-sword and hammer-with-sword kill it (dies_by_bomb and dies_by_hammer alone are false), so upstream's Hookshot, bomb-with-Sticks, and hammer-alone ways are gone"),
         ("can_kill_floormaster", Dir::Both, "the bombchus way and, under shuffle_master_sword, an adult's Bow alone are gone. Bombs alone count where upstream wants Bombs and Nuts"),
