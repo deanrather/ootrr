@@ -1637,7 +1637,7 @@ mod tests {
             *by.entry(a.map.as_str()).or_insert(0) += 1;
         }
         println!("TEN-X {} extras: {by:?}", adds.len());
-        for (map, least) in [("InsideJabuJabuBelly", 150), ("FireTemple", 100), ("HyruleField", 500), ("InsideGanonCastle", 40)] {
+        for (map, least) in [("InsideJabuJabuBelly", 125), ("FireTemple", 100), ("HyruleField", 500), ("InsideGanonCastle", 40)] {
             let n: usize = by.get(map).copied().unwrap_or(0);
             assert!(n > least, "{map} at 10x: {n}");
         }
@@ -2285,10 +2285,10 @@ mod tests {
 
     #[test]
     fn feat_a_swap_counts_the_enhanced_size_only_with_enhanced_enemies_on() {
-        let d: Data = no_joints(&crowd_of(34, &[("t", 50.0, "Enemy_Shabom", true)]));
+        let d: Data = no_joints(&crowd_of(28, &[("t", 50.0, "Enemy_Shabom", true), ("n", 60.0, "Enemy_Keese_Fire", false)]));
         let fire: &Kind = d.kind("Enemy_Keese_Fire").unwrap();
         for (enhanced, want) in [(false, vec![("t", "Enemy_Keese_Fire")]), (true, vec![])] {
-            let f: Fits = Fits { enhanced, ..fits_at(&d, &[(34, vec![fire])]) };
+            let f: Fits = Fits { enhanced, ..fits_at(&d, &[(28, vec![fire])]) };
             let got: Plan = planned("fire", Mix::PureRandom, &d, &f, &[]).unwrap();
             assert_eq!(tos(&got), want, "enhanced {enhanced}");
             assert!(got.warn.is_empty(), "{:?}", got.warn);
@@ -2298,12 +2298,12 @@ mod tests {
     #[test]
     fn feat_an_extra_near_a_full_memory_becomes_a_lighter_kind_or_is_left_out() {
         let base: &Placement = present(data()).next().unwrap().1;
-        let mut d: Data = no_joints(&crowd_of(34, &[]));
+        let mut d: Data = no_joints(&crowd_of(28, &[]));
         let mut p: Placement = base.clone();
         (p.id, p.map, p.room, p.age, p.pos, p.kind, p.can_be_swapped) = ("x".to_string(), "M".to_string(), Some(1), Age::Adult, [50.0, 0.0, 0.0], DH.to_string(), true);
         (p.source, p.setting, p.always) = (Source::Extra, Some("more_enemies".to_string()), false);
         d.placements.push(p);
-        let spare: u32 = HEAP_BUDGET - 34 * d.kind(DH).unwrap().heap(true);
+        let spare: u32 = HEAP_BUDGET - 28 * d.kind(DH).unwrap().heap(true);
         let only: Vec<String> = vec!["dead_hand".to_string()];
         let mut lighter: usize = 0;
         for s in 0..10 {

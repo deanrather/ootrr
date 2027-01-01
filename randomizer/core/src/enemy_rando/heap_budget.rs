@@ -3,7 +3,7 @@ use crate::enemy_rando::data::Data;
 use crate::enemy_rando::plan::Pick;
 use crate::error::Res;
 
-pub const HEAP_BUDGET: u32 = 144 * 1024 * 1024;
+pub const HEAP_BUDGET: u32 = 120 * 1024 * 1024;
 
 pub type Heap<'a> = Circles<'a, HEAP_BUDGET>;
 
