@@ -1,5 +1,6 @@
 pub mod clear_sky;
 pub mod dynamic;
+mod fairy_note;
 mod lantern_light;
 pub mod navi_light;
 pub mod spotlights;
@@ -109,6 +110,12 @@ pub enum Tier {
     Medium,
     Little,
     Normal,
+}
+
+struct DistanceFog {
+    strength: f32,
+    start: f32,
+    end: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -875,6 +882,7 @@ pub fn sources() -> Vec<String> {
     out.extend(spotlights::sources());
     out.extend(navi_light::sources());
     out.extend(lantern_light::sources());
+    out.extend(fairy_note::sources());
     out.into_iter().collect()
 }
 
@@ -1008,6 +1016,28 @@ fn apply_factors(orig: &BM<String, Byml>, name: &str, target: &mut Byml, factors
     n
 }
 
+fn distance_fog(tier: Tier) -> Option<DistanceFog> {
+    match tier {
+        Tier::Super => Some(DistanceFog { strength: 0.95, start: 6.0, end: 35.0 }),
+        Tier::Medium => Some(DistanceFog { strength: 0.80, start: 12.0, end: 70.0 }),
+        Tier::Little => Some(DistanceFog { strength: 0.50, start: 25.0, end: 150.0 }),
+        Tier::Normal => None,
+    }
+}
+
+fn blacken_distance(target: &mut Byml, tier: Tier) {
+    let Some(fog) = distance_fog(tier) else {
+        return;
+    };
+    let mut color: Node = Node::Map(Vec::new());
+    for (k, v) in [("A", fog.strength), ("B", 0.0), ("G", 0.0), ("R", 0.0)] {
+        color.set(k, Node::F32(v));
+    }
+    target.root.set("FogColor", color);
+    target.root.set("FogStart", Node::F32(fog.start));
+    target.root.set("FogEnd", Node::F32(fog.end));
+}
+
 fn base_palette_entry(orig: &BM<String, Byml>, map: &str, area: &AreaConfig) -> Option<String> {
     let exact: String = palette_entry_path(map);
     if orig.contains_key(&exact) {
@@ -1069,6 +1099,7 @@ pub fn add_cloned_palettes(es: &mut Vec<Entry>, p: &DarknessPlan, cfg: &Config) 
             let mut cloned: Byml = base_byml.clone();
             cloned.root.set("Name", Node::Str(pal_name.clone()));
             apply_factors(&orig, &base_name, &mut cloned, &factors);
+            blacken_distance(&mut cloned, *tier);
             let data: Vec<u8> = cloned.write()?;
             es.push(Entry { name: entry_name, data });
             added += 1;
@@ -1277,6 +1308,7 @@ pub fn stage_with_joints(
     outs.extend(light_outs);
     outs.extend(navi_light::stage(rf, have)?);
     outs.extend(lantern_light::stage(rf, have)?);
+    outs.push(fairy_note::stage(rf, have)?);
     notes.push(format!(
         "Extra Darkness: cursed {} host areas and {} linked areas ({added} cloned tier palettes, {} saved flags, {dyn_count} dynamic files, {light_count} spotlights).",
         p.host_areas.len(),
@@ -1978,6 +2010,117 @@ mod tests {
             }
         }
         assert_eq!(counts, BS::from([1, 2]));
+    }
+
+    #[test]
+    fn feat_area_brightness_matches_the_tuned_factors() {
+        let cfg: &Config = config().unwrap();
+        let want: [(&str, &[(&str, f32)]); 19] = [
+            ("HauntedWasteland", &[("exposure", 2.67), ("ambient", 0.0125)]),
+            ("DodongosCavern", &[("exposure", 2.0), ("ambient", 0.002), ("hemi", 0.06), ("skybounce", 0.06), ("vfogmainlight", 0.12), ("vfogbake", 0.02)]),
+            ("ShadowTemple", &[("exposure", 2.0), ("ambient", 0.001)]),
+            ("GanonsCastle", &[("exposure", 2.0), ("ambient", 0.0015)]),
+            ("GerudoTrainingGround", &[("exposure", 2.0), ("ambient", 0.003)]),
+            ("FireTemple", &[("exposure", 2.0), ("ambient", 0.004)]),
+            ("LostWoods", &[("exposure", 2.0), ("ambient", 0.015), ("skybounce", 0.02), ("skyadhoc", 0.02)]),
+            ("SpiritTemple", &[("exposure", 2.0), ("ambient", 0.015)]),
+            ("WaterTemple", &[("exposure", 2.0), ("ambient", 0.015)]),
+            ("DeathMountainCraterChild", &[("exposure", 2.0), ("ambient", 0.015)]),
+            ("DeathMountainCraterAdult", &[("exposure", 2.0), ("ambient", 0.015)]),
+            ("ForestTemple", &[("exposure", 2.0), ("ambient", 0.015)]),
+            ("JabuJabu", &[("exposure", 2.0), ("ambient", 0.025)]),
+            ("ZorasDomain", &[("exposure", 1.65), ("skybounce", 0.03), ("skyadhoc", 0.03)]),
+            ("MarketChild", &[("skybounce", 0.03), ("skyadhoc", 0.06)]),
+            ("MarketAdult", &[("skybounce", 0.03), ("skyadhoc", 0.06)]),
+            ("ZorasRiver", &[("ambient", 0.05), ("vfog1near", 1.0), ("vfog2far", 1.0), ("vfog1mie", 1.0), ("vfog2mie", 1.0)]),
+            ("GoronCityChild", &GORON),
+            ("GoronCityAdult", &GORON),
+        ];
+        for (area, pairs) in want {
+            let got: BM<String, f32> = tier_factors(&cfg.areas[area], &cfg.default, Tier::Super);
+            for (k, v) in pairs {
+                assert_eq!(got.get(*k), Some(v), "{area} {k}");
+            }
+        }
+    }
+
+    const GORON: [(&str, f32); 17] = [
+        ("exposure", 2.0),
+        ("bgdif", 0.0),
+        ("skysun", 0.0),
+        ("hemi", 0.0),
+        ("ambient", 0.0),
+        ("fogcolor", 0.55),
+        ("vfogmainlight", 1.05),
+        ("vfog1near", 3.5),
+        ("vfog1far", 3.5),
+        ("vfog1mie", 0.05),
+        ("vfog2near", 3.5),
+        ("vfog2far", 3.5),
+        ("vfog2mie", 3.0),
+        ("vfog1emission", 1.95),
+        ("vfog1emissioncolor", 0.1587),
+        ("vfog2emission", 2.85),
+        ("vfog2emissioncolor", 2.9139),
+    ];
+
+    fn assert_black_fog(b: &Byml, tier: Tier, name: &str) {
+        let (strength, start, end): (f32, f32, f32) = match tier {
+            Tier::Super => (0.95, 6.0, 35.0),
+            Tier::Medium => (0.80, 12.0, 70.0),
+            Tier::Little => (0.50, 25.0, 150.0),
+            Tier::Normal => panic!("{name} has no darkened palette"),
+        };
+        assert_eq!(b.root.get("FogColor"), Some(&rgb(0.0, 0.0, 0.0, strength)), "{name}");
+        assert_eq!(b.root.get("FogStart"), Some(&Node::F32(start)), "{name}");
+        assert_eq!(b.root.get("FogEnd"), Some(&Node::F32(end)), "{name}");
+    }
+
+    #[test]
+    fn feat_black_distance_fog_follows_the_tier_and_ignores_the_vanilla_strength() {
+        let cfg: &Config = config().unwrap();
+        let mut p: DarknessPlan = plan("fog-tiers", 10, cfg);
+        p.maps.retain(|k, _| k == "HyruleField_Child");
+        p.maps.get_mut("HyruleField_Child").unwrap().palettes = map_palettes("HyruleField_Child", 3);
+        for fog in [Some(rgb(0.5, 0.4, 0.2, 0.0)), None] {
+            let mut keys: Vec<(&str, Node)> = vec![("Name", Node::Str("MainField_Bluesky_3_Noon".to_string()))];
+            if let Some(c) = fog {
+                keys.extend([("FogColor", c), ("FogStart", Node::F32(0.0)), ("FogEnd", Node::F32(600.0))]);
+            }
+            let mut es: Vec<Entry> = vec![Entry { name: palette_entry_path("MainField_Bluesky_3_Noon"), data: mk_byml(keys) }];
+            assert_eq!(add_cloned_palettes(&mut es, &p, cfg).unwrap(), 3);
+            for tier in [Tier::Super, Tier::Medium, Tier::Little] {
+                let name: String = palette_name("HyruleField_Child", tier).unwrap();
+                let e: &Entry = es.iter().find(|e| e.name == palette_entry_path(&name)).unwrap();
+                assert_black_fog(&Byml::parse(&e.data).unwrap(), tier, &name);
+            }
+        }
+        let mut plain: Byml = Byml::parse(&mk_byml(vec![("FogEnd", Node::F32(600.0))])).unwrap();
+        let before: Byml = plain.clone();
+        blacken_distance(&mut plain, Tier::Normal);
+        assert_eq!(plain.root, before.root);
+    }
+
+    #[test]
+    fn feat_black_distance_fog_reaches_every_cursed_map() {
+        let dir: PB = ootrr_game::test_romfs::path();
+        if !dir.is_dir() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let cfg: &Config = config().unwrap();
+        let p: DarknessPlan = plan("fog-maps", 10, cfg);
+        let mut es: Vec<Entry> = sarc::parse(&rf.read_zs(PALETTES).unwrap()).unwrap();
+        add_cloned_palettes(&mut es, &p, cfg).unwrap();
+        let mut seen: usize = 0;
+        for mp in p.maps.values() {
+            for (tier, name) in &mp.palettes {
+                let e: &Entry = es.iter().find(|e| e.name == palette_entry_path(name)).unwrap();
+                assert_black_fog(&Byml::parse(&e.data).unwrap(), *tier, name);
+                seen += 1;
+            }
+        }
+        assert!(seen >= p.maps.len() && !p.maps.is_empty());
     }
 
     #[test]
