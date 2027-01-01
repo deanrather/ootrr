@@ -35,11 +35,11 @@ pub fn quests(_: &Plan) -> Res<Vec<Quest>> {
         Task::count("Bugged", &bugged, of)?,
     ];
     let least: Vec<AtLeast> = [("Bought", BOUGHT.to_string()), ("Planted", flag_name(&planted)), ("Bugged", flag_name(&bugged))].iter().map(|(what, int)| AtLeast::new(&format!("{ID}_{what}_Exp"), int, 1)).collect();
-    let begun: AnyOf = AnyOf { name: unlock_exp(ID), flags: least.iter().map(|a| a.name.clone()).chain(SOIL.iter().map(|s| format!("Gimmick_MagicBeanSoil_{s}"))).collect() };
+    let begun: AnyOf = AnyOf { name: unlock_exp(ID), flags: least.iter().map(|a| a.name.clone()).chain(SOIL.iter().map(|s| format!("Gimmick_MagicBeanSoil_{s}"))).collect(), unset: Vec::new() };
     Ok(vec![Quest {
         id: ID.to_string(),
         name: "Beans".to_string(),
-        description: "Patches of soft soil lie hidden across Hyrule.\nLink can plant Magic Beans and see what hides below.".to_string(),
+        description: "Patches of soft soil lie hidden across Hyrule.\nThe Hero can plant Magic Beans and see what hides below.".to_string(),
         heading: None,
         intro: false,
         unlock: Some(unlock_exp(ID)),
@@ -75,7 +75,7 @@ mod tests {
         let v: Vec<Card> = lower(&quests(&Plan::default()).unwrap()).unwrap();
         let [c] = v.as_slice() else { panic!("{} cards", v.len()) };
         assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str(), c.intro), ("OOTRR_Beans", Kind::Single, "Beans", "Magic Beans", false));
-        assert_eq!(c.body, "Patches of soft soil lie hidden across Hyrule.\nLink can plant Magic Beans and see what hides below.");
+        assert_eq!(c.body, "Patches of soft soil lie hidden across Hyrule.\nThe Hero can plant Magic Beans and see what hides below.");
         let line = |what: &str, int: &str| -> Line { Line::Shown(format!("{what}: {} of 10", number_tag(int).unwrap())) };
         assert_eq!(c.lines, [line("Purchased", "Get_MagicBeans"), line("Planted", "OOTRR_Tally_BeansPlanted"), line("Bugged", "OOTRR_Tally_BeansBugged")]);
         let got: Vec<(&str, Vec<&str>, Option<u16>)> = c.tallies.iter().map(|t| (t.name.as_str(), t.flags.iter().map(String::as_str).collect(), t.goal)).collect();

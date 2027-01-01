@@ -13,8 +13,8 @@ const LACS: &str = "LightArrows";
 const BRIDGE: &str = "Bridge";
 const LACS_ID: &str = "OOTRR_LightArrows";
 const BRIDGE_ID: &str = "OOTRR_RainbowBridge";
-const LACS_BODY: &str = "Someone waits for Link within the Temple of Time.\nHe should return once his path is complete.";
-const BRIDGE_BODY: &str = "A deep chasm bars Link from Ganon's Castle.\nThe power of the Sages may forge a path across.";
+const LACS_BODY: &str = "Someone waits for the Hero within the Temple of Time.\nReturn there once the path is complete.";
+const BRIDGE_BODY: &str = "A deep chasm bars the way to Ganon's Castle.\nThe power of the Sages may reveal a path across.";
 
 struct Count {
     text: String,
@@ -70,7 +70,7 @@ fn rainbow_bridge(g: Goal) -> Res<Quest> {
         tallies: c.tallies,
         any: Vec::new(),
         least: c.least,
-        objectives: vec![Objective { id: format!("{BRIDGE_ID}_Objective"), name: "Forge a Path Across".to_string(), heading: None, tasks: vec![Task::Counter { done: c.done, text: c.text }] }],
+        objectives: vec![Objective { id: format!("{BRIDGE_ID}_Objective"), name: "Reveal a Path Across".to_string(), heading: None, tasks: vec![Task::Counter { done: c.done, text: c.text }] }],
     })
 }
 
@@ -91,7 +91,7 @@ mod tests {
     use crate::key_log::quest::lower;
     use crate::settings::{Settings, Value};
 
-    const TEMPLE: &str = "Someone waits for Link within the Temple of Time.\nHe should return once his path is complete.";
+    const TEMPLE: &str = "Someone waits for the Hero within the Temple of Time.\nReturn there once the path is complete.";
     const SCENE: &str = "HavePlayedEvent.Dm_TimeTemple_0130";
     const CROSSED: &str = "HavePlayedEvent.GanonCastle_Adult_Field_Rainbow";
     const SIX: [&str; 6] = ["IsGet.Item_Medal_Fire", "IsGet.Item_Medal_Forest", "IsGet.Item_Medal_Light", "IsGet.Item_Medal_Shadow", "IsGet.Item_Medal_Spirit", "IsGet.Item_Medal_Water"];
@@ -173,7 +173,7 @@ mod tests {
 
     fn check_bridge(c: &Card, line: String) {
         assert_eq!((c.id.as_str(), c.kind, c.title.as_str()), ("OOTRR_RainbowBridge", Kind::Single, "Access Ganon's Castle"));
-        assert_eq!((c.body.as_str(), c.heading.as_str()), ("A deep chasm bars Link from Ganon's Castle.\nThe power of the Sages may forge a path across.", "Forge a Path Across"));
+        assert_eq!((c.body.as_str(), c.heading.as_str()), ("A deep chasm bars the way to Ganon's Castle.\nThe power of the Sages may reveal a path across.", "Reveal a Path Across"));
         assert_eq!(c.lines, [Line::Shown(line)]);
         assert_eq!(c.gates(), [ALWAYS]);
         assert_eq!((c.unlock.as_deref(), &c.done), (Some("OOTRR_Visited_GanonCastle"), &wants(CROSSED)));

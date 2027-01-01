@@ -1,4 +1,4 @@
-use std::collections::BTreeSet as BS;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Case, Cont, Entry, Event, Flow, Kind, Val};
@@ -83,14 +83,21 @@ pub fn log(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -> Res<Lo
         let n: usize = here + away.iter().filter(|(i, g)| *i == crate::gift_keys::Item::Small && *g == data).count();
         u32::try_from(n).unwrap_or(u32::MAX)
     };
-    let plan: Plan = Plan {
-        caps: PLACES.iter().filter_map(|x| x.logic.map(|l| (x.data, cap(x.data, l)))).collect(),
+    let caps: BM<&'static str, u32> = PLACES.iter().filter_map(|x| x.logic.map(|l| (x.data, cap(x.data, l)))).collect();
+    let silver: bool = !crate::slice::silver_rooms::swapped(seed).is_empty();
+    Ok(Log { cards: cards(&chosen(&seed.settings()?.settings, p, caps, silver)?)? })
+}
+
+fn chosen(s: &crate::settings::Settings, p: &crate::slice::support::Plan, mut caps: BM<&'static str, u32>, silver: bool) -> Res<Plan> {
+    caps.extend([quests::keys::hideout_cap(p.open.fortress)]);
+    Ok(Plan {
+        caps,
         souls: p.souls,
         lacs: p.lacs,
         bridge: p.rainbow,
-        silver: !crate::slice::silver_rooms::swapped(seed).is_empty(),
+        silver,
         tcg: p.tcg_keys,
-        hideout_keys: quests::keys::hideout_shuffled(&seed.settings()?.settings)?,
+        hideout_keys: quests::keys::hideout_shuffled(s)?,
         triforce: p.triforce.as_ref().map(|h| (h.goal, h.ganon)),
         trials: p.trials.required,
         time_door: p.door,
@@ -104,8 +111,7 @@ pub fn log(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -> Res<Lo
         shuffle_frog_songs: p.rewards.frog_songs,
         free_scarecrow: p.qol.free_scarecrow,
         enemy_souls: p.enemy_souls_mode,
-    };
-    Ok(Log { cards: cards(&plan)? })
+    })
 }
 
 pub fn row_id(q: &str) -> String {
@@ -263,8 +269,8 @@ fn check_flags(y: &Byml, cards: &[Card]) -> Res<()> {
         need.extend(tally::goal_name(t).into_iter().chain(t.flags.iter().cloned()));
     }
     for a in cards.iter().flat_map(|c| &c.any) {
-        tally::check(&l, &a.name, &a.flags)?;
-        need.extend(a.flags.iter().chain([&a.name]).cloned());
+        tally::check(&l, &a.name, &a.reads())?;
+        need.extend(a.reads().into_iter().chain([a.name.clone()]));
     }
     for a in cards.iter().flat_map(|c| &c.least) {
         tally::typed(&l, &a.name, &a.int, "Int")?;
@@ -637,7 +643,6 @@ pub fn stage_flows(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, 
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap as BM;
 
     use super::*;
     use crate::boss_souls::{Mode, MODES};
@@ -1075,6 +1080,7 @@ mod tests {
                 let mut st: State = State::new();
                 st.v.extend(v.iter().flat_map(|c| c.tallies[0].flags.iter().take(n)).map(|f| (hash_name(f), V::B(true))));
                 st.v.insert(hash_name("InsideGanonCastle_IsAllBarrierClear"), V::B(clear));
+                st.v.insert(hash_name("OOTRR_Visited_InsideGanonCastle"), V::B(true));
                 check_counts(&mut sims, "OOTRR_GreatFairies", &st, &[("OOTRR_Tally_Fairies", n as i64)], n == 6);
                 check_counts(&mut sims, "OOTRR_GanonTrials", &st, &[("OOTRR_Tally_Trials", n as i64)], clear);
             }
@@ -1106,7 +1112,70 @@ mod tests {
         }
     }
 
-    const UNLOCKS: [(&str, &[&str]); 5] = [
+    #[test]
+    fn feat_each_setting_the_quests_read_changes_the_cards() {
+        use crate::settings::{Settings, Value};
+        type Sets = Vec<(&'static str, Value)>;
+        let on = |k: &'static str| -> (&'static str, Value) { (k, Value::Bool(true)) };
+        let pick = |k: &'static str, v: &str| -> (&'static str, Value) { (k, Value::s(v)) };
+        let num = |k: &'static str, n: i64| -> (&'static str, Value) { (k, Value::Int(n)) };
+        let made = |sets: &Sets| -> Vec<Card> {
+            let (mut all, mut world): (Settings, Settings) = (Settings::default(), Settings::default());
+            for (k, v) in sets {
+                all.set(k, v.clone()).unwrap();
+                if *k != "shuffle_hideoutkeys" {
+                    world.set(k, v.clone()).unwrap();
+                }
+            }
+            let p: crate::slice::support::Plan = crate::slice::support::plan(&world).unwrap_or_else(|e| panic!("{sets:?}: {e}"));
+            cards(&chosen(&all, &p, BM::new(), p.silver).unwrap()).unwrap()
+        };
+        let lacs = |v: &str| -> (&'static str, Value) { pick("shuffle_ganon_bosskey", v) };
+        let hunt: Sets = vec![on("triforce_hunt"), num("triforce_count_per_world", 30), num("triforce_goal_per_world", 20)];
+        let rows: Vec<(Sets, (&'static str, Value))> = vec![
+            (vec![], pick("shuffle_boss_souls", "dungeons")),
+            (vec![], lacs("lacs_medallions")),
+            (vec![lacs("lacs_medallions")], num("lacs_medallions", 3)),
+            (vec![lacs(crate::lacs_key::VALUE)], num("lacs_rewards", 3)),
+            (vec![], pick("bridge", "medallions")),
+            (vec![pick("bridge", "medallions")], num("bridge_medallions", 3)),
+            (vec![pick("bridge", "dungeons")], num("bridge_rewards", 3)),
+            (vec![], on("shuffle_silver_rupees")),
+            (vec![], pick("shuffle_treasure_reward", crate::slice::treasure::KEYS)),
+            (vec![], pick("shuffle_hideoutkeys", "keysanity")),
+            (vec![pick("shuffle_hideoutkeys", "keysanity")], pick("gerudo_fortress", "fast")),
+            (vec![], on("triforce_hunt")),
+            (hunt.clone(), num("triforce_goal_per_world", 10)),
+            (hunt, on("triforce_hunt_ganon")),
+            (vec![], num("trials", 3)),
+            (vec![], on("skip_ganon_trials")),
+            (vec![], pick("door_of_time_condition", "open")),
+            (vec![pick("door_of_time_condition", "open")], on("shuffle_master_sword")),
+            (vec![], pick("shuffle_rewards", "off")),
+            (vec![], ("skip_epona_race", Value::Bool(false))),
+            (vec![], on("shuffle_cows")),
+            (vec![], on("adult_trade_shuffle")),
+            (vec![], on("skip_mask_quest")),
+            (vec![], on("shuffle_frog_songs")),
+            (vec![], on("free_scarecrow")),
+            (vec![], on("shuffle_enemy_souls")),
+            (vec![on("shuffle_enemy_souls")], pick("enemy_souls_mode", "regional")),
+        ];
+        let mut same: Vec<&str> = Vec::new();
+        for (base, set) in rows {
+            let name: &str = set.0;
+            if made(&base) == made(&[base.clone(), vec![set]].concat()) {
+                same.push(name);
+            }
+        }
+        assert!(same.is_empty(), "no quest changes with {same:?}");
+    }
+
+    const UNLOCKS: [(&str, &[&str]); 9] = [
+        ("MaskQuest", &["IsGet.Item_ZeldaLetter", "Market_HappyMaskShop_FirstTalk"]),
+        ("BigPoes", &["Market_Child_Firsttime_GotoAdult"]),
+        ("ZoraFrogs", &["OOTRR_Visited_ZoraRiver"]),
+        ("GanonTrials", &["OOTRR_Visited_InsideGanonCastle"]),
         ("MasterSword", &["OOTRR_Visited_TimeTemple"]),
         ("RainbowBridge", &["OOTRR_Visited_GanonCastle"]),
         ("SkulltulasCurse", &["GatheringTokenGold_FirstTalk"]),
@@ -1115,7 +1184,7 @@ mod tests {
     ];
 
     #[test]
-    fn feat_only_five_quests_hide_and_each_shows_with_its_first_visit_talk_or_find() {
+    fn feat_only_nine_quests_hide_and_each_shows_with_its_first_visit_talk_or_find() {
         use crate::flow_sim::{run::{End, Fin, Mach, Sim}, state::{State, V}};
         let Some(mut rf) = real() else { return };
         let v: Vec<Card> = everything();
@@ -1945,10 +2014,15 @@ mod tests {
         let old: Bf = game_flow(&mut rf, ARRIVE_FLOW);
         let mut b: Bf = old.clone();
         let seen: Vec<String> = visits::flags(&everything());
-        assert_eq!(seen, ["OOTRR_Visited_TimeTemple", "OOTRR_Visited_GanonCastle"]);
+        assert_eq!(seen, ["OOTRR_Visited_TimeTemple", "OOTRR_Visited_GanonCastle", "OOTRR_Visited_ZoraRiver", "OOTRR_Visited_InsideGanonCastle"]);
         assert_eq!(add_arrivals(&mut b, &entries, &seen).unwrap(), entries.len());
         let temple: [&str; 4] = ["Dm_SY_BancChangeArrive_Market", "Dm_SY_BancChangeArrive_Market_01", "Dm_SY_BancChangeArrive_Market_02", "Dm_SY_BancChangeArrive_Market_03"];
         let castle: [&str; 3] = ["Dm_SY_BancChangeArrive_GanonCastle_01", "Dm_SY_BancChangeArrive_GanonCastle_02", "GanonCastle_Adult_Field_Entry"];
+        let river: [&str; 5] =
+            ["Dm_SY_BancChangeArrive_ZoraRiver_01_Under", "ZoraRiver_ArriveFromLostWood", "ZoraRiver_ArriveFromZoraDomain", "Dm_SY_BancChangeArrive_HyruleField_03_Land", "Dm_SY_BancChangeArrive_LostWood_01"];
+        let inside: [&str; 1] = ["Dm_SY_BancChangeArrive_InsideGanonCastle_01"];
+        let groups: [(&str, &[&str]); 4] =
+            [("OOTRR_Visited_TimeTemple", &temple), ("OOTRR_Visited_GanonCastle", &castle), ("OOTRR_Visited_ZoraRiver", &river), ("OOTRR_Visited_InsideGanonCastle", &inside)];
         let mut marked: BS<&str> = BS::new();
         let (f, was): (&Flow, &Flow) = (flow_of(&b, ARRIVE_FLOW), flow_of(&old, ARRIVE_FLOW));
         for (e, o) in f.entries.iter().zip(&was.entries) {
@@ -1961,7 +2035,7 @@ mod tests {
             if let Kind::Action { next, actor, act, params: Some(p) } = &f.events[usize::from(e.main)].kind {
                 let a: &crate::bfevfl::Actor = &f.actors[usize::from(*actor)];
                 assert_eq!((a.name.as_str(), a.actions[usize::from(*act)].as_str()), ("GameDataActor", "EventTriggerSetGameDataBool"), "{}", e.name);
-                let name: &str = if temple.contains(&e.name.as_str()) { "OOTRR_Visited_TimeTemple" } else { "OOTRR_Visited_GanonCastle" };
+                let name: &str = groups.iter().find(|(_, g)| g.contains(&e.name.as_str())).unwrap().0;
                 assert_eq!(p.get("GameDataName"), Some(&Val::Str(name.to_string())), "{}", e.name);
                 assert_eq!(p.get("Value"), Some(&Val::Bool(0x8000_0001)), "{}", e.name);
                 marked.insert(&e.name);
@@ -1970,7 +2044,7 @@ mod tests {
             assert_eq!(f.events[usize::from(call)].kind, want, "{}", e.name);
             assert_eq!(e.subs, [o.subs.clone(), vec![call]].concat(), "{}", e.name);
         }
-        assert_eq!(marked, temple.into_iter().chain(castle).collect::<BS<&str>>());
+        assert_eq!(marked, groups.iter().flat_map(|(_, g)| g.iter().copied()).collect::<BS<&str>>());
         b.write_checked().unwrap();
         let once: Bf = b.clone();
         assert_eq!(add_arrivals(&mut b, &entries, &seen).unwrap(), 0);
@@ -1983,7 +2057,7 @@ mod tests {
     fn bug_the_visit_flags_are_saved_start_false_and_no_intro_skip_sets_them() {
         use crate::settings::{Settings, Value};
         use crate::start_state::Ops;
-        let ours: [&str; 2] = ["OOTRR_Visited_TimeTemple", "OOTRR_Visited_GanonCastle"];
+        let ours: [&str; 4] = ["OOTRR_Visited_TimeTemple", "OOTRR_Visited_GanonCastle", "OOTRR_Visited_ZoraRiver", "OOTRR_Visited_InsideGanonCastle"];
         let mut s: Settings = Settings::default();
         s.set("skip_intro", Value::Bool(true)).unwrap();
         s.set("skip_area_intros", Value::Bool(true)).unwrap();

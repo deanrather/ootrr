@@ -42,8 +42,8 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
     Ok(vec![Quest {
         id: ID.to_string(),
         name: "Silver Rupees".to_string(),
-        description: "Silver Rupees unseal hidden doors in Hyrule's dungeons.\nLink must gather every one that belongs to a room.".to_string(),
-        heading: Some("Sealed rooms across Hyrule:".to_string()),
+        description: "Silver Rupees unseal hidden paths across Hyrule.\nGather every Silver Rupee belonging to each challenge.".to_string(),
+        heading: Some("Silver Rupee challenges across Hyrule:".to_string()),
         intro: false,
         unlock: None,
         done_override: None,
@@ -94,8 +94,8 @@ mod tests {
     fn feat_each_silver_room_count_is_a_line_in_the_box_of_its_dungeon_card() {
         let v: Vec<Card> = made();
         assert_eq!(v.len(), 5);
-        assert!(v.iter().all(|c| !c.intro && c.body == "Silver Rupees unseal hidden doors in Hyrule's dungeons.\nLink must gather every one that belongs to a room."));
-        assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), (ID, Kind::Header, "Silver Rupees", "Sealed rooms across Hyrule:"));
+        assert!(v.iter().all(|c| !c.intro && c.body == "Silver Rupees unseal hidden paths across Hyrule.\nGather every Silver Rupee belonging to each challenge."));
+        assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), (ID, Kind::Header, "Silver Rupees", "Silver Rupee challenges across Hyrule:"));
         assert!(v[0].lines.is_empty());
         for (c, (id, name, rooms)) in v[1..].iter().zip(WANT) {
             assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str()), (id, Kind::Child, name, name));

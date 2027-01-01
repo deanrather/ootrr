@@ -1,11 +1,15 @@
 use crate::error::Res;
+use crate::key_log::any_of::AnyOf;
 use crate::key_log::at_least::AtLeast;
 use crate::key_log::card::number_tag;
 use crate::key_log::content::Plan;
 use crate::key_log::quest::{Objective, Quest, Task};
 use crate::key_log::tally::{tag, Tally};
+use crate::key_log::visits::ZORA_RIVER;
 use crate::qol::poe::COUNTER;
+use crate::sot_swap::TRAVELED;
 
+const MASKS_KNOWN: &str = "OOTRR_MaskQuest_Unlock_Exp";
 const POINTS: u16 = 1000;
 const ENOUGH: &str = "OOTRR_BigPoes_Goal_Exp";
 
@@ -29,7 +33,7 @@ const SONGS: [Line; 5] = [
 
 const BONOORU: [Line; 2] = [
     ("Play a song for Bonooru as a child", "SubEvent_GetScarecrow_IsAfter_PlayScarecrowSong_Exp"),
-    ("Play it for him again as an adult", "SubEvent_GetScarecrow_IsCompleted_Exp"),
+    ("Play Bonooru's song again as an adult", "SubEvent_GetScarecrow_IsCompleted_Exp"),
 ];
 
 const RANCH: [Line; 1] = [("Win Epona from Ingo", "Get_Epona_IsCompleted_Exp")];
@@ -56,31 +60,36 @@ fn single(id: &str, name: &str, description: &str, heading: &str, tasks: Vec<Tas
 
 fn big_poes() -> Res<Quest> {
     let points: Task = Task::Counter { done: Some(ENOUGH.to_string()), text: format!("Points: {} of {POINTS}", number_tag(COUNTER)?) };
-    let q: Quest = single("OOTRR_BigPoes", "Big Poes", "Big Poes wander the plains of Hyrule Field.\nLink can bottle them and bring them to the Ghost Shop.", "Ghost Shop", vec![points]);
-    Ok(Quest { least: vec![AtLeast::new(ENOUGH, COUNTER, POINTS)], ..q })
+    let q: Quest = single("OOTRR_BigPoes", "Big Poes", "Big Poes wander the plains of Hyrule Field.\nThe Hero can bottle them and bring them to the Ghost Shop.", "Ghost Shop", vec![points]);
+    Ok(Quest { unlock: Some(TRAVELED.to_string()), least: vec![AtLeast::new(ENOUGH, COUNTER, POINTS)], ..q })
+}
+
+fn mask_quest() -> Quest {
+    let q: Quest = single("OOTRR_MaskQuest", "Mask Quest", "The Happy Mask Shop hopes to bring smiles to Hyrule.\nThe Hero can help by finding a buyer for each mask.", "Masks to Sell", left(&MASKS));
+    Quest { unlock: Some(MASKS_KNOWN.to_string()), any: vec![AnyOf::new(MASKS_KNOWN, &["IsGet.Item_ZeldaLetter", "Market_HappyMaskShop_FirstTalk"])], ..q }
 }
 
 fn zora_frogs() -> Res<Quest> {
     let frogs_t: Tally = Tally { name: "ZoraFrogs".to_string(), flags: SONGS.map(|(_, f)| f.to_string()).to_vec(), goal: None };
     let heading: String = format!("Songs: {} of 5", tag(&frogs_t)?);
-    let q: Quest = single("OOTRR_ZoraFrogs", "Zora Frogs", "The frogs of Zora's River delight in ocarina melodies.\nLink can earn their gratitude by playing for them.", &heading, left(&SONGS));
-    Ok(Quest { tallies: vec![frogs_t], ..q })
+    let q: Quest = single("OOTRR_ZoraFrogs", "Zora Frogs", "The frogs of Zora's River delight in ocarina melodies.\nThe Hero can earn their gratitude by playing for them.", &heading, left(&SONGS));
+    Ok(Quest { unlock: Some(ZORA_RIVER.to_string()), tallies: vec![frogs_t], ..q })
 }
 
 pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
     let mut out: Vec<Quest> = Vec::new();
     if !p.skip_mask_quest {
-        out.push(single("OOTRR_MaskQuest", "Mask Quest", "The Happy Mask Shop hopes to bring smiles to Hyrule.\nLink can help by finding a buyer for each mask.", "Masks to Sell", left(&MASKS)));
+        out.push(mask_quest());
     }
     out.push(big_poes()?);
     if p.shuffle_frog_songs {
         out.push(zora_frogs()?);
     }
     if !p.free_scarecrow {
-        out.push(single("OOTRR_ScarecrowsSong", "Scarecrow's Song", "A scarecrow by Lake Hylia claims he never forgets a tune.\nLink can play him a melody of his own.", "Bonooru the Scarecrow", left(&BONOORU)));
+        out.push(single("OOTRR_ScarecrowsSong", "Scarecrow's Song", "A scarecrow by Lake Hylia claims he never forgets a tune.\nThe Hero can play him a melody of their own.", "Bonooru the Scarecrow", left(&BONOORU)));
     }
     if !p.skip_epona_race {
-        out.push(single("OOTRR_Epona", "Epona", "Ingo has claimed Lon Lon Ranch and holds Epona there.\nLink can challenge him to win her back.", "Lon Lon Ranch", left(&RANCH)));
+        out.push(single("OOTRR_Epona", "Epona", "Ingo has claimed Lon Lon Ranch and holds Epona there.\nThe Hero can challenge him to win her back.", "Lon Lon Ranch", left(&RANCH)));
     }
     Ok(out)
 }
@@ -107,16 +116,19 @@ mod tests {
         let got: Vec<(&str, &str, &str, &str)> = v.iter().map(|c| (c.id.as_str(), c.title.as_str(), c.body.as_str(), c.heading.as_str())).collect();
         let songs: String = format!("Songs: {} of 5", number_tag("OOTRR_Tally_ZoraFrogs").unwrap());
         let want: [(&str, &str, &str, &str); 5] = [
-            (ALL[0], "Mask Quest", "The Happy Mask Shop hopes to bring smiles to Hyrule.\nLink can help by finding a buyer for each mask.", "Masks to Sell"),
-            (ALL[1], "Big Poes", "Big Poes wander the plains of Hyrule Field.\nLink can bottle them and bring them to the Ghost Shop.", "Ghost Shop"),
-            (ALL[2], "Zora Frogs", "The frogs of Zora's River delight in ocarina melodies.\nLink can earn their gratitude by playing for them.", &songs),
-            (ALL[3], "Scarecrow's Song", "A scarecrow by Lake Hylia claims he never forgets a tune.\nLink can play him a melody of his own.", "Bonooru the Scarecrow"),
-            (ALL[4], "Epona", "Ingo has claimed Lon Lon Ranch and holds Epona there.\nLink can challenge him to win her back.", "Lon Lon Ranch"),
+            (ALL[0], "Mask Quest", "The Happy Mask Shop hopes to bring smiles to Hyrule.\nThe Hero can help by finding a buyer for each mask.", "Masks to Sell"),
+            (ALL[1], "Big Poes", "Big Poes wander the plains of Hyrule Field.\nThe Hero can bottle them and bring them to the Ghost Shop.", "Ghost Shop"),
+            (ALL[2], "Zora Frogs", "The frogs of Zora's River delight in ocarina melodies.\nThe Hero can earn their gratitude by playing for them.", &songs),
+            (ALL[3], "Scarecrow's Song", "A scarecrow by Lake Hylia claims he never forgets a tune.\nThe Hero can play him a melody of their own.", "Bonooru the Scarecrow"),
+            (ALL[4], "Epona", "Ingo has claimed Lon Lon Ranch and holds Epona there.\nThe Hero can challenge him to win her back.", "Lon Lon Ranch"),
         ];
         assert_eq!(got, want);
         let sung: Vec<String> = ["ZeldaLullaby", "EponaSong", "SariaSong", "SunSong", "TimeSong"].map(|s| format!("MiniGame_FrogTenors_{s}")).to_vec();
         assert_eq!(v[2].tallies, [Tally { name: "ZoraFrogs".to_string(), flags: sung, goal: None }]);
         assert!(v.iter().all(|c| c.kind == Kind::Single && !c.intro));
+        let unlocks: Vec<Option<&str>> = v.iter().map(|c| c.unlock.as_deref()).collect();
+        assert_eq!(unlocks, [Some("OOTRR_MaskQuest_Unlock_Exp"), Some("Market_Child_Firsttime_GotoAdult"), Some("OOTRR_Visited_ZoraRiver"), None, None]);
+        assert_eq!(v[0].any, [AnyOf::new("OOTRR_MaskQuest_Unlock_Exp", &["IsGet.Item_ZeldaLetter", "Market_HappyMaskShop_FirstTalk"])]);
     }
 
     #[test]
@@ -147,7 +159,7 @@ mod tests {
                 3,
                 &[
                     ("Play a song for Bonooru as a child", "SubEvent_GetScarecrow_IsAfter_PlayScarecrowSong_Exp"),
-                    ("Play it for him again as an adult", "SubEvent_GetScarecrow_IsCompleted_Exp"),
+                    ("Play Bonooru's song again as an adult", "SubEvent_GetScarecrow_IsCompleted_Exp"),
                 ],
             ),
             (4, &[("Win Epona from Ingo", "Get_Epona_IsCompleted_Exp")]),
