@@ -5,6 +5,7 @@ use crate::ainb::{audit, retitle, Ainb};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::dead_hand::{CLASS as SOLO_CLASS, MOB_CLASS};
 use crate::difficulty::ambush::{actor, floats, fresh, link};
+use crate::difficulty::darkness::{self as dk, Tier};
 use crate::difficulty::gates::{
     id_for, map_file, AREA_NODE, BOOL, CREATE, DELETE, GRAPH, HIT_NODE, INT, NAME, NODE, POINTER,
     RESPAWN, STR,
@@ -27,8 +28,8 @@ const OUTDOOR_FALLBACK: &str = "WorldMgr/ResEnvPalette/FixedField_Bluesky_3_Noon
 const HYRULE_FIELD_BASE: &str = "WorldMgr/ResEnvPalette/MainField_Bluesky_3_Noon.game__wm__ResEnvPalette.bgyml";
 const ENV_HOLD: &str = "HoldWmSetEnvPalette";
 const SEED: &str = "ootrr deadhand proximity darkness";
-const CHANGE_SPEED: i32 = 2;
-const ENV_PRIORITY: i32 = 2;
+const CHANGE_SPEED: i32 = 3;
+const ENV_PRIORITY: i32 = 3;
 const HALF_HEIGHT: f32 = 6.0;
 const DEAD: &str = "Dead";
 const ALIVE: &str = "Logic_Alive";
@@ -39,34 +40,29 @@ struct RingSpec {
     dungeon_t: f32,
     bgdif: f32,
     hemi: f32,
-    fog_rgb: f32,
+    ambient: f32,
+    fog_a: f32,
     fog_start: f32,
     fog_end: f32,
-    vf_near: f32,
-    vf_far: f32,
 }
 
 const RINGS: [RingSpec; 5] = [
-    RingSpec { radius: 30.0, dungeon_t: 0.20, bgdif: 0.35, hemi: 0.55, fog_rgb: 0.65, fog_start: 15.0, fog_end: 120.0, vf_near: 0.25, vf_far: 0.60 },
-    RingSpec { radius: 22.0, dungeon_t: 0.40, bgdif: 0.15, hemi: 0.38, fog_rgb: 0.48, fog_start: 8.0, fog_end: 65.0, vf_near: 0.60, vf_far: 1.40 },
-    RingSpec { radius: 15.0, dungeon_t: 0.60, bgdif: 0.11, hemi: 0.35, fog_rgb: 0.40, fog_start: 5.0, fog_end: 40.0, vf_near: 1.10, vf_far: 2.40 },
-    RingSpec { radius: 10.0, dungeon_t: 0.80, bgdif: 0.07, hemi: 0.30, fog_rgb: 0.32, fog_start: 3.5, fog_end: 30.0, vf_near: 1.50, vf_far: 3.00 },
-    RingSpec { radius: 5.0, dungeon_t: 1.00, bgdif: 0.04, hemi: 0.26, fog_rgb: 0.24, fog_start: 2.5, fog_end: 22.0, vf_near: 1.90, vf_far: 3.60 },
+    RingSpec { radius: 30.0, dungeon_t: 0.35, bgdif: 0.0, hemi: 0.08, ambient: 0.015, fog_a: 0.95, fog_start: 5.0, fog_end: 28.0 },
+    RingSpec { radius: 22.0, dungeon_t: 0.55, bgdif: 0.0, hemi: 0.05, ambient: 0.008, fog_a: 0.97, fog_start: 4.0, fog_end: 20.0 },
+    RingSpec { radius: 15.0, dungeon_t: 0.72, bgdif: 0.0, hemi: 0.03, ambient: 0.004, fog_a: 0.98, fog_start: 3.0, fog_end: 14.0 },
+    RingSpec { radius: 10.0, dungeon_t: 0.88, bgdif: 0.0, hemi: 0.01, ambient: 0.001, fog_a: 0.99, fog_start: 2.0, fog_end: 9.0 },
+    RingSpec { radius: 5.0, dungeon_t: 1.00, bgdif: 0.0, hemi: 0.0, ambient: 0.0, fog_a: 1.00, fog_start: 1.0, fog_end: 5.5 },
 ];
 
-const OUTDOOR_ZERO: [&str; 2] = ["BgDifIntensity", "SkySunColorIntensity"];
-const OUTDOOR_DIM: [&str; 5] = [
+const SUN: [&str; 2] = ["BgDifIntensity", "SkySunColorIntensity"];
+const SOFT: [&str; 5] = [
     "HemiLightIntensity",
     "SubCharaLightIntensity",
     "SkyLightBounceScale",
     "DirectionalLightBounceScale",
     "SkyLightAdhocScale",
 ];
-const OUTDOOR_FOG: [&str; 3] = [
-    "VolumeFogMainLightScale",
-    "VolumeFogProbeSkyLightScale",
-    "VolumeFogProbeBounceLightScale",
-];
+const AMBIENT: [&str; 1] = ["AmbientIntensity"];
 
 #[derive(Clone, Debug)]
 struct TargetActor {
@@ -231,34 +227,15 @@ fn resolve_field(orig: &BM<String, Byml>, name: &str, key: &str, depth: usize) -
     resolve_field(orig, &parent_entry_name(p), key, depth + 1)
 }
 
-fn scale_fog_color(n: &Node, f: f32) -> Option<Node> {
-    let Node::Map(m) = n else {
-        return None;
-    };
-    let mut out: Vec<(String, Node)> = Vec::with_capacity(m.len());
-    let mut hit: bool = false;
-    for (k, v) in m {
-        if matches!(k.as_str(), "R" | "G" | "B")
-            && let Node::F32(x) = v
-        {
-            out.push((k.clone(), Node::F32(*x * f)));
-            hit = true;
-        } else if k == "A" {
-            out.push((k.clone(), Node::F32(1.0)));
-        } else {
-            out.push((k.clone(), v.clone()));
-        }
-    }
-    if hit { Some(Node::Map(out)) } else { None }
+fn resolve_f32(orig: &BM<String, Byml>, name: &str, key: &str) -> Option<f32> {
+    resolve_field(orig, name, key, 0).and_then(|n| node_f32(&n))
 }
 
-fn set_nested_f32(orig: &BM<String, Byml>, base_name: &str, target: &mut Byml, pk: &str, sk: &str, val: f32) {
-    if target.root.get(pk).is_none() {
-        let base: Node = resolve_field(orig, base_name, pk, 0).unwrap_or_else(|| Node::Map(Vec::new()));
-        target.root.set(pk, base);
-    }
-    if let Some(sub) = target.root.get_mut(pk) {
-        sub.set(sk, Node::F32(val));
+fn dim(orig: &BM<String, Byml>, base_name: &str, target: &mut Byml, keys: &[&str], f: f32) {
+    for k in keys {
+        let want: f32 = resolve_f32(orig, base_name, k).unwrap_or(1.0) * f;
+        let now: f32 = target.root.get(k).and_then(node_f32).unwrap_or(want);
+        target.root.set(k, Node::F32(want.min(now)));
     }
 }
 
@@ -287,55 +264,39 @@ fn pick_base_palette(orig: &BM<String, Byml>, map: &str) -> String {
     OUTDOOR_FALLBACK.to_string()
 }
 
-fn build_tier_palette(orig: &BM<String, Byml>, base_name: &str, spec: &RingSpec) -> Res<Vec<u8>> {
-    let mut b: Byml = orig
+fn build_tier_palette(orig: &BM<String, Byml>, base_name: &str, map: &str, tier_idx: usize) -> Res<Vec<u8>> {
+    let spec: &RingSpec = &RINGS[tier_idx];
+    let base: &Byml = orig
         .get(base_name)
-        .ok_or_else(|| E::Msg(format!("deadhand darkness: missing base palette {base_name}")))?
-        .clone();
-    let bgdif: f32 = resolve_field(orig, base_name, "BgDifIntensity", 0)
-        .and_then(|n| node_f32(&n))
-        .unwrap_or(0.0);
-    let is_dungeon: bool = bgdif.abs() < 1e-4;
-    if is_dungeon {
-        if let Some(ev) = resolve_field(orig, base_name, "ExposureValue", 0).and_then(|n| node_f32(&n)) {
-            b.root.set("ExposureValue", Node::F32(ev * (1.0 + spec.dungeon_t)));
+        .ok_or_else(|| E::Msg(format!("deadhand darkness: missing base palette {base_name}")))?;
+    let cursed: Option<&Byml> = dk::palette_name(map, Tier::Super).and_then(|n| orig.get(&dk::palette_entry_path(&n)));
+    let mut b: Byml = match cursed {
+        Some(c) => c.clone(),
+        None => {
+            let mut c: Byml = base.clone();
+            dk::apply_factors(orig, base_name, &mut c, &dk::config()?.default.factors);
+            c
         }
-        for k in ["HemiLightIntensity", "AmbientIntensity", "SubCharaLightIntensity"] {
-            if let Some(v) = resolve_field(orig, base_name, k, 0).and_then(|n| node_f32(&n)) {
-                b.root.set(k, Node::F32(v * spec.hemi));
-            }
-        }
-    } else {
-        for k in OUTDOOR_ZERO {
-            if let Some(v) = resolve_field(orig, base_name, k, 0).and_then(|n| node_f32(&n)) {
-                b.root.set(k, Node::F32(v * spec.bgdif));
-            }
-        }
-        for k in OUTDOOR_DIM {
-            if let Some(v) = resolve_field(orig, base_name, k, 0).and_then(|n| node_f32(&n)) {
-                b.root.set(k, Node::F32(v * spec.hemi));
-            } else {
-                b.root.set(k, Node::F32(spec.hemi));
-            }
-        }
-        for k in OUTDOOR_FOG {
-            if let Some(v) = resolve_field(orig, base_name, k, 0).and_then(|n| node_f32(&n)) {
-                b.root.set(k, Node::F32(v * spec.fog_rgb));
-            }
-        }
-    }
-    if let Some(fc) = resolve_field(orig, base_name, "FogColor", 0)
-        && let Some(scaled) = scale_fog_color(&fc, spec.fog_rgb)
+    };
+    b.root.set("Name", Node::Str(tier_pal_name(map, tier_idx)));
+    let is_dungeon: bool = resolve_f32(orig, base_name, "BgDifIntensity").unwrap_or(0.0).abs() < 1e-4;
+    if is_dungeon
+        && let Some(ev) = resolve_f32(orig, base_name, dk::EXPOSURE)
     {
-        b.root.set("FogColor", scaled);
+        let want: f32 = ev + ev.abs() * spec.dungeon_t;
+        let now: f32 = b.root.get(dk::EXPOSURE).and_then(node_f32).unwrap_or(want);
+        b.root.set(dk::EXPOSURE, Node::F32(want.max(now)));
     }
+    dim(orig, base_name, &mut b, &SUN, spec.bgdif);
+    dim(orig, base_name, &mut b, &SOFT, spec.hemi);
+    dim(orig, base_name, &mut b, &AMBIENT, spec.ambient);
+    let mut color: Node = Node::Map(Vec::new());
+    for (k, v) in [("A", spec.fog_a), ("B", 0.0), ("G", 0.0), ("R", 0.0)] {
+        color.set(k, Node::F32(v));
+    }
+    b.root.set("FogColor", color);
     b.root.set("FogStart", Node::F32(spec.fog_start));
     b.root.set("FogEnd", Node::F32(spec.fog_end));
-    b.root.set("VolumeFogIsEnabled", Node::Bool(true));
-    b.root.set("VolumeFogEnableFog1", Node::Bool(true));
-    b.root.set("VolumeFogEnableFog2", Node::Bool(true));
-    set_nested_f32(orig, base_name, &mut b, "VolumeFogParams1", "NearDensity", spec.vf_near);
-    set_nested_f32(orig, base_name, &mut b, "VolumeFogParams2", "FarDensity", spec.vf_far);
     b.write()
 }
 
@@ -654,10 +615,10 @@ pub fn stage(rf: &mut Romfs, have: Have, outs: &mut Vec<Out>) -> Res<usize> {
 
     for (map, [ts, td, held]) in &mut per_map {
         let base_pal: String = pick_base_palette(&orig, map);
-        for (k, spec) in RINGS.iter().enumerate() {
+        for k in 0..RINGS.len() {
             let pname: String = tier_pal_name(map, k);
             let entry_name: String = format!("{PAL_DIR}{pname}{PAL_EXT}");
-            let data: Vec<u8> = build_tier_palette(&orig, &base_pal, spec)?;
+            let data: Vec<u8> = build_tier_palette(&orig, &base_pal, map, k)?;
             entries.retain(|e| e.name != entry_name);
             entries.push(Entry { name: entry_name, data });
         }
@@ -748,7 +709,7 @@ mod tests {
         let bad: Vec<String> = audit(&a);
         assert!(bad.is_empty(), "audit failed: {bad:?}");
         let bytes: Vec<u8> = a.write().unwrap();
-        assert_eq!(check_rings(&Ainb::parse(&bytes).unwrap()), BS::from(["Enemy_0".to_string()]));
+        assert_eq!(check_rings(&Ainb::parse(&bytes).unwrap(), 1), BS::from(["Enemy_0".to_string()]));
     }
 
     fn source(a: &Ainb, el: usize, name: &str) -> (usize, String) {
@@ -759,10 +720,10 @@ mod tests {
         (src, out)
     }
 
-    fn check_rings(a: &Ainb) -> BS<String> {
+    fn check_rings(a: &Ainb, n: usize) -> BS<String> {
         let from: usize = a.els.len() - (0..a.els.len()).rev().position(|i| a.el_name(i) == ENV_HOLD).unwrap();
-        let areas: Vec<usize> = (0..from).rev().filter(|&i| a.el_name(i) == AREA_NODE).take(RINGS.len()).collect();
-        assert_eq!(areas.len(), RINGS.len());
+        let areas: Vec<usize> = (0..from).rev().filter(|&i| a.el_name(i) == AREA_NODE).take(RINGS.len() * n).collect();
+        assert_eq!(areas.len(), RINGS.len() * n);
         let mut bodies: BS<String> = BS::new();
         for i in areas {
             let (src, out): (usize, String) = source(a, i, DELETE);
@@ -836,11 +797,141 @@ mod tests {
                 let path: String = format!("Logic/{}b", logic.rsplit('/').next().unwrap());
                 let a: Ainb = Ainb::parse(&outs.iter().find(|x| x.path == path).unwrap().z).unwrap();
                 assert!(audit(&a).is_empty());
-                assert_eq!(check_rings(&a), BS::from([id.to_string()]));
+                assert_eq!(check_rings(&a, 1), BS::from([id.to_string()]));
                 bound += 1;
             }
         }
         assert!(bound >= 2, "{bound} bound mobs seen");
+    }
+
+    fn hold_const(a: &Ainb, el: usize, name: &str) -> u32 {
+        u32::from_le_bytes(a.input(INT, a.find_in(el, INT, name).unwrap()).unwrap().val[..4].try_into().unwrap())
+    }
+
+    fn holds(a: &Ainb, pal: &str) -> Vec<(u32, u32)> {
+        (0..a.els.len())
+            .filter(|&i| a.el_name(i) == ENV_HOLD && a.in_str(i, "EnvPaletteResName").is_some_and(|s| s.contains(pal)))
+            .map(|i| (hold_const(a, i, "Priority"), hold_const(a, i, "ChangeSpeed")))
+            .collect()
+    }
+
+    fn palette_entries(rf: &mut Romfs, outs: &[Out]) -> BM<String, Vec<u8>> {
+        let z: &Out = outs.iter().find(|o| o.path == PALETTES).unwrap();
+        sarc::parse(&rf.zs.decompress(&z.z).unwrap()).unwrap().into_iter().map(|e| (e.name, e.data)).collect()
+    }
+
+    fn lum(b: &Byml, key: &str) -> f32 {
+        b.root.get(key).and_then(node_f32).unwrap_or_else(|| panic!("no {key}"))
+    }
+
+    fn check_palettes(map: &str, es: &BM<String, Vec<u8>>) {
+        let entry = |n: &str| -> Byml { Byml::parse(&es[&dk::palette_entry_path(n)]).unwrap() };
+        let curse: Byml = entry(&dk::palette_name(map, Tier::Super).unwrap());
+        let mut outer: Byml = curse.clone();
+        for (k, spec) in RINGS.iter().enumerate() {
+            let b: Byml = entry(&tier_pal_name(map, k));
+            let rgba: [f32; 4] = ["R", "G", "B", "A"].map(|c| b.root.get("FogColor").unwrap().get(c).and_then(node_f32).unwrap());
+            assert_eq!(rgba, [0.0, 0.0, 0.0, spec.fog_a], "{map} ring {k}");
+            assert!(lum(&b, "FogStart") < lum(&outer, "FogStart") && lum(&b, "FogEnd") < lum(&outer, "FogEnd"), "{map} ring {k}");
+            for key in SUN.iter().chain(&SOFT).chain(&AMBIENT) {
+                if let Some(was) = outer.root.get(key).and_then(node_f32) {
+                    assert!(lum(&b, key) <= was, "{map} ring {k}: {key} is brighter than the ring outside it");
+                }
+            }
+            for key in ["VolumeFogParams1", "VolumeFogParams2"] {
+                assert_eq!(b.root.get(key), curse.root.get(key), "{map} ring {k}: {key}");
+            }
+            outer = b;
+        }
+        assert_eq!((lum(&outer, "FogStart"), lum(&outer, "FogEnd")), (1.0, 5.5));
+        for key in SUN.iter().chain(&SOFT).chain(&AMBIENT) {
+            assert_eq!(lum(&outer, key), 0.0, "{map}: {key} at melee range");
+        }
+    }
+
+    #[test]
+    fn feat_rings_layer_on_the_extra_darkness_dead_hands_and_keep_its_palettes() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        assert_eq!((ENV_PRIORITY, CHANGE_SPEED), (3, 3));
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let (seed, level): (&str, i64) = ("rings", 10);
+        let p: dk::DarknessPlan = dk::plan(seed, level, dk::config().unwrap());
+        let mut notes: Vec<String> = Vec::new();
+        let mut outs: Vec<Out> = dk::stage(&mut rf, &none, seed, level, crate::enemy_souls::Mode::Off, &mut notes).unwrap();
+        let before: Vec<Out> = outs.clone();
+        let want: usize = p.maps.values().filter(|m| m.is_host).map(|m| m.dead_hands as usize).sum();
+        assert!(want > 0);
+        assert_eq!(stage(&mut rf, &none, &mut outs).unwrap(), want);
+
+        let pal_old: BM<String, Vec<u8>> = palette_entries(&mut rf, &before);
+        let pal_new: BM<String, Vec<u8>> = palette_entries(&mut rf, &outs);
+        assert!(pal_old.keys().any(|k| k.contains("OotrrDark_")));
+        for (k, v) in &pal_old {
+            assert_eq!(pal_new.get(k), Some(v), "{k} changed");
+        }
+        let pal_out: &Out = outs.iter().find(|o| o.path == PALETTES).unwrap();
+        assert_eq!(pal_out.old, rf.read_zs(PALETTES).unwrap().len());
+        crate::staging::once("rings", outs.iter().map(|o| o.path.as_str())).unwrap();
+
+        for mp in p.maps.values().filter(|m| m.is_host) {
+            let map: &str = &mp.map;
+            let path: String = map_file(map, "Static");
+            let y: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|o| o.path == path).unwrap().z).unwrap()).unwrap();
+            let bodies: BS<u64> = y.root.get("Actors").unwrap().as_arr().unwrap().iter().filter(|a| a.get("Gyaml").and_then(Node::as_str) == Some(MOB_CLASS)).filter_map(hash_of).collect();
+            assert_eq!(bodies.len(), mp.dead_hands as usize, "{map}");
+            let mut own: Vec<(&str, BS<String>)> = Vec::new();
+            for g in y.root.get("AiGroups").unwrap().as_arr().unwrap() {
+                let ids: BS<String> = g.get("References").and_then(Node::as_arr).unwrap_or(&[]).iter().filter(|r| matches!(r.get("Reference"), Some(Node::U64(h)) if bodies.contains(h))).filter_map(|r| r.get("Id").and_then(Node::as_str)).map(str::to_string).collect();
+                if !ids.is_empty() {
+                    own.push((g.get("Logic").unwrap().as_str().unwrap(), ids));
+                }
+            }
+            assert_eq!(own.len(), 1, "{map}: each Dead Hand keeps one controller");
+            let (logic, ids): &(&str, BS<String>) = &own[0];
+            let graph: String = format!("Logic/{}b", logic.rsplit('/').next().unwrap());
+            let a: Ainb = Ainb::parse(&outs.iter().find(|o| o.path == graph).unwrap().z).unwrap();
+            assert!(audit(&a).is_empty(), "{map}");
+            assert_eq!(&check_rings(&a, bodies.len()), ids, "{map}");
+            for id in ids {
+                let el: usize = body_node(&a, id).unwrap();
+                source(&a, el, CREATE);
+            }
+            let src: String = dk::dynamic::logic_paths(map).1;
+            let was: Ainb = Ainb::parse(&before.iter().find(|o| o.path == src).unwrap().z).unwrap();
+            for i in 0..was.els.len() {
+                assert_eq!(was.el_name(i), a.el_name(i), "{map}: curse element {i}");
+            }
+            let curse: Vec<(u32, u32)> = holds(&a, "OotrrDark_");
+            assert_eq!(curse, holds(&was, "OotrrDark_"), "{map}");
+            assert!(!curse.is_empty() && curse.iter().all(|c| c.0 < ENV_PRIORITY as u32), "{map}: {curse:?}");
+            assert_eq!(holds(&a, "OotrrDH_"), vec![(3, 3); RINGS.len()], "{map}");
+            check_palettes(map, &pal_new);
+        }
+    }
+
+    #[test]
+    fn feat_rings_are_black_without_extra_darkness_on_every_base_palette() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let orig: BM<String, Byml> = sarc::parse(&rf.read_zs(PALETTES).unwrap())
+            .unwrap()
+            .into_iter()
+            .filter(|e| e.name.starts_with(PAL_DIR) && e.name.ends_with(PAL_EXT))
+            .map(|e| (e.name, Byml::parse(&e.data).unwrap()))
+            .collect();
+        for map in ["HyruleField_Child", "DeathMountainTrail_Adult", "Market_Adult", "ShadowTemple", "DekuTree"] {
+            let base: String = pick_base_palette(&orig, map);
+            let b: Byml = Byml::parse(&build_tier_palette(&orig, &base, map, RINGS.len() - 1).unwrap()).unwrap();
+            let fog: [f32; 4] = ["R", "G", "B", "A"].map(|c| b.root.get("FogColor").unwrap().get(c).and_then(node_f32).unwrap());
+            assert_eq!(fog, [0.0, 0.0, 0.0, 1.0], "{map}");
+            assert_eq!((lum(&b, "FogStart"), lum(&b, "FogEnd")), (1.0, 5.5), "{map}");
+            for key in SUN.iter().chain(&SOFT).chain(&AMBIENT) {
+                assert_eq!(lum(&b, key), 0.0, "{map}: {key}");
+            }
+        }
     }
 
     #[test]

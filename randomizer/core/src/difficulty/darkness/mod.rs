@@ -967,7 +967,7 @@ fn set_nested(orig: &BM<String, Byml>, name: &str, target: &mut Byml, pk: &str, 
     }
 }
 
-fn apply_factors(orig: &BM<String, Byml>, name: &str, target: &mut Byml, factors: &BM<String, f32>) -> usize {
+pub(crate) fn apply_factors(orig: &BM<String, Byml>, name: &str, target: &mut Byml, factors: &BM<String, f32>) -> usize {
     let mut n: usize = 0;
     for (fk, fv) in factors {
         if (*fv - 1.0).abs() < 1e-6 {
@@ -1296,15 +1296,6 @@ pub fn stage(
         p.flags.len()
     ));
     Ok(outs)
-}
-
-pub fn map_names(seed: &str, level: i64) -> Res<BS<String>> {
-    if level <= 0 {
-        return Ok(BS::new());
-    }
-    let cfg: &Config = config()?;
-    let p: DarknessPlan = plan(seed, level, cfg);
-    Ok(p.maps.keys().cloned().collect())
 }
 
 pub fn planned_joints(seed: &str, level: i64) -> Res<Vec<(String, crate::enemy_rando::data::Age, [f64; 3], u32)>> {
