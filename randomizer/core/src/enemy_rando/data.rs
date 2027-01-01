@@ -304,6 +304,14 @@ impl Kind {
         self.needs.map(|n| Space { clear_radius: n.clear_radius.map(|r| r.max(fight)), ..n })
     }
 
+    pub(crate) fn climbs(&self) -> bool {
+        self.anchors.contains(&Anchor::Floor) && self.body.is_some_and(|b| b.rise > 0.0)
+    }
+
+    pub(crate) fn hangs(&self) -> bool {
+        self.anchors.iter().any(|a| matches!(a, Anchor::Wall | Anchor::Ceiling))
+    }
+
     pub fn heap(&self, enhanced: bool) -> u32 {
         self.enhanced_heap_bytes.filter(|_| enhanced).unwrap_or(self.heap_bytes)
     }
@@ -1207,10 +1215,23 @@ pub(crate) fn walled(k: &Kind, s: &Spot) -> bool {
     !holds && s.measured.as_ref().is_some_and(|m| m.kind != k.id && m.row.wall && m.row.front.is_none())
 }
 
+fn under_roof(k: &Kind, s: &Spot, scale: f64) -> bool {
+    let Some(m) = s.measured.as_ref() else {
+        return !k.climbs() || s.offers_from == OFFERS_FROM[2];
+    };
+    let swims: bool = wet(s) && k.anchors.iter().any(|a| matches!(a, Anchor::WaterSurface | Anchor::Underwater));
+    let asked: bool = if m.kind == k.id { scale > 1.0 && !m.inside && !k.hangs() } else { k.climbs() || swims };
+    let tall: Option<f64> = if k.anchors.contains(&Anchor::Air) { k.body.map(|b| b.height) } else { k.needs.and_then(|n| n.headroom) };
+    !asked || tall.is_some_and(|h| h * scale <= m.row.spot.roof() + ROUNDED)
+}
+
 pub fn fit_why(k: &Kind, s: Option<&Spot>, scale: f64) -> Result<(), W> {
     why_at(&k.anchors, k.room().as_ref(), k.enters_voids, k.enters_water, k.movement, s, scale)?;
     if s.is_some_and(|s| walled(k, s)) {
         return Err(W::FitWall);
+    }
+    if s.is_some_and(|s| !under_roof(k, s, scale)) {
+        return Err(W::FitTall);
     }
     match s.and_then(|s| hover(k, s, scale)).zip(k.body) {
         Some(((up, roof), b)) if up + b.height * scale > roof + ROUNDED => Err(W::FitTall),
@@ -1612,6 +1633,14 @@ mod tests {
             println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| resolve_spot(k, p, 1.0).is_some()).count(), open.len());
         }
         assert_eq!(scoped, 1091);
+    }
+
+    #[test]
+    fn bug_an_enemy_that_climbs_is_let_into_a_region_nobody_measured() {
+        let k: &Kind = data().unwrap().kind("Enemy_Peahat").unwrap();
+        let region: Spot = spot_of(Anchor::Floor, Some(9.0), Some(100.0), None);
+        assert_eq!(fit_why(k, Some(&region), 1.0), Err(W::FitTall));
+        assert_eq!(fit_why(k, Some(&Spot { offers_from: OFFERS_FROM[2].to_string(), ..region }), 1.0), Ok(()));
     }
 
     #[test]

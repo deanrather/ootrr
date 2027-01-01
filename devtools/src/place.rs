@@ -5,6 +5,7 @@ use std::path::Path as P;
 use ootrr_core::byml::Node;
 use ootrr_core::difficulty::extras;
 use ootrr_core::enemy_rando::data::{self as ed, Kind};
+use ootrr_core::enemy_rando::point_spot::r3;
 use ootrr_core::error::Res;
 use ootrr_core::json::Json;
 use ootrr_web::body;
@@ -15,7 +16,7 @@ use crate::crowd::{self as ec, MAX_KINDS as MK};
 use crate::horde::room_near;
 use crate::land::Land;
 use crate::library::Library;
-use crate::one_spot::{alt_spot_for, r3, spot_for};
+use crate::one_spot::{alt_spot_for, spot_for};
 
 const FAR: f64 = 1.0e6;
 
@@ -131,15 +132,17 @@ fn rooms_of(lib: &mut Library, land: &Land) -> Res<Vec<([f32; 3], i32)>> {
 }
 
 pub fn measure_floor(lib: &mut Library, variant: &str, at: [f64; 3], parent_spot: Option<&Json>) -> Res<Json> {
-    let land: Land = Land::of(lib, variant)?;
+    let mut land: Land = Land::of(lib, variant)?;
+    land.near(lib, at[0], at[2]);
     let p: [f32; 3] = [at[0] as f32, at[1] as f32, at[2] as f32];
-    Ok(alt_spot_for(p, land.nav.as_ref(), parent_spot))
+    Ok(alt_spot_for(p, land.nav.as_ref(), &land.solid, parent_spot))
 }
 
 pub fn measure(lib: &mut Library, variant: &str, k: &Kind, at: [f64; 3]) -> Res<(Option<Json>, Option<i32>)> {
-    let land: Land = Land::of(lib, variant)?;
+    let mut land: Land = Land::of(lib, variant)?;
+    land.near(lib, at[0], at[2]);
     let p: [f32; 3] = [at[0] as f32, at[1] as f32, at[2] as f32];
-    let spot: Option<Json> = spot_for(k, p, land.nav.as_ref());
+    let spot: Option<Json> = spot_for(k, p, land.nav.as_ref(), &land.solid);
     let rooms: Vec<([f32; 3], i32)> = rooms_of(lib, &land)?;
     Ok((spot, room_near(&rooms, p)))
 }
@@ -280,7 +283,7 @@ mod tests {
     #[test]
     fn the_record_has_the_fields_the_generator_writes_and_a_hand_origin() {
         let c: Click = Click { variant: "KokiriForest_Child".into(), kind: "Enemy_Keese".into(), at: [9.0, 9.0, 9.0], normal: None, turn: None };
-        let spot: Json = spot_for(kind_of("Enemy_Keese").unwrap(), [1.0, 2.0, -3.25], None).unwrap();
+        let spot: Json = spot_for(kind_of("Enemy_Keese").unwrap(), [1.0, 2.0, -3.25], None, &crate::solid::Solid::default()).unwrap();
         let p: Put = Put { at: [1.00049, 2.0, -3.25], rot_y: 0.0 };
         let r: Json = record(&c, &p, "KokiriForest", "child", spot, Some(3));
         let keys: Vec<&str> = match &r {
@@ -328,6 +331,20 @@ mod tests {
         assert_eq!(parse(&n).unwrap().normal, Some([0.0, 0.0, -1.0]));
         for b in [r#"{"map":"M","kind":"K","pos":[1,2,3],"normal":[0,0]}"#, r#"{"map":"M","kind":"K","pos":[1,2,3],"normal":[0,0,0.01]}"#, r#"{"map":"M","kind":"K","pos":[1,2,3],"normal":"up"}"#] {
             assert_eq!(parse(&ootrr_core::json::parse(b).unwrap()).err().map(|f| f.status), Some(400), "{b}");
+        }
+    }
+
+    #[test]
+    fn bug_an_enemy_placed_by_hand_is_offered_more_height_than_the_ice_cavern_has() {
+        let Some(mut lib): Option<Library> = std::env::var("OOTRR_ROMFS").ok().and_then(|r| Library::open(crate::files::Files::folder(P::new(&r)).unwrap(), Vec::new()).ok()) else {
+            return;
+        };
+        let at: [f64; 3] = [29.25, 103.16, -61.75];
+        let head = |s: &Json| -> f64 { s.get("offers").and_then(Json::as_arr).unwrap()[0].get("headroom").and_then(Json::as_f64).unwrap() };
+        let own: Json = measure(&mut lib, "IceCavern", kind_of("Enemy_Freezard").unwrap(), at).unwrap().0.unwrap();
+        let alt: Json = measure_floor(&mut lib, "IceCavern", at, None).unwrap();
+        for s in [&own, &alt] {
+            assert!((head(s) - 4.51).abs() < 0.1, "{}", head(s));
         }
     }
 

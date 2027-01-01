@@ -641,7 +641,7 @@ mod tests {
         assert!(mine.len() > 100, "{}", mine.len());
         let bad: Vec<String> = mine.iter().filter_map(|r| Some(check(&site, d, r).0).filter(|v| v.codes.iter().any(|c| *c != UNREAD)).map(|v| format!("{:?} {} {:?}", r.fill, r.p.id, v.codes))).collect();
         assert!(bad.is_empty(), "{} of {}: {:?}", bad.len(), mine.len(), bad.iter().take(5).collect::<Vec<&String>>());
-        assert!(mine.iter().all(|r| r.p.age == Age::Adult || d.kind(plan::extra_kind_remap(&r.p.kind)).is_none_or(|k| !k.anchors.contains(&Anchor::Underwater))));
+        assert!(mine.iter().all(|r| r.p.age == Age::Adult || r.p.spot.as_ref().is_none_or(|s| !s.offers.iter().any(|o| o.anchor == Anchor::Underwater))));
     }
 
     #[test]

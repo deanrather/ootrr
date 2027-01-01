@@ -11,6 +11,8 @@ pub const SLOPE_MAX: f64 = 40.0;
 pub const DROP_MAX: f64 = 12.0;
 pub const NO_CEILING: f64 = 30.0;
 pub const HAZARD_GAP: f64 = 1.0;
+const CLEAR_TOP: f64 = 1.3;
+const RING_ROUND: f64 = 0.01;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Group {
@@ -50,6 +52,7 @@ struct Need {
     r: f64,
     h: f64,
     lift: f64,
+    body: f64,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -112,10 +115,16 @@ fn refusal(seen: &[Look]) -> W {
     order.iter().find(|(l, _)| seen.contains(l)).map_or(W::FitWide, |(_, w)| *w)
 }
 
+fn overhung(row: &Row, q: &Pt, n: Need) -> bool {
+    let low = |c: &Pt| -> bool { c.y.zip(c.head).zip(q.y).is_some_and(|((y, head), on)| head < NO_CEILING && y + head - on < n.h) };
+    n.h > CLEAR_TOP && std::iter::once(&row.spot).chain(row.ring.iter()).any(|c| low(c) && (c.x - q.x).hypot(c.z - q.z) <= 2.0 * n.body + RING_ROUND)
+}
+
 fn ground(row: &Row, n: Need, rooted: bool, reached: bool) -> Result<Pose, W> {
     let mut seen: Vec<Look> = Vec::new();
     for (i, q) in std::iter::once(&row.spot).chain(row.ring.iter()).enumerate() {
         match ground_look(q, i == 0 && !reached, n) {
+            Look::Holds if overhung(row, q, n) => seen.push(Look::Low),
             Look::Holds => {
                 let (Some(y), Some(drop)) = (q.y, q.drop) else {
                     continue;
@@ -205,13 +214,16 @@ fn today(k: &Kind, p: &Pl, row: &Row, scale: f64, on_ground: bool) -> Result<Pos
     fit_why(k, p.spot.as_ref(), scale).map(|()| Pose { pos, group: Group::Today })
 }
 
-fn off_wall(k: &Kind, p: &Pl, row: &Row, s: &Spot, scale: f64) -> Result<Pose, W> {
+fn off_wall(k: &Kind, p: &Pl, row: &Row, s: &Spot, scale: f64, tall: f64) -> Result<Pose, W> {
     let o: Open = opening(k, s).filter(|o| (o.pos[0] - p.pos[0]).hypot(o.pos[2] - p.pos[2]) >= f64::from(WALL_OUT)).ok_or(W::FitWall)?;
     if guarded(p) {
         return Err(W::PointStand);
     }
     if row.spot.hazard.is_some() {
         return Err(W::PointHazard);
+    }
+    if o.space.headroom.is_none_or(|h| h < tall) {
+        return Err(W::FitTall);
     }
     fit_why(k, Some(s), scale).map(|()| Pose { pos: [o.pos[0], o.pos[1] + k.ground_lift.unwrap_or(0.0), o.pos[2]], group: Group::Today })
 }
@@ -301,9 +313,9 @@ pub fn pose(k: &Kind, p: &Pl, row: &Row, scale: f64) -> Result<Pose, W> {
     if k.enters_water == Some(true) && s.water_near == Some(true) {
         return Err(W::FitWater);
     }
-    let n: Need = Need { r: r * scale, h: h * scale, lift: k.ground_lift.unwrap_or(0.0) };
+    let n: Need = Need { r: r * scale, h: h * scale, lift: k.ground_lift.unwrap_or(0.0), body: k.body.map_or(0.0, |b| b.radius) * scale };
     if row.wall {
-        return off_wall(k, p, row, s, scale);
+        return off_wall(k, p, row, s, scale, n.h);
     }
     if row.spot.y.is_none() {
         return if on_ground { Err(W::NoFloor) } else { hanging(p, row, s, n) };
@@ -550,6 +562,41 @@ mod tests {
         assert_eq!(go(&k, &p, &row(spot_pt(0.0, 3.0, 0.5), ring.clone())), Ok(Pose { pos: [12.0, 5.0, 20.0], group: Group::Moved }));
         assert_eq!(go(&k, &p, &row(spot_pt(0.0, 3.0, 0.5), vec![])), Err(W::FitWide));
         assert_eq!(go(&k, &p, &row(spot_pt(0.0, 1.9, 5.0), vec![])), Err(W::FitTall));
+    }
+
+    #[test]
+    fn bug_a_wide_enemy_climbs_into_an_overhang_beside_its_spot() {
+        let (d, rows): (&crate::enemy_rando::data::Data, &std::collections::HashMap<String, Row>) = (data().unwrap(), points().unwrap());
+        let k: &Kind = d.kind("Enemy_Peahat_AircraftCarrier").unwrap();
+        let old: [(&str, usize); 8] = [("ea66f974ac4befe9", 2), ("b021ac9a3f867105", 0), ("9184f95e5bf47ddf", 4), ("6fdfdaf6d2d89d79", 0), ("fc0e11f3bbc80a83", 5), ("0d91c16e19a8d11e", 0), ("abf57f930bd44998", 0), ("ac338ad970a45bb5", 5)];
+        let mut moved: usize = 0;
+        for (id, i) in old {
+            let r: &Row = &rows[id];
+            let was: &Pt = std::iter::once(&r.spot).chain(r.ring.iter()).nth(i).unwrap();
+            let got: Result<Pose, W> = pose(k, d.placement(id).unwrap(), r, 1.0);
+            println!("OVERHANG {id}: {got:?}");
+            assert!(got.is_err() || got.is_ok_and(|q| (q.pos[0], q.pos[2]) != (was.x, was.z)), "{id} still under its overhang: {got:?}");
+            moved += usize::from(got.is_ok());
+        }
+        assert_eq!(moved, 3);
+    }
+
+    #[test]
+    fn bug_a_jumping_enemy_sent_off_a_wall_hits_the_ceiling_of_the_opening() {
+        let d: &crate::enemy_rando::data::Data = data().unwrap();
+        let p: &Pl = d.placement("282f9be0f907855f").unwrap();
+        for id in ["Enemy_Stalfos", "Enemy_Stalfos_Weak", "Enemy_Lizalfos"] {
+            assert_eq!(pose_for(d.kind(id).unwrap(), p, 1.0), Err(W::FitTall), "{id}");
+        }
+        assert!(pose_for(d.kind("Enemy_Gohma_Larva").unwrap(), p, 1.0).is_ok());
+    }
+
+    #[test]
+    fn bug_an_octorok_has_its_top_in_the_ceiling_of_a_low_pool() {
+        let d: &crate::enemy_rando::data::Data = data().unwrap();
+        for id in ["5b4d7f534d24e364", "d38e5ac16ec2ed55"] {
+            assert_eq!(pose_for(d.kind("Enemy_Octorok").unwrap(), d.placement(id).unwrap(), 1.0), Err(W::FitTall), "{id}");
+        }
     }
 
     #[test]

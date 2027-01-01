@@ -1,9 +1,9 @@
 use ootrr_core::enemy_rando::data::{self as ed, Anchor, Kind};
+use ootrr_core::enemy_rando::point_spot::r3;
 use ootrr_core::json::Json;
 
 use crate::body::{HIDDEN, MOVES, VOID};
 use crate::mat::{V3, add, dot, mul};
-use crate::one_spot::r3;
 use crate::rules::{STEP, around};
 use crate::solid::{Hit, Solid, stops};
 use crate::sound::{self, FLAT, Found, Site, Stand};

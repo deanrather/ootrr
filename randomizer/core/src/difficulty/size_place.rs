@@ -7,7 +7,7 @@ use crate::difficulty::ambush::floats;
 use crate::difficulty::extras::{files, pos, raw, EXT};
 use crate::difficulty::size_clone::{self as sc, GlobalScale};
 use crate::difficulty::size_data::{sized_actor_name, SizeSpec, SizeTable, Tier};
-use crate::enemy_rando::data::{resolve_spot, sunk, Data, Kind, Placement, Source as Src};
+use crate::enemy_rando::data::{fits_at, resolve_spot, sunk, Data, Kind, Placement, Source as Src};
 use crate::enemy_rando::plan::{names, present, Add, Pick};
 use crate::custom_enemies::moblin_spear as rl;
 use crate::difficulty::encounters::HAND;
@@ -60,7 +60,7 @@ fn posed(k: &Kind, p: &Placement) -> bool {
 
 fn size_fits(k: &Kind, p: &Placement, s: f64) -> bool {
     if !posed(k, p) {
-        return resolve_spot(k, p, s).is_some();
+        return if s > 1.0 { fits_at(k, p.spot.as_ref(), s) } else { resolve_spot(k, p, s).is_some() };
     }
     let got: Option<[f64; 3]> = pose_for(k, p, s).ok().map(|q| q.pos);
     let tied: bool = rl::walks(k) || origin(&k.id) == HAND;
@@ -266,7 +266,7 @@ mod tests {
     use crate::difficulty::size_clone::{damage_of, life_of, speed_of};
     use crate::difficulty::size_data::table;
     use crate::difficulty::stats;
-    use crate::enemy_rando::data::{self as ed, fits_at, Anchor, Spot};
+    use crate::enemy_rando::data::{self as ed, Anchor, Spot};
     use crate::enemy_rando::plan;
     use crate::enemy_rando::swap_mix::Mix;
 
@@ -316,6 +316,19 @@ mod tests {
         let none: Placement = with(Some(tight(k, xs * 0.5)));
         assert!(fitting_tiers_on(k, &none, t).is_empty() && !any_fits_on(k, &none, t));
         assert!(fitting_tiers_on(k, &with(None), t).is_empty());
+    }
+
+    #[test]
+    fn bug_an_enemy_grown_at_its_own_place_has_its_top_in_the_ceiling() {
+        let tiers = |id: &str| -> Vec<Tier> {
+            let p: &Placement = d().placement(id).unwrap();
+            fitting_tiers_on(d().kind(&p.kind).unwrap(), p, sizes())
+        };
+        for id in ["2a55e12582d46ba5", "b75cae697b188ace"] {
+            let got: Vec<Tier> = tiers(id);
+            assert!(got.contains(&Tier::M) && !got.contains(&Tier::Xl), "{id}: {got:?}");
+        }
+        assert!(tiers("27cbb357d566f0a0").contains(&Tier::Xl), "a statue's own head is taken for a ceiling");
     }
 
     #[test]

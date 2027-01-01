@@ -1209,14 +1209,36 @@ mod tests {
                 let (q, alt): (ps::Pose, Option<&ed::AltSpot>) = ps::seat(k, p, 1.0).unwrap();
                 let there: f64 = match (alt, crate::enemy_rando::points::points().unwrap().get(&p.id)) {
                     (Some(a), _) => a.spot.offers.iter().filter_map(|o| o.space.headroom).fold(0.0, f64::max),
-                    (None, Some(r)) if q.group != ps::Group::Today => std::iter::once(&r.spot).chain(r.ring.iter()).find(|c| c.x == q.pos[0] && c.z == q.pos[2]).and_then(|c| c.head).unwrap(),
-                    _ => room,
+                    (None, None) => {
+                        assert_eq!(p.spot.as_ref().unwrap().offers_from, "point", "{}: a region nobody measured", p.id);
+                        room
+                    }
+                    (None, Some(r)) if q.group == ps::Group::Today => p.spot.as_ref().and_then(|s| s.nearest_open).and_then(|o| o.space.headroom).unwrap_or(0.0).min(r.spot.roof()),
+                    (None, Some(r)) => std::iter::once(&r.spot).chain(r.ring.iter()).find(|c| c.x == q.pos[0] && c.z == q.pos[2]).and_then(|c| c.head).unwrap(),
                 };
                 assert!(there >= 12.0, "{} has {there} m of room where {} stands", p.id, k.id);
             }
         }
         println!("PEAHAT-FIT places with under 12 m of room: {low}");
         assert!(low > 100);
+        let fills: Vec<Placement> = (0..ed::extra_fill_count()).flat_map(|i| ed::extra_fill(i).unwrap()).collect();
+        let extras: Vec<&Placement> = fills.iter().chain(d.placements.iter().filter(|p| p.source == Source::Extra)).collect();
+        for id in ["Enemy_Peahat", "Enemy_Peahat_AircraftCarrier"] {
+            let k: &Kind = d.kind(id).unwrap();
+            let mut open: [usize; 2] = [0; 2];
+            for p in extras.iter().filter(|p| p.kind != id) {
+                let s: &ed::Spot = p.spot.as_ref().unwrap();
+                let roof: f64 = s.measured.as_ref().map_or(f64::INFINITY, |m| m.row.spot.roof());
+                let want: bool = roof >= 12.0 && s.offers.iter().any(|o| o.anchor == ed::Anchor::Floor && o.space.headroom >= Some(12.0) && o.space.clear_radius >= Some(1.5));
+                assert!(want || !ed::fits_at(k, Some(s), 1.0), "{} ({}) takes {id} under {roof} m", p.id, p.map);
+                open[usize::from(s.measured.is_some())] += usize::from(ed::fits_at(k, Some(s), 1.0));
+            }
+            println!("PEAHAT-FIT {id}: {} unmeasured and {} measured extras take it", open[0], open[1]);
+            assert!(open[0] > 1000, "{id} at {open:?} extras");
+        }
+        let gate: &Placement = d.placement("extra/gate/09/0").unwrap();
+        let s: ed::Spot = ed::Spot { offers: vec![ed::Offer { anchor: ed::Anchor::Floor, space: ed::Space { clear_radius: Some(9.0), headroom: Some(12.0) } }], ..gate.spot.clone().unwrap() };
+        assert_eq!(ed::fit_why(d.kind("Enemy_Peahat").unwrap(), Some(&s), 1.0), Err(crate::enemy_rando::swap_why::Why::FitTall));
         for id in ["2aeff97ee0b5388c", "fc29187ae9e8945e"] {
             let p: &Placement = d.placement(id).unwrap();
             for k in ["Enemy_Peahat", "Enemy_Peahat_AircraftCarrier"] {
