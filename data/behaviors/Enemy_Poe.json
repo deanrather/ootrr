@@ -39,7 +39,7 @@
         "donor_projectile": "PoeHyrule_Bullet_FireBall",
         "slot": "WispBolt",
         "bone": "Weapon_R",
-        "charge": 36,
+        "charge": 48,
         "charge_as": "Attack",
         "speed": 10.0,
         "recovery": 48,
@@ -61,36 +61,12 @@
         "donor_actor": "Twinrova_Bullet_FireBeam",
         "donor_projectile": "Twinrova_Bullet_FireField",
         "slot": "SoulPyre",
-        "charge": 40,
+        "charge": 48,
         "charge_as": "Attack",
         "life": 120,
         "recovery": 48,
         "recover_as": "Wait",
         "damage": 4,
-        "in_action_root": true
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "spectral_hex",
-      "card": "overhead_strike",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "SpectralHex",
-        "chance": 20,
-        "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
-        "donor_projectile": "PhantomGanon_Bullet_Thunder",
-        "slot": "SpectralHex",
-        "tell_as": "Attack",
-        "tell_frames": 48,
-        "fire_at": 36,
-        "height": 3.5,
-        "drop_speed": 10.0,
-        "damage": 4,
-        "recovery": 48,
-        "recover_as": "Wait",
-        "anchor": "target",
-        "spare_enemies": true,
         "in_action_root": true
       }
     }
