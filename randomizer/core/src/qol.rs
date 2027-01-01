@@ -214,8 +214,8 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let dampe_day: bool = flag(dampe_day::SETTING);
     let gear_cycle: bool = true;
     let low_health: bool = flag(low_health::SETTING);
-    let enemy_health_bars: crate::enemy_health_bars::Mode = crate::enemy_health_bars::read(s, bad);
     let quick_swap_hud: bool = flag(quick_swap_hud::SETTING);
+    let enemy_health_bars: crate::enemy_health_bars::Mode = crate::enemy_health_bars::read(s, bad);
     let navi: navi_return::Mode = match s.text(NAVI) {
         Ok("off") => navi_return::Mode::Off,
         Ok("dungeons") => navi_return::Mode::Dungeons,
