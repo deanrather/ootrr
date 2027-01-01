@@ -26,7 +26,7 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
     Ok(vec![Quest {
         id: ID.to_string(),
         name: "Trading".to_string(),
-        description: "Folks across Hyrule are searching for rare keepsakes.\nLink can pass each one along to the one who needs it.".to_string(),
+        description: "Folks across Hyrule are searching for rare keepsakes.\nThe Hero can pass each one to the one who needs it.".to_string(),
         heading: None,
         intro: false,
         unlock: Some(unlock_exp(ID)),
@@ -53,7 +53,7 @@ mod tests {
         let v: Vec<Card> = made(true);
         let [c] = v.as_slice() else { panic!("{} cards", v.len()) };
         assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str(), c.intro), ("OOTRR_Trading", Kind::Single, "Trading", "Hyrule's Keepsakes", false));
-        assert_eq!(c.body, "Folks across Hyrule are searching for rare keepsakes.\nLink can pass each one along to the one who needs it.");
+        assert_eq!(c.body, "Folks across Hyrule are searching for rare keepsakes.\nThe Hero can pass each one to the one who needs it.");
         let line = |what: &str, int: &str| -> Line { Line::Shown(format!("{what}: {} of 10", number_tag(int).unwrap())) };
         assert_eq!(c.lines, [line("Discovered", "OOTRR_Tally_TradeFound"), line("Gifted", "OOTRR_Tally_TradeGiven")]);
         assert_eq!(ITEMS.map(flag).as_slice(), flags());

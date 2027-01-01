@@ -23,7 +23,7 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
     Ok(vec![Quest {
         id: ID.to_string(),
         name: "Cows".to_string(),
-        description: "Cows across Hyrule have more than milk to share.\nA familiar melody may win their favor.".to_string(),
+        description: "Cows across Hyrule have more than milk to share.".to_string(),
         heading: None,
         intro: false,
         unlock: None,
@@ -53,7 +53,7 @@ mod tests {
             let v: Vec<Card> = lower(&quests(&Plan { cows, cows_other, ..Plan::default() }).unwrap()).unwrap();
             let [c] = v.as_slice() else { panic!("{} cards", v.len()) };
             assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str(), c.intro), ("OOTRR_Cows", Kind::Single, "Cows", "Friendly Cows", false));
-            assert_eq!(c.body, "Cows across Hyrule have more than milk to share.\nA familiar melody may win their favor.");
+            assert_eq!(c.body, "Cows across Hyrule have more than milk to share.");
             let n: usize = want.len();
             assert_eq!(c.lines, [Line::Shown(format!("Cows: {} of {n}", number_tag("OOTRR_Tally_Cows").unwrap()))]);
             let flags: Vec<String> = want.iter().map(|x| format!("HavePlayedEvent.Dm_StaffCredit_00{x}")).collect();
