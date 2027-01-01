@@ -230,7 +230,6 @@ fn build_for_held(
     let b: Built = crate::slice::silver_gems::after(&seed, romfs, b)?;
     let b: Built = crate::shelf::seed::after(&seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::open_world::zelda::after_egg_shop(&seed, romfs, b)?;
-    let b: Built = crate::agony_stone::after(&seed, romfs, b, behaviors.treasure_gem)?;
     let b: Built = crate::prize_text::show::after(&seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::frost::after(&cold, &seed.seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::giver_test::story::after(&seed, romfs, load, mod_name, host, b)?;
@@ -321,7 +320,9 @@ pub fn build_data_held_with(
     let d: Data = crate::bombchu_bag::pool::with(crate::slice::treasure::with(d, p.treasure), p.bag);
     let d: Data = crate::slice::tcg_keys::with(d, p.tcg_keys);
     let d: Data = crate::agony_stone::with(crate::child_wallet::with(d, p.child_wallet), p.agony);
-    let gem: bool = p.agony || behaviors.treasure_gem;
+    let gem: bool = p.agony || behaviors.treasure_gem || behaviors.progressive_echo_gem;
+    let music: bool = !behaviors.no_battle_music;
+    p.difficulty.battle_music = gem && music;
     let mut rf: Romfs = Romfs::open(romfs)?;
     let have: String = fingerprint(&rf, &d.scan.files)?;
     if have != seed.game {
@@ -937,7 +938,6 @@ pub fn build_data_held_with(
     crate::master_sword::item::stage(&mut rf, &mut late, &work)?;
     crate::bombchu_bag::stage(&mut rf, &mut late, &work, p.bag)?;
     crate::agony_stone::gem::stage(&mut rf, &mut late, &work, gem)?;
-    crate::agony_stone::dad::stage(&mut rf, &mut late, &work, gem,p.skull_repeat.map_or(100, |r| i32::from(r.tokens)))?;
     crate::pickup_tiers::stage(&mut rf, &mut late, &work, &crate::pickup_tiers::families(&d, seed))?;
     crate::bombchu_bag::guard::stage(&mut rf, &mut late, &work, p.bag)?;
     crate::ocarina_hold::stage(&mut rf, &mut late, &work, crate::ocarina_hold::picked_up(&d, seed))?;
@@ -1071,7 +1071,7 @@ pub fn build_data_held_with(
             crate::difficulty::bowling::size(&mut rf, t)?;
         }
     }
-    if p.difficulty.no_bottles {
+    if p.difficulty.loud() {
         if rst.is_none() {
             rst = Some(rsizetable::load(&mut rf)?);
         }
@@ -1400,7 +1400,7 @@ pub fn build_data_held_with(
             grown += crate::staging::grow_out(&mut rf, t, &o)?;
         }
     }
-    let (gem_outs, gem_notes): (Vec<crate::staging::Out>, Vec<String>) = crate::agony_stone::stage_last(&mut rf, &d, seed, &pk.work.join("romfs"), &p, gem)?;
+    let (gem_outs, gem_notes): (Vec<crate::staging::Out>, Vec<String>) = crate::agony_stone::stage_last(&mut rf, &pk.work.join("romfs"), &p, gem, &d, seed, music)?;
     crate::staging::once("agony stone", gem_outs.iter().map(|o| o.path.as_str()))?;
     for o in gem_outs {
         pk.write_romfs(&o.path, &o.z)?;

@@ -1,10 +1,11 @@
-pub mod dad;
+pub mod area;
+pub mod asb;
 pub mod gem;
+pub mod glow;
 pub mod got;
 pub mod icon;
-pub mod mark;
-pub mod mode;
 pub mod spots;
+pub mod worn;
 
 #[cfg(test)]
 mod proof;
@@ -27,18 +28,20 @@ use crate::world::{LocId as LI, Placement as PM, World as WO};
 pub const SETTING: &str = "progressive_stone_of_agony";
 pub const NUM: u16 = 773;
 pub const LABEL: &str = "Progressive Stone of Agony";
-pub const TIP: &str = "Adds a second Stone of Agony (Echo Gem). The second one you find reacts near key items you have not collected yet. Talk to the cursed man in Kakariko's House of Skulltula to switch it to Gold Skulltulas and back. Untested in game.";
+pub const TIP: &str = "The Stone of Agony (Echo Gem) comes in three steps. The second one you find is the Silver Echo Gem, which glows near any random item you have not collected. The third is the Golden Echo Gem, which pulses gold near key items. Untested in game.";
 pub const ITEM: &str = "Stone of Agony";
 pub const HOME: &str = "Kak 20 Gold Skulltula Reward";
 pub const FAMILY: &str = "AgonyStone";
 pub const FIRST: &str = "Item_AgonyStone";
 pub const SECOND: &str = "Item_AgonyStone_02";
-pub const TIERS: [&str; 2] = [FIRST, SECOND];
+pub const THIRD: &str = "Item_AgonyStone_03";
+pub const TIERS: [&str; 3] = [FIRST, SECOND, THIRD];
 pub const FLAG: &str = "Ootrr_AgonyStone_2";
-pub const MODE: &str = "Ootrr_AgonyMode_Treasure";
-pub const FLAGS: [&str; 2] = [FLAG, MODE];
-pub const NOTE: &str = "Progressive Stone of Agony: the first copy is the game's own Echo Gem, the second one is the Treasure Echo Gem, which reacts near uncollected key items. The cursed man in Kakariko's House of Skulltula switches it between key items and Gold Skulltulas when he has no reward for you. His lines about it are in English in every language. Not tested in the game yet.";
-pub const SPAWN_NOTE: &str = "Treasure Echo Gem: this mod can give it, and no check of the seed holds it. Spawn Obj_AgonyStone_Treasure beside Link and walk into it. The seed's items are unchanged. Not tested in the game yet.";
+pub const FLAG_3: &str = "Ootrr_AgonyStone_3";
+pub const FLAGS: [&str; 2] = [FLAG, FLAG_3];
+pub const EXTRA: usize = TIERS.len() - 1;
+pub const NOTE: &str = "Progressive Stone of Agony: the first copy is the Echo Gem, which senses Gold Skulltulas, the second is the Silver Echo Gem, which senses any random item you have not collected, and the third is the Golden Echo Gem, which also senses key items. Not tested in the game yet.";
+pub const SPAWN_NOTE: &str = "Progressive Stone of Agony: this mod can give the Silver Echo Gem and the Golden Echo Gem, and no check of the seed holds them. Spawn Obj_AgonyStone_Silver or Obj_AgonyStone_Golden beside Link (actor spawn --type Obj_AgonyStone_Silver --ahead 2) and walk into it. Each gives its own gem and every gem below it. The seed's items are unchanged. Not tested in the game yet.";
 
 pub fn read(s: &St, bad: &mut Vec<String>) -> bool {
     crate::slice::support::toggle(s, SETTING, bad)
@@ -50,6 +53,11 @@ pub fn on(s: &St) -> Res<bool> {
 
 pub fn notes(on: bool) -> Vec<String> {
     if on { vec![NOTE.to_string()] } else { Vec::new() }
+}
+
+pub fn credits(item: &str) -> &'static [&'static str] {
+    let all: &'static [&'static str] = &FLAGS;
+    TIERS.iter().position(|t| *t == item).and_then(|n| all.get(..n)).unwrap_or(&[])
 }
 
 pub fn with(mut d: D, on: bool) -> D {
@@ -78,11 +86,12 @@ pub fn pool(d: &D, w: &WO, p: &Pl, free: &[LI], base: &mut PM) -> Res<Vec<String
         return Ok(Vec::new());
     }
     let it: II = w.item(ITEM).ok_or_else(|| E::Msg(format!("{SETTING}: {ITEM} is not a logic item")))?;
-    let l: LI = *crate::boss_souls::pool::spots(d, w, free, base)
-        .first()
-        .ok_or_else(|| E::Msg(format!("{SETTING}: the pool holds no junk item to turn into the second {ITEM}. Shuffle more checks")))?;
-    base.put(l, it);
-    Ok(vec![format!("{LABEL}: one junk item of the pool became another {ITEM}.")])
+    let spots: Vec<LI> = crate::boss_souls::pool::spots(d, w, free, base);
+    let took: &[LI] = spots.get(..EXTRA).ok_or_else(|| E::Msg(format!("{SETTING}: the pool holds no junk item to turn into the second {ITEM}. Shuffle more checks")))?;
+    for l in took {
+        base.put(*l, it);
+    }
+    Ok(vec![format!("{LABEL}: {EXTRA} junk items of the pool became {ITEM} copies.")])
 }
 
 pub fn fit_actors(d: &D, on: bool, item: &str, want: usize, acts: &mut Vec<String>) {
@@ -96,25 +105,24 @@ pub fn fit_actors(d: &D, on: bool, item: &str, want: usize, acts: &mut Vec<Strin
 }
 
 pub fn sources() -> Vec<String> {
-    let mut out: Vec<String> = vec![crate::pickup_pack::pack_of(FIRST), crate::pickup_pack::pack_of(mark::BASE), crate::pickup_pack::pack_of(mark::BOARD_PACK), mark::MAPS.to_string(), crate::pot_slice::twin::logic::GRAPH.to_string()];
+    let mut out: Vec<String> = vec![crate::pickup_pack::pack_of(FIRST), crate::pot_slice::twin::logic::GRAPH.to_string()];
     out.extend(icon::sources());
-    out.extend(mode::sources());
-    out.extend(dad::sources());
+    out.extend(area::sources());
+    out.extend(glow::sources());
+    out.extend(worn::sources());
     out
 }
 
-pub fn stage_last(rf: &mut Rf, d: &D, seed: &Sf, work: &P, p: &Pl, gem: bool) -> Res<(Vec<Ot>, Vec<String>)> {
+pub fn stage_last(rf: &mut Rf, work: &P, p: &Pl, gem: bool, d: &D, seed: &Sf, music: bool) -> Res<(Vec<Ot>, Vec<String>)> {
     if !gem {
         return Ok((Vec::new(), Vec::new()));
     }
-    crate::staging::with_staged(work, |have| {
-        let (mut outs, t): (Vec<Ot>, mark::Tally) = mark::stage(rf, have, d, seed, &p.places)?;
-        outs.extend(icon::stage(rf)?);
-        outs.extend(mode::stage(rf, have)?);
-        let mut said: Vec<String> = if p.agony { Vec::new() } else { vec![SPAWN_NOTE.to_string()] };
-        said.push(t.note());
-        Ok((outs, said))
-    })
+    let mut outs: Vec<Ot> = icon::stage(rf)?;
+    let mut said: Vec<String> = if p.agony { Vec::new() } else { vec![SPAWN_NOTE.to_string()] };
+    said.extend(area::stage(rf, &mut outs, work, d, seed, &p.places)?.notes());
+    glow::stage(rf, &mut outs, work)?;
+    worn::stage(rf, &mut outs, work, music)?;
+    Ok((outs, said))
 }
 
 fn write_at(base: &P, path: &str, bytes: &[u8]) -> Res<()> {

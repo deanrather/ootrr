@@ -87,6 +87,10 @@ fn written(a: &Ai, what: &str) -> Res<Vec<u8>> {
     Ok(out)
 }
 
+pub fn watchable(file: &str, y: &By, a: &Nd, h: u64) -> bool {
+    file.ends_with(STATIC) && a.get(KEY).is_none() && (claim(y, h).is_some() || !claimed(y, h))
+}
+
 impl<'a> Watch<'a> {
     pub fn new(file: &'a str) -> Watch<'a> {
         Watch { file, held: BM::new(), free: Vec::new() }
@@ -122,13 +126,13 @@ impl<'a> Watch<'a> {
     }
 
     pub fn add(&mut self, rf: &Rf, have: Hv, y: &By, a: &Nd, c: &Check, tags: &mut Tags) -> Res<bool> {
-        if !self.file.ends_with(STATIC) || a.get(KEY).is_some() {
+        if !watchable(self.file, y, a, c.hash) {
             return Ok(false);
         }
         if let Some(k) = claim(y, c.hash) {
             return self.share(rf, have, y, a, c, &k, tags);
         }
-        let (Some(h), false) = (hash_of(a), claimed(y, c.hash)) else {
+        let Some(h) = hash_of(a) else {
             return Ok(false);
         };
         let what: &str = a.get("Gyaml").and_then(Nd::as_str).ok_or_else(|| bad(format!("{} has no actor name", c.name)))?;

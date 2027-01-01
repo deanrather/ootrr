@@ -162,6 +162,7 @@ pub fn build(a: &[String]) -> Res<()> {
         }
         if a[i] == "--no-battle-music" {
             cos.battle_music = false;
+            behaviors.no_battle_music = true;
             i += 1;
             continue;
         }
@@ -249,6 +250,11 @@ pub fn build(a: &[String]) -> Res<()> {
         }
         if a[i] == "--treasure-echo-gem" {
             behaviors.treasure_gem = true;
+            i += 1;
+            continue;
+        }
+        if a[i] == "--progressive-echo-gem" {
+            behaviors.progressive_echo_gem = true;
             i += 1;
             continue;
         }
