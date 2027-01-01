@@ -57,10 +57,10 @@ pub const MAGIC_MAX: &str = "PlayerStatus.MPMax";
 pub const SPOOKY: &str = "Armor_Child_Mask_Spooky";
 pub const FALL: &str = "AI/Player.action.fall.module.ainb";
 pub const FALL_NODE: &str = "ExecutePlayerFall";
-pub const FLOAT: f32 = 0.42;
+pub const FALL_FLOAT: f32 = 0.11;
 pub const JUMP_GRAVITY: f32 = 0.55;
-pub const JUMP_FLOAT: f32 = JUMP_GRAVITY * FLOAT;
-pub const GRAVITY: &str = "ExecutePhysicsSetCharacterGravityScale";
+pub const JUMP_FLOAT: f32 = JUMP_GRAVITY * 0.42;
+pub const GRAVITY: &str = "OneShotPhysicsCctSetGravityScale";
 pub const NO_FALL_DAMAGE: &str = "ExecuteBSAForbidInterruptFallAndFallDamage";
 pub const FALL_START: &str = "OneshotEventPlayerRequestUpdateFallDistancePos";
 
@@ -268,7 +268,7 @@ pub fn swim_pack(raw: &[u8]) -> Res<Vec<u8>> {
 }
 
 fn add_float(a: &mut Ainb, seed: &str, scale: f32) -> Res<usize> {
-    a.add_node(&Spec::node(GRAVITY, seed).prop(BOOL, "IsScaleOneWhenLeave", vec![1, 0, 0, 0]).constant(F32, "F32", scale.to_le_bytes().to_vec()))
+    a.add_node(&Spec::node(GRAVITY, seed).prop(BOOL, "ExecuteEveryFrame", vec![1, 0, 0, 0]).constant(F32, "GravityScale", scale.to_le_bytes().to_vec()))
 }
 
 fn add_while_worn(a: &mut Ainb, prefix: &str, action: &str, effect: usize) -> Res<()> {
@@ -297,7 +297,7 @@ pub fn jump_graph(raw: &[u8]) -> Res<Vec<u8>> {
 pub fn fall_graph(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = unfloated(raw)?;
     let prefix: &str = "ootrr spooky mask fall";
-    let float: usize = add_float(&mut a, &format!("{prefix} float"), FLOAT)?;
+    let float: usize = add_float(&mut a, &format!("{prefix} float"), FALL_FLOAT)?;
     let safe: usize = a.add_node(&Spec::node(NO_FALL_DAMAGE, &format!("{prefix} safe")))?;
     let start: usize = a.add_node(&Spec::node(FALL_START, &format!("{prefix} start")).prop(BOOL, "ExecuteEveryFrame", vec![1, 0, 0, 0]))?;
     let effect: usize = a.add_node(
@@ -676,10 +676,10 @@ mod tests {
     fn the_spooky_mask_floats_jumps_and_falls_with_every_bunny_hood_choice() {
         let Some(mut rf) = game() else { return };
         assert_eq!(player_gravity(&mut rf), JUMP_GRAVITY, "the float is a share of the game's own jump gravity");
-        let global: Vec<Entry> = sarc::parse(&rf.read_zs(difficulty::hook::GLOBAL).unwrap()).unwrap();
-        let kokko: Ainb = Ainb::parse(&sarc::get(&global, "AI/Kokko.action.jump.module.ainb").unwrap().data).unwrap();
-        let own: usize = kokko.find_els(GRAVITY)[0];
-        assert_eq!((kokko.prop_bool(own, "IsScaleOneWhenLeave"), pins(&kokko, own), number(&kokko, own, "F32")), (Some(true), [0, 0, 1, 0, 0, 0], (-1, 0.3)));
+        let insect: Vec<Entry> = sarc::parse(&rf.read_zs("Pack/Actor/Animal_Insect.pack.zs").unwrap()).unwrap();
+        let bug: Ainb = Ainb::parse(&sarc::get(&insect, "AI/Animal_Insect.root.ainb").unwrap().data).unwrap();
+        let own: usize = bug.find_els(GRAVITY)[0];
+        assert_eq!((bug.prop_bool(own, "ExecuteEveryFrame"), pins(&bug, own), number(&bug, own, "GravityScale")), (Some(false), [0, 0, 1, 0, 0, 0], (-1, 1.0)));
         for mode in [Mode::Off, Mode::Speed, Mode::Jump] {
             let plain: qol::Opts = qol::Opts { gear_cycle: true, low_health: true, bunny: mode, ..qol::Opts::default() };
             let off: Vec<Out> = qol::stage(&mut rf, &plain, &|_: &str| None).unwrap();
@@ -693,7 +693,7 @@ mod tests {
                 assert_eq!(sarc::get(&without, FALL).unwrap().data, sarc::get(&vanilla, FALL).unwrap().data, "{actor} without the setting");
                 let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&hits[0].z).unwrap()).unwrap();
                 let files: [Vec<u8>; 2] = [JUMP.file, FALL].map(|f| sarc::get(&es, f).unwrap().data.clone());
-                for (file, node, scale, data) in [(JUMP.file, JUMP.node, JUMP_FLOAT, &files[0]), (FALL, FALL_NODE, FLOAT, &files[1])] {
+                for (file, node, scale, data) in [(JUMP.file, JUMP.node, JUMP_FLOAT, &files[0]), (FALL, FALL_NODE, FALL_FLOAT, &files[1])] {
                     let a: Ainb = Ainb::parse(data).unwrap();
                     assert!(audit(&a).is_empty(), "{actor} {file} {mode:?}");
                     assert_eq!(&a.write().unwrap(), data, "{actor} {file} round trip");
@@ -706,7 +706,8 @@ mod tests {
                     assert_eq!(a.el_name(kid(&a, pick, "False")), IDLE, "the game's own gravity is left alone without the mask");
                     let float: usize = a.find_els(GRAVITY)[0];
                     assert_eq!(a.find_els(GRAVITY).len(), 1);
-                    assert_eq!((a.prop_bool(float, "IsScaleOneWhenLeave"), number(&a, float, "F32")), (Some(true), (-1, scale)));
+                    assert_eq!(a.prop_bool(float, "ExecuteEveryFrame"), Some(true), "{node} writes its own gravity every frame, so a single write is lost");
+                    assert_eq!((pins(&a, float), number(&a, float, "GravityScale")), ([0, 0, 1, 0, 0, 0], (-1, scale)));
                     let effect: usize = kid(&a, pick, "True");
                     if file == FALL {
                         assert_eq!((a.el_type(effect), kids(&a, effect)), (PARALLEL, vec![GRAVITY, NO_FALL_DAMAGE, FALL_START]));
