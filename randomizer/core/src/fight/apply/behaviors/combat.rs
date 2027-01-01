@@ -2084,7 +2084,7 @@ pub(super) fn as_bb_set_f32_node(a: &mut Ainb, seed: &str, key: &str, value: f32
     )
 }
 
-fn random_bool_node(a: &mut Ainb, seed: &str, true_prob: f32, false_prob: f32) -> Res<usize> {
+pub(super) fn random_bool_node(a: &mut Ainb, seed: &str, true_prob: f32, false_prob: f32) -> Res<usize> {
     a.add_node(
         &Spec::query("QueryGenericGetRandomBool", seed)
             .constant(2, "FalseProbability", false_prob.to_le_bytes().to_vec())
@@ -2093,7 +2093,7 @@ fn random_bool_node(a: &mut Ainb, seed: &str, true_prob: f32, false_prob: f32) -
     )
 }
 
-fn switch_enter_only(a: &mut Ainb, seed: &str, cond: usize, when_true: usize, when_false: usize) -> Res<usize> {
+pub(super) fn switch_enter_only(a: &mut Ainb, seed: &str, cond: usize, when_true: usize, when_false: usize) -> Res<usize> {
     let mut spec: Spec<'_> = hook::switch(seed, cond, when_true, when_false);
     for p in spec.props.iter_mut().filter(|p| p.1 == "CalculateTiming") {
         p.2 = 1i32.to_le_bytes().to_vec();

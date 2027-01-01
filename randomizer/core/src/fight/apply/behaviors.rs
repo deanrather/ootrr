@@ -16,11 +16,13 @@ mod overhead;
 mod poe;
 mod projectile;
 mod selector_row;
+mod shabom;
 mod skulltula;
 mod spin;
 mod steer;
 
 pub(crate) use combat::can_apply_friendly_fire;
+pub(crate) use shabom::DONORS as SHABOM_DONORS;
 pub use feints::{clear_on_enter, until};
 
 use std::collections::BTreeSet as BS;
@@ -841,6 +843,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     flying_aggression::CARD,
     ground_field::CARD,
     selector_row::CARD,
+    shabom::CARD,
     BehaviorCardDef {
         id: "handed_swings",
         name: "Handed Swings",
@@ -1041,6 +1044,7 @@ pub(super) fn apply(
         "ground_field" => ground_field::apply(base_pack, rf, n, st, at, values),
         "selector_row" => selector_row::apply(base_pack, rf, n, st, at, values),
         "anubis_volley" => anubis::apply(base_pack, n, st, at, values),
+        "shabom_antics" => shabom::apply(base_pack, rf, n, st, at, values),
         "skulltula_fake_retreat" => skulltula::apply(base_pack, n, st, at, values),
         "skulltula_web_slam" => skulltula::apply_web_slam(base_pack, n, st, at, values),
         "back_walk" => back_walk::apply(base_pack, rf, n, st, at, values),
@@ -3628,7 +3632,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 84);
+        assert_eq!(all.len(), 85);
         assert_eq!(find("action_cap").unwrap().params.len(), 4);
         assert_eq!(find("flying_aggression").unwrap().params.len(), 3);
         assert_eq!(category_of("flying_aggression"), "Combat & Attacks");

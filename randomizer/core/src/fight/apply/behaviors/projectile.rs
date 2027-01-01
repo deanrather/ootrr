@@ -95,12 +95,13 @@ fn key(a: &mut Ainb, s: &str) -> Vec<u8> {
 }
 
 fn prepare(a: &mut Ainb, seed: &str, shot: &Shot, instant: bool) -> Res<usize> {
-    let slot: Vec<u8> = key(a, shot.slot);
-    let bone: Vec<u8> = key(a, shot.bone);
-    let mut pos: Vec<u8> = Vec::with_capacity(12);
-    pos.extend_from_slice(&0f32.to_le_bytes());
-    pos.extend_from_slice(&shot.muzzle_y.to_le_bytes());
-    pos.extend_from_slice(&shot.muzzle_z.to_le_bytes());
+    prepare_at(a, seed, shot.slot, shot.bone, [0.0, shot.muzzle_y, shot.muzzle_z], instant)
+}
+
+pub(super) fn prepare_at(a: &mut Ainb, seed: &str, slot: &str, bone: &str, at: [f32; 3], instant: bool) -> Res<usize> {
+    let slot: Vec<u8> = key(a, slot);
+    let bone: Vec<u8> = key(a, bone);
+    let pos: Vec<u8> = at.iter().flat_map(|v| v.to_le_bytes()).collect();
     a.add_node(
         &Spec::node(PREPARE, seed)
             .prop(1, "IsSuccessOnPrepare", hook::flag(instant))
@@ -134,9 +135,13 @@ fn velocity(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
         backup::feed(a, matrix, muzzle, "Mat34F")?;
         toward(a, &format!("{seed} direction"), false, (muzzle, "Translation"), (target, "LastUpdatedAttackPos"))?
     };
+    velocity_along(a, seed, dir, shot.speed)
+}
+
+pub(super) fn velocity_along(a: &mut Ainb, seed: &str, dir: usize, speed: f32) -> Res<usize> {
     let vel: usize = a.add_node(
         &Spec::query("QueryMathMulF32AndVector3f", &format!("{seed} velocity"))
-            .constant(2, "F32", f32_le(shot.speed))
+            .constant(2, "F32", f32_le(speed))
             .idle(VEC3, "Vector", vec![0; 12])
             .spare(VEC3, "Vector"),
     )?;
@@ -146,7 +151,11 @@ fn velocity(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
 
 fn shoot(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
     let vel: usize = velocity(a, &format!("{seed} aim"), shot)?;
-    let slot: Vec<u8> = key(a, shot.slot);
+    release(a, seed, shot.slot, vel)
+}
+
+pub(super) fn release(a: &mut Ainb, seed: &str, slot: &str, vel: usize) -> Res<usize> {
+    let slot: Vec<u8> = key(a, slot);
     let fire: usize = a.add_node(
         &Spec::node(SHOOT, seed)
             .prop(1, "ExecuteEveryFrame", hook::flag(false))
