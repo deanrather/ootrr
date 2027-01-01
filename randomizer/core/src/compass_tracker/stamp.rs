@@ -195,8 +195,10 @@ impl Plan {
                 }
             }
             for (n, members) in calls {
-                let sub: String = wr.name(&format!("{SEED} {} {g} {n}", s.file))?.1;
+                let (module, sub): (String, String) = wr.name(&format!("{SEED} {} {g} {n}", s.file))?;
                 let was: String = split_call(&mut a, n, &sub)?;
+                recall(&mut s.y, g, n, &was, &module)?;
+                dirty = true;
                 let mut b: Ainb = Ainb::parse(&wr.read(&was)?)?;
                 retitle(&mut b, stem(&sub));
                 for (id, flags) in members {
@@ -329,6 +331,19 @@ fn tap(a: &mut Ainb, id: &str, flags: &Flags) -> Res<()> {
         s.role = QUERY;
         a.add_node(&s)?;
     }
+    Ok(())
+}
+
+fn recall(y: &mut Byml, group: u64, call: &str, was: &str, to: &str) -> Res<()> {
+    let bad = || E::Msg(format!("compass checks: the logic group {group} does not name the call {call} once"));
+    let gs: &mut Vec<Node> = y.root.get_mut("AiGroups").and_then(|a| a.as_arr_mut()).ok_or_else(bad)?;
+    let g: &mut Node = gs.iter_mut().find(|g| hash_of(g) == Some(group)).ok_or_else(bad)?;
+    let refs: &mut Vec<Node> = g.get_mut("References").and_then(|r| r.as_arr_mut()).ok_or_else(bad)?;
+    let mut rows: Vec<&mut Node> = refs.iter_mut().filter(|r| text(r, "Id") == CALL && text(r, "InstanceName") == call && file_of(text(r, "Logic")).as_deref() == Some(was)).collect();
+    let [r] = rows.as_mut_slice() else {
+        return Err(bad());
+    };
+    r.set("Logic", Node::Str(to.to_string()));
     Ok(())
 }
 
