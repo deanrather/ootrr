@@ -33,10 +33,6 @@ pub const MAP_COPIES: usize = 4;
 pub const SPARE_KB: usize = 8192;
 pub const LEAST_KB: usize = 16384;
 
-pub fn sources() -> Vec<String> {
-    [HEAP_DEF, NODE_DEFS].iter().map(|s| s.to_string()).collect()
-}
-
 pub fn heap_growth_kb(map_bytes: usize) -> Res<i32> {
     let kb: usize = map_bytes.saturating_mul(MAP_COPIES).div_ceil(1024).saturating_add(SPARE_KB).max(LEAST_KB);
     i32::try_from(kb).map_err(|_| E::Format("compass tracker: the map graph is too large for the scene heap"))
@@ -57,7 +53,7 @@ pub fn patch_heap_def(raw: &[u8], map_bytes: usize) -> Res<Vec<u8>> {
 }
 
 pub fn sources() -> Vec<String> {
-    [HEAP_DEF, MAP_AINB, hud::BLARC_PATH, hud::BNTX_PATH, crate::chest_slot::LIST, pins::MAP_PARAM].map(str::to_string).to_vec()
+    [HEAP_DEF, NODE_DEFS, MAP_AINB, hud::BLARC_PATH, hud::BNTX_PATH, crate::chest_slot::LIST, pins::MAP_PARAM].map(str::to_string).to_vec()
 }
 
 pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, d: &Data, seed: &Sf, p: &Sp, areas: &BM<&'static str, Vec<TrackedCheck>>) -> Res<()> {
