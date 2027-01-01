@@ -10,12 +10,12 @@ use crate::json::Json as J;
 
 pub const WHY_ACTION: &str = "Shared across every use of this action in the action root file (read-only in this version).";
 pub const WHY_NO_EFFECT: &str = "Tested in-game: this setting had no effect on turn speed.";
-pub const WHY_INSTANCE_PARAM: &str = "Set by map placement (IsInstanceParam); read-only.";
-pub const WHY_POINTER: &str = "Pointer / user-defined value; read-only.";
-pub const WHY_VEC3: &str = "Vector value; read-only in scalar editor.";
-pub const WHY_MULTI_FED: &str = "Read from several cards at once; read-only.";
-pub const WHY_AMBIGUOUS: &str = "Matches both a property and an input of the same name; read-only.";
-pub const ANY_WAY: &str = "Any direction (360° — does not need to face Link).";
+pub const WHY_INSTANCE_PARAM: &str = "Set by map placement (IsInstanceParam). Read-only.";
+pub const WHY_POINTER: &str = "Pointer / user-defined value. Read-only.";
+pub const WHY_VEC3: &str = "Vector value. Read-only in scalar editor.";
+pub const WHY_MULTI_FED: &str = "Read from several cards at once. Read-only.";
+pub const WHY_AMBIGUOUS: &str = "Matches both a property and an input of the same name. Read-only.";
+pub const ANY_WAY: &str = "Any direction (360°, does not need to face Link).";
 
 pub fn any_way(unit: &str, shown: f64) -> bool {
     unit == unit_text(Unit::Deg) && shown >= 180.0

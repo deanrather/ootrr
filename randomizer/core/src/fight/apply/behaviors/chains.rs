@@ -1,4 +1,5 @@
 use super::*;
+use crate::ainb::build::ROLE;
 use crate::fight::recipe::{Change as Op, Recipe as R};
 
 struct Chain {
@@ -58,6 +59,8 @@ chains! {
 
 pub const MAX_CHAIN_FRAMES: i32 = 480;
 const EST_STEP_FRAMES: i32 = 90;
+const PLAY_ALL: i32 = 1;
+const ENTRY: u8 = 4;
 
 pub fn estimate_frames(step_count: usize, gap: i32, recovery: i32) -> i32 {
     let n: i32 = i32::try_from(step_count).unwrap_or(i32::MAX);
@@ -116,7 +119,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "move", title: "Sequence", unit: Unit::Text, ty: Type::Str, default: CHOICES[0], tried: Tried::No, choices: CHOICES, note: "Use one sequence per attack. Any requires a basic attack." },
         ParamDef { key: "trigger", title: "Trigger action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Action command that starts a custom JSON chain." },
         ParamDef { key: "steps", title: "Chain steps", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Ordered list of ActionRoot commands to run in sequence." },
-        ParamDef { key: "gap", title: "Between actions", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(6), tried: Tried::No, choices: &[], note: "0 to 30 frames after each action except the last." },
+        ParamDef { key: "gap", title: "Between actions", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(6), tried: Tried::No, choices: &[], note: "0 to 90 frames after each action except the last." },
         ParamDef { key: "gap_as", title: "Between-action AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played during each inter-step gap (for example Attack)." },
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 extra frames after the last action." },
         ParamDef { key: "recover_as", title: "Opening AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played during the opening instead of holding the last pose (for example Wait)." },
@@ -134,6 +137,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "require_bool", title: "Require blackboard bool", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional BlackboardParamTable bool key gating the trigger command in ActionRoot (for example HasArmor)." },
         ParamDef { key: "require_value", title: "Required bool value", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Required bool value when Require blackboard bool is set." },
         ParamDef { key: "in_action_root", title: "Dispatch in ActionRoot", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Pick variation inside ActionRoot instead of editing LandBattle." },
+        ParamDef { key: "ignore_fail", title: "Continue on step failure", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Continue running later steps even if an earlier step returns Failure (for example a missed grab)." },
         ParamDef { key: "retreat_step", title: "Retreat step", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional entry of Chain steps to fly away from the target on a private copy (for example Walk:AfterAttack)." },
         ParamDef { key: "retreat_speed", title: "Retreat speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(6.0), tried: Tried::No, choices: &[], note: "0.5 to 20 when Retreat step is set." },
         ParamDef { key: "retreat_distance", title: "Retreat distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(7.0), tried: Tried::No, choices: &[], note: "1 to 20 metres from the target when Retreat step is set." },
@@ -255,6 +259,9 @@ pub(super) fn tuned_copy(a: &mut Ainb, step: usize, tune: &[(&str, f32)], seed: 
     let ids: Vec<usize> = super::feints::input_closure(&snap, step);
     let lone: Ainb = super::feints::trim_plugs(&snap, &ids)?;
     let copied: Vec<usize> = crate::ainb::graft::graft(a, &lone, &ids, seed)?;
+    for &i in &copied {
+        a.els[i][ROLE] &= !ENTRY;
+    }
     for &(key, v) in tune {
         let hits: Vec<usize> = copied.iter().copied().filter(|&i| a.prop_f32(i, key).is_some()).collect();
         if hits.is_empty() {
@@ -300,8 +307,8 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     let lead_rate: f32 = read_f32_or(values, "lead_rate", 1.0);
     let lead_frames: i32 = read_s32_or(values, "lead_frames", 0);
     let lead_as: &str = str_or_empty(values, "lead_as");
-    if !(0..=30).contains(&gap) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) {
-        return Err(refuse("Use 0 to 30 frames between actions, 12 to 120 for the opening, and 0 to 100 for chance".into()));
+    if !(0..=90).contains(&gap) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) {
+        return Err(refuse("Use 0 to 90 frames between actions, 12 to 120 for the opening, and 0 to 100 for chance".into()));
     }
     if !(0..=300).contains(&rush_from) || !(0..=300).contains(&cut) || !(0..=300).contains(&cut_last) || !(0.2..=4.0).contains(&rush_rate) {
         return Err(refuse("Use 0 to 300 for rush_from, cut, and cut_last, and 0.2 to 4.0 for rush_rate".into()));
@@ -445,6 +452,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let require_bool: String = param_str(&CARD, values, "require_bool", at)?;
     let require_value: bool = param_bool(&CARD, values, "require_value", at)?;
     let in_action_root: bool = param_bool(&CARD, values, "in_action_root", at)?;
+    let ignore_fail: bool = param_bool(&CARD, values, "ignore_fail", at)?;
     let trigger_in: String = param_str(&CARD, values, "trigger", at)?;
     let steps_in: Vec<String> = param_str_list(&CARD, values, "steps", at)?;
     let (label, trigger, step_cmds): (String, String, Vec<String>) = if !trigger_in.is_empty() || !steps_in.is_empty() {
@@ -566,7 +574,8 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             steps.push(a.add_node(&super::feints::timed(&format!("{label} step {i} timed"), &kids))?);
         } else if i == last_idx && cut_last > 0 {
             let cap: usize = a.add_node(&super::feints::counter(&format!("{label} last cut"), cut_last as f32))?;
-            steps.push(a.add_node(&super::feints::timed(&format!("{label} last timed"), &[cap, step_node]))?);
+            let capped: usize = a.add_node(&unbusy(&format!("{label} last unbusy"), step_node))?;
+            steps.push(a.add_node(&super::feints::timed(&format!("{label} last timed"), &[cap, capped]))?);
         } else {
             steps.push(step_node);
         }
@@ -577,6 +586,9 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         steps.push(pose(a, &format!("{label} opening"), recovery, &recover_as)?);
     }
     let entry: usize = hook::sequence(a, &label, &steps)?;
+    if ignore_fail {
+        a.set_prop_s32(entry, "PlayPolicy", PLAY_ALL)?;
+    }
     if variation.is_empty() {
         let cmd_entry: usize = if require_bool.is_empty() {
             entry
@@ -611,7 +623,118 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fight::recipe::{check, parse, Recipe};
+    use crate::fight::apply::{apply as apply_recipe, Applied};
+    use crate::fight::recipe::{check, parse, Layers, Recipe};
+
+    #[test]
+    fn feat_dark_link_enhanced_moves_apply_cleanly_to_vanilla_and_clone() {
+        let Some(dir): Option<std::path::PathBuf> = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.is_dir()) else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_MiddleBoss_DarkLink")).unwrap()).unwrap();
+        let layers: Layers = Layers::enhanced(true);
+        for raw in [
+            include_str!("../../../../../../data/behaviors/Enemy_MiddleBoss_DarkLink.json"),
+            include_str!("../../../../../../data/behaviors/Enemy_C_DarkLink.json"),
+        ] {
+            let r: Recipe = layers.resolve(&parse(raw).unwrap()).unwrap();
+            let enemy: &str = &r.enemy;
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+            let action: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
+            let findings: Vec<String> = audit(&action);
+            assert!(findings.is_empty(), "{enemy} action audit: {findings:?}");
+            let selectors: Vec<By> = ap
+                .entries
+                .iter()
+                .filter(|e| ap.own.contains(&e.name) && e.name.starts_with("Game/BSA/ActionVerbContainerSelector/"))
+                .map(|e| By::parse(&e.data).unwrap())
+                .collect();
+            for (trigger, variation) in [
+                ("Charge", "FlankLeft"),
+                ("Charge", "FlankRight"),
+                ("Charge", "RollCut"),
+                ("BasicAttack", "Spin"),
+                ("BasicAttack", "Fade"),
+                ("BasicAttack", "FadeLeap"),
+            ] {
+                let command: String = format!("{trigger}:{variation}");
+                assert!(action.cmd_root(&command).is_some(), "{enemy} missing {command}");
+                let hash: u32 = murmur3_32(trigger.as_bytes(), 0);
+                let picked: bool = selectors
+                    .iter()
+                    .filter_map(|y| y.root.get("ActionVerbContainers").and_then(Nd::as_arr))
+                    .flatten()
+                    .filter_map(|c| c.get("ActionList").and_then(Nd::as_arr))
+                    .flatten()
+                    .any(|item| {
+                        let verb: Option<u32> = match item.get("ActionVerb") {
+                            Some(Nd::U32(v)) => Some(*v),
+                            Some(Nd::I32(v)) => Some(*v as u32),
+                            _ => None,
+                        };
+                        verb == Some(hash) && item.get("ActionVerbVariation").and_then(Nd::as_str) == Some(variation)
+                    });
+                assert!(picked, "{enemy} selectors never pick {command}");
+            }
+            let dmg_entry: &Entry = ap
+                .entries
+                .iter()
+                .find(|e| ap.own.contains(&e.name) && e.name.starts_with("Life/DamageParameters/"))
+                .unwrap();
+            let dmg_doc: By = By::parse(&dmg_entry.data).unwrap();
+            let Nd::Hash(rates) = dmg_doc
+                .root
+                .get("ExternalDamageParameters")
+                .unwrap()
+                .get("DamageRates")
+                .unwrap()
+            else {
+                panic!("{enemy} DamageRates is not a hash map");
+            };
+            for (weapon, expected) in [
+                ("SlingshotBullet", 0.0f32),
+                ("Boomerang", 0.0f32),
+                ("Arrow", 1.0f32),
+                ("Hookshot", 1.0f32),
+            ] {
+                let key: u32 = murmur3_32(weapon.as_bytes(), 0);
+                let val: Option<&Nd> = rates.iter().find(|(k, _)| *k == key).map(|(_, v)| v);
+                assert_eq!(val, Some(&Nd::F32(expected)), "{enemy} DamageRates/{weapon}");
+            }
+        }
+        let normal_layers: Layers = Layers::enhanced(false);
+        let clone_normal: Recipe = normal_layers
+            .resolve(&parse(include_str!("../../../../../../data/behaviors/Enemy_C_DarkLink.json")).unwrap())
+            .unwrap();
+        let ap_clone_normal: Applied = apply_recipe(&es, &clone_normal, &mut rf).unwrap();
+        let dmg_entry: &Entry = ap_clone_normal
+            .entries
+            .iter()
+            .find(|e| ap_clone_normal.own.contains(&e.name) && e.name.starts_with("Life/DamageParameters/"))
+            .unwrap();
+        let dmg_doc: By = By::parse(&dmg_entry.data).unwrap();
+        let Nd::Hash(rates) = dmg_doc
+            .root
+            .get("ExternalDamageParameters")
+            .unwrap()
+            .get("DamageRates")
+            .unwrap()
+        else {
+            panic!("Enemy_C_DarkLink (normal) DamageRates is not a hash map");
+        };
+        for (weapon, expected) in [
+            ("SlingshotBullet", 0.0f32),
+            ("Boomerang", 0.0f32),
+            ("Arrow", 1.0f32),
+            ("Hookshot", 1.0f32),
+        ] {
+            let key: u32 = murmur3_32(weapon.as_bytes(), 0);
+            let val: Option<&Nd> = rates.iter().find(|(k, _)| *k == key).map(|(_, v)| v);
+            assert_eq!(val, Some(&Nd::F32(expected)), "Enemy_C_DarkLink (normal) DamageRates/{weapon}");
+        }
+    }
 
     #[test]
     fn feat_json_attack_chain_parses_and_checks_trigger_and_steps() {

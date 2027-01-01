@@ -347,47 +347,23 @@ pub fn chests(f: &Files, game: &mut Game, map: &str, guard: &str) -> Hr<Json> {
     Ok(out)
 }
 
-fn restore(f: &Files) {
-    let _ = crate::records::save(&f.places_at, &crate::placements::KIND, &f.places);
-    let _ = crate::records::save(&f.gates_at, &crate::gates::KIND, &f.gates);
-}
-
-fn version_of(j: &Json) -> String {
-    j.get("version").and_then(Json::as_str).unwrap_or("").to_string()
-}
-
 fn op(kind: &str, version: &str) -> Json {
     Json::obj().with("op", kind.into()).with("version", version.into())
 }
 
-fn put_places(f: &Files, ops: &[Json]) -> Hr<()> {
-    let mut v: String = crate::records::hash(fs::read_to_string(&f.places_at).unwrap_or_default().as_bytes());
-    for o in ops {
-        let mut o: Json = o.clone();
-        o.put("version", v.as_str().into());
-        let cur: Option<Json> = crate::origin::current(&f.places_at, &o)?;
-        let checked: Json = crate::origin::rule(cur.as_ref(), &o)?;
-        v = version_of(&crate::placements::edit(&f.places_at, &checked)?);
-    }
-    Ok(())
-}
-
-fn put_gates(f: &Files, ops: &[Json]) -> Hr<()> {
-    let mut v: String = crate::records::hash(fs::read_to_string(&f.gates_at).unwrap_or_default().as_bytes());
-    for o in ops {
-        let mut o: Json = o.clone();
-        o.put("version", v.as_str().into());
-        v = version_of(&crate::gates::edit(&f.gates_at, &o)?);
-    }
-    Ok(())
-}
-
 fn write_all(f: &Files, places: &[Json], gates: &[Json]) -> Hr<()> {
-    let done: Hr<()> = put_places(f, places).and_then(|_| put_gates(f, gates));
-    if done.is_err() {
-        restore(f);
+    let new_places: String = crate::records::apply_ops(&f.places, crate::placements::KIND, places, true)?;
+    let new_gates: String = crate::records::apply_ops(&f.gates, crate::gates::KIND, gates, false)?;
+    let _g: crate::data_lock::FileLock = crate::data_lock::hold_for(&f.places_at)?;
+    let disk_places: String = fs::read_to_string(&f.places_at).map_err(|e| Fail::new(409, &format!("the placements file cannot be read: {e}")))?;
+    let disk_gates: String = fs::read_to_string(&f.gates_at).map_err(|e| Fail::new(409, &format!("the gates file cannot be read: {e}")))?;
+    if crate::records::hash(disk_places.as_bytes()) != crate::records::hash(f.places.as_bytes())
+        || crate::records::hash(disk_gates.as_bytes()) != crate::records::hash(f.gates.as_bytes())
+    {
+        return Err(Fail::new(409, "the gate or enemy file changed on disk since you read it; reload the map and try again"));
     }
-    done
+    let writes: Vec<(PB, String)> = vec![(f.places_at.clone(), new_places), (f.gates_at.clone(), new_gates)];
+    crate::editor::commit_files(&writes).map_err(|e| Fail::new(500, &format!("failed to save chest gate files: {e}")))
 }
 
 pub fn add(f: &Files, game: &mut Game, j: &Json) -> Hr<Json> {
@@ -500,6 +476,18 @@ mod tests {
         PB::from(env!("CARGO_MANIFEST_DIR")).join("..")
     }
 
+    #[test]
+    fn bug_write_all_refuses_concurrent_edit_without_overwriting_disk() {
+        let d: PB = copy("concurrent-refuse");
+        let f: Files = Files::read(&d).unwrap();
+        let sentinel: String = format!("{}\n", f.gates);
+        fs::write(&f.gates_at, &sentinel).unwrap();
+        let err: Fail = write_all(&f, &[], &[]).unwrap_err();
+        assert_eq!(err.status, 409);
+        assert_eq!(fs::read_to_string(&f.gates_at).unwrap(), sentinel);
+        let _ = fs::remove_dir_all(&d);
+    }
+
     fn copy(n: &str) -> PB {
         let d: PB = std::env::temp_dir().join(format!("ootrr-chest-gates-{n}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
@@ -513,10 +501,16 @@ mod tests {
     fn freed(n: &str, g: &mut Game) -> (PB, Files) {
         let d: PB = copy(n);
         let f: Files = Files::read(&d).unwrap();
-        let gone: Json = delete(&f, g, &ask(&f, &[("id", "extra/gate_25".into())])).unwrap();
-        assert_eq!(gone.get("deleted").and_then(Json::as_arr).map(<[Json]>::len), Some(2), "the live ZR chest gate and its twin");
-        let f: Files = Files::read(&d).unwrap();
-        assert!(!f.places.contains("\"extra/gate/25/") && !f.places.contains("\"extra/gate/26/"), "their guards go too");
+        let all: Json = js::parse(&f.gates).unwrap();
+        let zr: Option<String> = all
+            .as_obj()
+            .and_then(|o| o.iter().find(|(k, r)| k.starts_with(GATE) && r.get("opens").and_then(|x| x.get("locations")).and_then(Json::as_arr).is_some_and(|ls| ls.iter().any(|l| l.as_str() == Some(ZR)))).map(|(k, _)| k.clone()));
+        if let Some(id) = zr {
+            let gone: Json = delete(&f, g, &ask(&f, &[("id", id.into())])).unwrap();
+            assert_eq!(gone.get("deleted").and_then(Json::as_arr).map(<[Json]>::len), Some(2), "the live ZR chest gate and its twin");
+            let f: Files = Files::read(&d).unwrap();
+            return (d, f);
+        }
         (d, f)
     }
 
@@ -644,7 +638,8 @@ mod tests {
         }
         let zr: Json = chests(&f, &mut g, ZR_CHILD, GUARD).unwrap();
         let r: &Json = row(&zr, ZR);
-        assert_eq!((r.get("ok"), r.get("code").and_then(Json::as_str), r.get("twin").and_then(Json::as_str)), (Some(&Json::Bool(false)), Some("taken"), Some(ZR_ADULT)));
+        let zr_taken: bool = data.gates.values().any(|g| g.opens.as_ref().is_some_and(|o| o.locations.iter().any(|l| l == ZR)));
+        assert_eq!((r.get("ok"), r.get("code").and_then(Json::as_str), r.get("twin").and_then(Json::as_str)), (Some(&Json::Bool(!zr_taken)), zr_taken.then_some("taken"), Some(ZR_ADULT)));
         for want in ["ok", "invisible", "taken", "named_in_a_room_graph"] {
             assert!(seen.iter().any(|c| c == want), "no {want} among {seen:?}");
         }

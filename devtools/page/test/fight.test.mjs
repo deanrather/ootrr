@@ -1861,6 +1861,187 @@ test("feat: attack_chain str_list steps input parses comma-separated commands an
   assert.equal(calls[0].recipe.changes[0].values.trigger, "BasicAttack");
 });
 
+test("bug: switching enemies ignores a slow earlier view response and never saves the wrong enemy", async () => {
+  const deferred = {};
+  const makeDef = () => {
+    let resolve;
+    const p = new Promise(r => { resolve = r; });
+    return { p, resolve };
+  };
+  const { ctx, win, calls } = load(ok(view()), () => ok(view()));
+  ctx.fetch = async (url, opts) => {
+    if (!opts && url.startsWith("/api/behavior/view?enemy=")) {
+      const enemy = decodeURIComponent(url.split("enemy=")[1]);
+      const d = makeDef();
+      (deferred[enemy] = deferred[enemy] || []).push(d);
+      return reply(await d.p);
+    }
+    if (!opts) return reply({ status: 404, body: { error: "not found" } });
+    const body = JSON.parse(opts.body);
+    calls.push({ url, recipe: body.recipe, body });
+    return reply(ok(view({ enemy: body.recipe.enemy }), body.recipe));
+  };
+  const openA = win.FightStudio.applyHash("enemy=Enemy_A");
+  ctx.ftSelectEnemy("Enemy_B");
+  assert.equal(ctx.FT.enemy, "Enemy_B");
+  assert.equal(ctx.FT.recipe, null);
+  assert.equal(ctx.ftSave(), undefined);
+  assert.equal(calls.length, 0);
+  const viewA = view({ enemy: "Enemy_A", enemy_name: "Enemy A" });
+  const recA = { format: 1, enemy: "Enemy_A", base: "Enemy_Y", changes: [] };
+  const viewB = view({ enemy: "Enemy_B", enemy_name: "Enemy B" });
+  const recB = { format: 1, enemy: "Enemy_B", base: "Enemy_Y", changes: [] };
+  deferred.Enemy_B[0].resolve(ok(viewB, recB));
+  await flush();
+  assert.equal(ctx.FT.enemy, "Enemy_B");
+  assert.equal(ctx.FT.view.enemy, "Enemy_B");
+  assert.equal(ctx.FT.recipe.enemy, "Enemy_B");
+  deferred.Enemy_A[0].resolve(ok(viewA, recA));
+  await openA;
+  await flush();
+  assert.equal(ctx.FT.enemy, "Enemy_B");
+  assert.equal(ctx.FT.view.enemy, "Enemy_B");
+  assert.equal(ctx.FT.recipe.enemy, "Enemy_B");
+  assert.equal(ctx.FT.saved.enemy, "Enemy_B");
+  const openC = win.FightStudio.applyHash("enemy=Enemy_C");
+  const viewC = view({ enemy: "Enemy_C", enemy_name: "Enemy C" });
+  const recC = { format: 1, enemy: "Enemy_C", base: "Enemy_Y", changes: [] };
+  assert.equal(deferred.Enemy_C.length, 1);
+  deferred.Enemy_C[0].resolve(ok(viewC, recC));
+  await openC;
+  assert.equal(ctx.FT.enemy, "Enemy_C");
+  assert.equal(ctx.FT.recipe.enemy, "Enemy_C");
+});
+
+test("bug: switching enemies via picker, hash, or create asks before discarding unsaved edits", async () => {
+  const recA = { format: 1, enemy: "Enemy_A", base: "Enemy_Y", changes: [] };
+  const recB = { format: 1, enemy: "Enemy_B", base: "Enemy_Y", changes: [] };
+  const viewA = view({ enemy: "Enemy_A", enemy_name: "Enemy A" });
+  const viewB = view({ enemy: "Enemy_B", enemy_name: "Enemy B" });
+  const fetched = [];
+  const { ctx, win, calls, hashes } = load(ok(viewA, recA), (url, r) => ok(viewA, r));
+  ctx.fetch = async (url, opts) => {
+    if (!opts && url.startsWith("/api/behavior/view?enemy=")) {
+      const enemy = decodeURIComponent(url.split("enemy=")[1]);
+      fetched.push(enemy);
+      return reply(enemy === "Enemy_B" ? ok(viewB, recB) : ok(viewA, recA));
+    }
+    if (!opts) return reply({ status: 404, body: { error: "not found" } });
+    const body = JSON.parse(opts.body);
+    calls.push({ url, recipe: body.recipe, body });
+    return reply(ok(viewA, body.recipe));
+  };
+  await win.FightStudio.applyHash("enemy=Enemy_A");
+  ctx.FT.recipe.changes.push({ op: "set", in: "fight:F", node: G("q"), value: "Range", to: 99 });
+  assert.equal(ctx.ftDirty(), true);
+  const prompts = [];
+  win.confirm = msg => { prompts.push(msg); return false; };
+  ctx.ftSelectEnemy("Enemy_B");
+  assert.equal(prompts.length, 1);
+  assert.match(prompts[0], /Discard unsaved changes/);
+  assert.equal(ctx.FT.enemy, "Enemy_A");
+  assert.equal(ctx.ftDirty(), true);
+  assert.equal(ctx.FT.recipe.changes.length, 1);
+  assert.deepEqual(fetched, ["Enemy_A"]);
+  const hashesBefore = hashes.length;
+  await win.FightStudio.applyHash("enemy=Enemy_B&level=fight");
+  assert.equal(prompts.length, 2);
+  assert.equal(ctx.FT.enemy, "Enemy_A");
+  assert.equal(ctx.ftDirty(), true);
+  assert.ok(hashes.length > hashesBefore);
+  assert.match(hashes[hashes.length - 1], /enemy=Enemy_A/);
+  ctx.FT.bases = [{ id: "Enemy_Y", name: "Base Y" }];
+  ctx.ftOpenCreateModal();
+  ctx.FT.creating.base = "Enemy_Y";
+  ctx.FT.creating.enemy = "Enemy_C_NewFoe";
+  await ctx.ftSubmitCreate();
+  assert.equal(prompts.length, 3);
+  assert.equal(ctx.FT.enemy, "Enemy_A");
+  assert.equal(calls.filter(c => c.url === "/api/behavior/create").length, 0);
+  win.confirm = () => true;
+  ctx.ftSelectEnemy("Enemy_B");
+  await flush();
+  assert.equal(ctx.FT.enemy, "Enemy_B");
+  assert.equal(ctx.FT.recipe.enemy, "Enemy_B");
+  assert.equal(ctx.ftDirty(), false);
+  assert.deepEqual(fetched, ["Enemy_A", "Enemy_B"]);
+});
+
+test("bug: live poll does not steal bar focus or let Backspace delete a card while picker is open", async () => {
+  let frame = 12.5;
+  const removable = card("added_1", "action", "Added Move", [exit("done", "done", "end")], {
+    card: "wait",
+    node: "added_1",
+    remove: { ok: true, node: "added_1", reason: null }
+  });
+  const baseV = view({ enemy: "Enemy_C_MoblinClub", enemy_name: "Club Moblin" });
+  baseV.levels[0].cards.push(removable);
+  const baseRec = { format: 1, enemy: "Enemy_C_MoblinClub", base: "Enemy_Moblin", changes: [{ op: "add", in: "fight:F", id: "added_1", card: "wait" }] };
+  const liveHandler = (url, body) => {
+    if (url === "/api/behavior/enemies") {
+      return {
+        status: 200,
+        body: {
+          enemies: [
+            { enemy: "Enemy_C_MoblinClub", base: "Enemy_Moblin", name: "Club Moblin", has_recipe: true, in_place: false },
+            { enemy: "Enemy_Stalfos", base: "Enemy_Stalfos", name: "Stalfos", has_recipe: false, in_place: true }
+          ],
+          bases: []
+        }
+      };
+    }
+    if (url === "/api/recolor/game" && body && body.op === "nearby") {
+      return {
+        status: 200,
+        body: { actors: [{ id: "k1", name: "Enemy_C_MoblinClub", anim_frame: frame, behaviour: "BasicAttack" }] }
+      };
+    }
+    if (url === "/api/behavior/live" && body && body.op === "ai") {
+      return {
+        status: 200,
+        body: {
+          brain_verb: { id: 1, name: "LandBattle" },
+          action_verb: { id: 2, name: "BasicAttack" },
+          animations: [{ name: "Swing", frame, total_frames: 40 }],
+          graphs: []
+        }
+      };
+    }
+    return null;
+  };
+  const { ctx, win, doc, globals, calls } = load(ok(baseV, baseRec), () => ok(baseV, baseRec), null, liveHandler);
+  await win.FightStudio.open();
+  await flush();
+  ctx.FT.card = "added_1";
+  ctx.FT.pickerOpen = true;
+  ctx.ftDrawBar();
+  const search = walk(ctx.FT.ui.bar).find(n => n.className === "ft-search");
+  assert.ok(search);
+  doc.activeElement = search;
+  await ctx.ftAnimPoll();
+  assert.equal(ctx.FT.ui.bar.contains(search), true);
+  doc.activeElement = { tagName: "BODY" };
+  const checksBefore = calls.filter(c => c.url === "/api/behavior/check").length;
+  for (const fn of globals.keydown || []) fn({ key: "Backspace", target: doc.activeElement, preventDefault() {} });
+  await flush();
+  assert.equal(calls.filter(c => c.url === "/api/behavior/check").length, checksBefore);
+  ctx.FT.pickerOpen = false;
+  ctx.ftDrawBar();
+  const pauseBtn = walk(ctx.FT.ui.bar).find(n => n.tagName === "BUTTON" && n.textContent === "Pause");
+  const pill = walk(ctx.FT.ui.bar).find(n => n.className === "ft-live-pill");
+  assert.ok(pauseBtn);
+  assert.ok(pill);
+  doc.activeElement = pauseBtn;
+  frame = 24.0;
+  await ctx.ftAnimPoll();
+  assert.equal(ctx.FT.ui.bar.contains(pauseBtn), true);
+  assert.match(pill.textContent, /24\/40/);
+  doc.activeElement = { tagName: "BODY" };
+  for (const fn of globals.keydown || []) fn({ key: "Backspace", target: doc.activeElement, preventDefault() {} });
+  await flush();
+  assert.equal(calls.filter(c => c.url === "/api/behavior/check").length, checksBefore + 1);
+});
+
 test("feat: fight.js contains zero comments and zero unsafe DOM sinks", () => {
   for (const bad of ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"]) {
     assert.equal(src.includes(bad), false, "fight.js must not contain " + bad);

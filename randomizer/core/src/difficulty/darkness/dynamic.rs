@@ -1013,6 +1013,19 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
     Ok(())
 }
 
+pub fn planned_joints(seed: &str, plan: &DarknessPlan) -> Res<Vec<(String, Age, [f64; 3], u32)>> {
+    let ed: &Data = ed::data()?;
+    let mut out: Vec<(String, Age, [f64; 3], u32)> = Vec::new();
+    for mp in plan.maps.values().filter(|m| m.is_host) {
+        let (stem, age): (&str, Option<Age>) = split_map_age(&mp.map);
+        let age: Age = age.unwrap_or(Age::Both);
+        let (mobs, hands): (Vec<Spot>, Vec<Spot>) = pick_spots(ed, mp, seed, mp.hands.max_active as usize)?;
+        out.extend(mobs.iter().map(|s| (stem.to_string(), age, s.pos.map(f64::from), MOB_JOINTS + 4 * HAND_JOINTS)));
+        out.extend(hands.iter().map(|s| (stem.to_string(), age, s.pos.map(f64::from), HAND_JOINTS)));
+    }
+    Ok(out)
+}
+
 pub fn stage_all(rf: &mut Romfs, have: Have, seed: &str, plan: &DarknessPlan, soul_mode: crate::enemy_souls::Mode) -> Res<Vec<Out>> {
     let base_graph: Vec<u8> = rf.read(GRAPH)?;
     let ed: &Data = ed::data()?;

@@ -14,6 +14,7 @@ use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::floormaster_mini::{file, files, rename, repoint, stem};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::custom_enemies::readback as rb;
+use crate::difficulty::fx::{self, BoneFx};
 use crate::difficulty::size_shapes::unwork;
 use crate::difficulty::spawn::{BB_HEAD, BB_SIZES, BB_TYPES};
 use crate::error::{Error as E, Res};
@@ -133,6 +134,7 @@ pub struct Applied {
     pub own: Vec<String>,
     pub peers: Vec<(String, usize)>,
     pub extra_packs: Vec<ExtraPack>,
+    pub elink_adds: Vec<BoneFx>,
     pub heap_extra: i32,
     pub fight_adds: Adds,
     pub module_adds: Adds,
@@ -168,6 +170,7 @@ struct State {
     own_raws: BM<String, Vec<u8>>,
     peers: Vec<(String, usize)>,
     extra_packs: Vec<ExtraPack>,
+    elink_adds: Vec<BoneFx>,
     actor_refs: BM<String, String>,
     global_z: Option<Vec<u8>>,
 }
@@ -180,11 +183,11 @@ fn find_opt(es: &[Entry], p: &str) -> Option<String> {
     es.iter().any(|e| e.name == p).then(|| p.to_string())
 }
 
-fn resolve_ref(r: &str) -> Option<String> {
+pub(crate) fn resolve_ref(r: &str) -> Option<String> {
     r.strip_prefix('?').map(str::to_string).or_else(|| unwork(r))
 }
 
-fn ref_str_opt(es: &[Entry], from: &str, key: &str) -> Option<String> {
+pub(crate) fn ref_str_opt(es: &[Entry], from: &str, key: &str) -> Option<String> {
     let mut cur: String = from.to_string();
     for _ in 0..DEPTH {
         let e: &Entry = es.iter().find(|x| x.name == cur)?;
@@ -198,7 +201,7 @@ fn ref_str_opt(es: &[Entry], from: &str, key: &str) -> Option<String> {
     None
 }
 
-fn refd_opt(es: &[Entry], from: &str, key: &str) -> Option<String> {
+pub(crate) fn refd_opt(es: &[Entry], from: &str, key: &str) -> Option<String> {
     let r: String = ref_str_opt(es, from, key)?;
     let p: String = resolve_ref(&r)?;
     find_opt(es, &p)
@@ -721,7 +724,7 @@ fn apply_action_root(a: &mut Ainb, items: &[(usize, &str, &str, &J)], notes: &mu
 
 impl State {
     fn new(global_z: Option<Vec<u8>>) -> State {
-        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), extra_packs: Vec::new(), actor_refs: BM::new(), global_z }
+        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), extra_packs: Vec::new(), elink_adds: Vec::new(), actor_refs: BM::new(), global_z }
     }
 
     fn add_extra_pack(&mut self, actor: String, donor: Option<String>, base: Vec<Entry>, entries: Vec<Entry>) {
@@ -1401,7 +1404,7 @@ pub fn apply_with_cards(
     }
     notes.sort_by_key(|x| x.change);
     let heap_extra: i32 = behaviors::heap_extra(&r.changes);
-    Ok(Applied { entries: out, notes, own, peers: st.peers, extra_packs: st.extra_packs, heap_extra, fight_adds, module_adds })
+    Ok(Applied { entries: out, notes, own, peers: st.peers, extra_packs: st.extra_packs, elink_adds: st.elink_adds, heap_extra, fight_adds, module_adds })
 }
 
 pub fn sync_effect_user(info: &mut By, ep: &ExtraPack) -> Res<bool> {
@@ -1519,6 +1522,7 @@ pub fn stage_many_with_cards(
     let in_place_actors: Vec<&str> = recipes.iter().filter(|r| r.enemy == r.base).map(|r| r.base.as_str()).collect();
     let snap: pk::PackSnapshot = pk::PackSnapshot::capture(rf, have, &in_place_actors)?;
     let mut t: pk::Tables = pk::Tables::load(rf, have)?;
+    let mut elink_adds: Vec<BoneFx> = Vec::new();
     for r in recipes {
         let in_place: bool = r.enemy == r.base;
         let clone_have: Box<dyn Fn(&str) -> Option<Vec<u8>> + '_> = Box::new(snap.overlay(have));
@@ -1526,6 +1530,21 @@ pub fn stage_many_with_cards(
         let bz: Vec<u8> = pk::read_z(rf, src_have, &pk::pack_of(&r.base))?;
         let raw: Vec<u8> = rf.zs.decompress(&bz)?;
         let es: Vec<Entry> = sarc::parse(&raw)?;
+        let clone_ff: Option<Recipe> = if !in_place
+            && r.format >= crate::fight::recipe::FORMAT_V2
+            && !r.enemy.starts_with("Enemy_DungeonBoss_")
+            && !r.base.starts_with("Enemy_DungeonBoss_")
+            && !crate::fight::standalone::has_friendly_fire_op(&r.changes)
+            && !crate::fight::standalone::base_opted_out_friendly_fire(r)
+            && behaviors::can_apply_friendly_fire(&es, &r.base)
+        {
+            let mut copy: Recipe = (*r).clone();
+            copy.changes.push(crate::fight::standalone::friendly_fire_op());
+            Some(copy)
+        } else {
+            None
+        };
+        let r: &Recipe = clone_ff.as_ref().unwrap_or(r);
         let ap: Applied = apply_with_cards(&es, r, rf, src_have, custom_cards)?;
         if in_place {
             pk::stage_in_place_with_peers_heap(rf, have, rst, &mut m, &mut t, &r.enemy, &ap.peers, ap.heap_extra, |_, _| Ok(ap.entries.clone()))?;
@@ -1554,8 +1573,10 @@ pub fn stage_many_with_cards(
             projectiles,
             gamedata_flags,
         });
+        elink_adds.extend(ap.elink_adds);
         notes.extend(ap.notes);
     }
+    m.outs.extend(fx::bone_stage(rf, have, &elink_adds)?);
     t.outs(&mut m.outs)?;
     m.records = records.clone();
     Ok((m, notes, records))

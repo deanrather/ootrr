@@ -9,12 +9,15 @@ use crate::difficulty::gates::{
     id_for, map_file, AREA_NODE, BOOL, CREATE, DELETE, GRAPH, HIT_NODE, INT, NAME, NODE, POINTER,
     RESPAWN, STR,
 };
+use crate::enemy_insanity::give::dead_of;
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::gerudo_card::{multi_node, AND, OR};
+use crate::murmur::murmur3_32 as m32;
 use crate::placement::hash_of;
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
+use crate::slice::silver_rooms::mark_read;
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
@@ -66,6 +69,8 @@ const OUTDOOR_FOG: [&str; 3] = [
 struct TargetActor {
     hash: u64,
     pos: [f32; 3],
+    bound: bool,
+    presence: Option<Node>,
 }
 
 pub fn is_darkness_target(gyaml: &str) -> bool {
@@ -147,13 +152,10 @@ fn collect_targets(y: &Byml, bound: &BS<u64>, out: &mut Vec<TargetActor>) {
         let Some(h) = hash_of(a) else {
             continue;
         };
-        if bound.contains(&h) {
-            continue;
-        }
         let Some(pos) = translate_of(a) else {
             continue;
         };
-        out.push(TargetActor { hash: h, pos });
+        out.push(TargetActor { hash: h, pos, bound: bound.contains(&h), presence: a.get("Presence").cloned() });
     }
 }
 
@@ -327,11 +329,28 @@ fn logic_paths(map: &str, suffix: &str) -> (String, String) {
     (format!("Logic/Module/{stem}.logic.module.ain"), format!("Logic/{stem}.logic.module.ainb"))
 }
 
-fn wire_ring_group(
+fn retitle(a: &mut Ainb, title: &str) {
+    let o: u32 = a.pool.add(title);
+    a.hdr[0x08..0x0c].copy_from_slice(&o.to_le_bytes());
+}
+
+fn owner_create_src(a: &Ainb, el: usize) -> Option<(usize, i16)> {
+    let idx: usize = a.find_in(el, BOOL, CREATE)?;
+    let inp: crate::ainb::Input = a.input(BOOL, idx)?;
+    if inp.src >= 0 {
+        let src: usize = inp.src as usize;
+        a.query_pos(src)?;
+        Some((src, inp.plug))
+    } else {
+        None
+    }
+}
+
+fn wire_ring_entries(
     a: &mut Ainb,
     map: &str,
     suffix: &str,
-    entries: &[(Option<String>, [String; 5])],
+    entries: &[(Option<(usize, i16)>, Option<(usize, i16)>, [String; 5])],
 ) -> Res<()> {
     let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
     let one: Vec<u8> = 1u32.to_le_bytes().to_vec();
@@ -340,34 +359,20 @@ fn wire_ring_group(
 
     let mut ring_hits: [Vec<(usize, u16)>; 5] = [Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new()];
 
-    for (idx, (enemy_id, area_ids)) in entries.iter().enumerate() {
-        let dead_el: Option<usize> = match enemy_id.as_deref() {
-            Some(eid) => {
-                let name_b: Vec<u8> = a.pool.add(eid).to_le_bytes().to_vec();
-                let seed_e: String = format!("{SEED} {map} {suffix} enemy {idx}");
-                let mut s: Spec = Spec::node(NODE, &seed_e)
-                    .prop(STR, NAME, name_b)
-                    .idle(BOOL, CREATE, one.clone())
-                    .idle(BOOL, DELETE, zero.clone())
-                    .idle(BOOL, RESPAWN, zero.clone())
-                    .out(BOOL, "Dead")
-                    .spare(BOOL, "Logic_Alive");
-                s.role = QUERY;
-                Some(a.add_node(&s)?)
-            }
-            None => None,
-        };
-
+    for (idx, (create_src, dead_src, area_ids)) in entries.iter().enumerate() {
         for (k, aid) in area_ids.iter().enumerate() {
             let aname: Vec<u8> = a.pool.add(aid).to_le_bytes().to_vec();
             let seed_a: String = format!("{SEED} {map} {suffix} area {idx} {k}");
             let mut area: Spec = Spec::node(AREA_NODE, &seed_a)
                 .prop(STR, "AddLayer", empty.clone())
                 .prop(STR, NAME, aname)
-                .prop(STR, "Layer", player.clone())
-                .idle(BOOL, CREATE, one.clone());
-            area = match dead_el {
-                Some(de) => area.linked(BOOL, DELETE, de, 0),
+                .prop(STR, "Layer", player.clone());
+            area = match *create_src {
+                Some((src, plug)) => area.linked(BOOL, CREATE, src, plug),
+                None => area.idle(BOOL, CREATE, one.clone()),
+            };
+            area = match *dead_src {
+                Some((src, plug)) => area.linked(BOOL, DELETE, src, plug),
                 None => area.idle(BOOL, DELETE, zero.clone()),
             };
             area = area
@@ -432,7 +437,70 @@ fn wire_ring_group(
     Ok(())
 }
 
+fn wire_ring_group(
+    a: &mut Ainb,
+    map: &str,
+    suffix: &str,
+    entries: &[(Option<String>, [String; 5])],
+) -> Res<()> {
+    let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
+    let one: Vec<u8> = 1u32.to_le_bytes().to_vec();
+    let mut wired: Vec<(Option<(usize, i16)>, Option<(usize, i16)>, [String; 5])> = Vec::with_capacity(entries.len());
+    for (idx, (enemy_id, area_ids)) in entries.iter().enumerate() {
+        let dead_src: Option<(usize, i16)> = match enemy_id.as_deref() {
+            Some(eid) => {
+                let name_b: Vec<u8> = a.pool.add(eid).to_le_bytes().to_vec();
+                let seed_e: String = format!("{SEED} {map} {suffix} enemy {idx}");
+                let mut s: Spec = Spec::node(NODE, &seed_e)
+                    .prop(STR, NAME, name_b)
+                    .idle(BOOL, CREATE, one.clone())
+                    .idle(BOOL, DELETE, zero.clone())
+                    .idle(BOOL, RESPAWN, zero.clone())
+                    .out(BOOL, "Dead")
+                    .spare(BOOL, "Logic_Alive");
+                s.role = QUERY;
+                Some((a.add_node(&s)?, 0))
+            }
+            None => None,
+        };
+        wired.push((None, dead_src, area_ids.clone()));
+    }
+    wire_ring_entries(a, map, suffix, &wired)
+}
+
+fn make_ring_areas(
+    acts: &mut Vec<Node>,
+    raws: &[&[u8]],
+    taken_h: &mut Vec<u64>,
+    taken_id: &mut Vec<String>,
+    map: &str,
+    suffix: &str,
+    i: usize,
+    t: &TargetActor,
+) -> (Vec<Node>, [String; 5]) {
+    let mut area_ids: [String; 5] = [String::new(), String::new(), String::new(), String::new(), String::new()];
+    let mut refs: Vec<Node> = Vec::with_capacity(5);
+    for (k, spec) in RINGS.iter().enumerate() {
+        let radius: f32 = spec.radius;
+        let ah: u64 = next_hash(raws, taken_h, &format!("{SEED} {map} {suffix} area {i} {k}"));
+        let aid: String = id_for("Area", &format!("{SEED} {map} {suffix} area {i} {k}"), taken_id);
+        taken_id.push(aid.clone());
+        let pos: [f32; 3] = [t.pos[0], t.pos[1] - radius, t.pos[2]];
+        let mut an: Node = actor("Area", ah, pos, [0.0; 3]);
+        let d: f32 = radius * 2.0;
+        an.set("Scale", floats([d, d, d]));
+        if let Some(pres) = &t.presence {
+            an.set("Presence", pres.clone());
+        }
+        acts.push(an);
+        refs.push(link(&aid, ah));
+        area_ids[k] = aid;
+    }
+    (refs, area_ids)
+}
+
 fn wire_banc_side(
+    rf: &mut Romfs,
     base_graph: &[u8],
     map: &str,
     suffix: &str,
@@ -450,62 +518,138 @@ fn wire_banc_side(
     let mut y: Byml = Byml::parse(raw)?;
     let mut taken_h: Vec<u64> = Vec::new();
     let mut taken_id: Vec<String> = Vec::new();
-    let mut refs: Vec<Node> = Vec::new();
-    let mut wired: Vec<(Option<String>, [String; 5])> = Vec::with_capacity(targets.len());
+    let mut unbound_refs: Vec<Node> = Vec::new();
+    let mut unbound_wired: Vec<(Option<String>, [String; 5])> = Vec::new();
+    let mut bound_by_group: BM<usize, Vec<(usize, String, &TargetActor)>> = BM::new();
 
     for (i, t) in targets.iter().enumerate() {
+        if t.bound {
+            let found: Option<(usize, String)> = y
+                .root
+                .get("AiGroups")
+                .and_then(Node::as_arr)
+                .and_then(|gs| {
+                    gs.iter().enumerate().find_map(|(gi, ag)| {
+                        let refs: &[Node] = ag.get("References")?.as_arr()?;
+                        refs.iter().find_map(|r| {
+                            (r.get("Reference") == Some(&Node::U64(t.hash)))
+                                .then(|| r.get("Id").and_then(Node::as_str).map(|s| (gi, s.to_string())))
+                                .flatten()
+                        })
+                    })
+                });
+            if let Some((gi, eid)) = found {
+                bound_by_group.entry(gi).or_default().push((i, eid, t));
+                continue;
+            }
+        }
         let eid: String = id_for(MOB_CLASS, &format!("{SEED} {map} {suffix} enemy {i}"), &taken_id);
         taken_id.push(eid.clone());
-        refs.push(link(&eid, t.hash));
-        let enemy_id: Option<String> = Some(eid);
-        let mut area_ids: [String; 5] = [String::new(), String::new(), String::new(), String::new(), String::new()];
+        unbound_refs.push(link(&eid, t.hash));
         let acts: &mut Vec<Node> = ensure_list(&mut y, "Actors")?;
-        for (k, spec) in RINGS.iter().enumerate() {
-            let radius: f32 = spec.radius;
-            let ah: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} {suffix} area {i} {k}"));
-            let aid: String = id_for("Area", &format!("{SEED} {map} {suffix} area {i} {k}"), &taken_id);
-            taken_id.push(aid.clone());
-            let pos: [f32; 3] = [t.pos[0], t.pos[1] - radius, t.pos[2]];
-            let mut an: Node = actor("Area", ah, pos, [0.0; 3]);
-            let d: f32 = radius * 2.0;
-            an.set("Scale", floats([d, d, d]));
-            acts.push(an);
-            refs.push(link(&aid, ah));
-            area_ids[k] = aid;
+        let (refs, area_ids): (Vec<Node>, [String; 5]) = make_ring_areas(acts, &raws, &mut taken_h, &mut taken_id, map, suffix, i, t);
+        unbound_refs.extend(refs);
+        unbound_wired.push((Some(eid), area_ids));
+    }
+
+    let mut placed: usize = 0;
+    if !unbound_wired.is_empty() {
+        let mut a: Ainb = Ainb::parse(base_graph)?;
+        wire_ring_group(&mut a, map, suffix, &unbound_wired)?;
+        let bad: Vec<String> = audit(&a);
+        if !bad.is_empty() {
+            return Err(E::Msg(format!("deadhand darkness: logic graph for {map} {suffix} failed audit: {}", bad.join(", "))));
         }
-        wired.push((enemy_id, area_ids));
+        let (module_path, graph_path): (String, String) = logic_paths(map, suffix);
+        let grp_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} {suffix} group"));
+        let mut grp: Node = Node::Map(Vec::new());
+        grp.set("Hash", Node::U64(grp_h));
+        grp.set("Logic", Node::Str(module_path));
+        grp.set("References", Node::Arr(unbound_refs));
+        let gs: &mut Vec<Node> = ensure_list(&mut y, "AiGroups")?;
+        let pos: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > grp_h)).unwrap_or(gs.len());
+        gs.insert(pos, grp);
+        let graph_bytes: Vec<u8> = a.write()?;
+        upsert_out(outs, Out { path: graph_path, old: 0, new: graph_bytes.len(), z: graph_bytes });
+        placed += unbound_wired.len();
     }
 
-    let mut a: Ainb = Ainb::parse(base_graph)?;
-    wire_ring_group(&mut a, map, suffix, &wired)?;
-    let bad: Vec<String> = audit(&a);
-    if !bad.is_empty() {
-        return Err(E::Msg(format!("deadhand darkness: logic graph for {map} {suffix} failed audit: {}", bad.join(", "))));
+    for (gi, items) in bound_by_group {
+        let (ag_hash, logic): (u64, String) = {
+            let gs: &[Node] = y.root.get("AiGroups").and_then(Node::as_arr).unwrap_or(&[]);
+            let Some(ag) = gs.get(gi) else {
+                continue;
+            };
+            let Some(h) = hash_of(ag) else {
+                continue;
+            };
+            let Some(l) = ag.get("Logic").and_then(Node::as_str) else {
+                continue;
+            };
+            (h, l.to_string())
+        };
+        let Some(stem) = logic.rsplit('/').next() else {
+            continue;
+        };
+        let src_path: String = format!("Logic/{stem}b");
+        let Some(src_raw) = read_out_or_romfs_opt(rf, outs, &src_path)? else {
+            continue;
+        };
+        let mut a: Ainb = Ainb::parse(&src_raw)?;
+        let mut bound_entries: Vec<(Option<(usize, i16)>, Option<(usize, i16)>, [String; 5])> = Vec::new();
+        let mut added_refs: Vec<Node> = Vec::new();
+        for (i, eid, t) in &items {
+            let Some(owner_el) = (0..a.els.len()).find(|&el| a.prop_str(el, NAME) == Some(eid.as_str())) else {
+                continue;
+            };
+            let Some(dead_plug) = dead_of(&a, owner_el) else {
+                continue;
+            };
+            mark_read(&mut a, owner_el, dead_plug)?;
+            let create_src: Option<(usize, i16)> = owner_create_src(&a, owner_el);
+            let acts: &mut Vec<Node> = ensure_list(&mut y, "Actors")?;
+            let (refs, area_ids): (Vec<Node>, [String; 5]) = make_ring_areas(acts, &raws, &mut taken_h, &mut taken_id, map, suffix, *i, t);
+            added_refs.extend(refs);
+            bound_entries.push((create_src, Some((owner_el, dead_plug)), area_ids));
+        }
+        if bound_entries.is_empty() {
+            continue;
+        }
+        let tag: u32 = m32(format!("{SEED} {path} {ag_hash:016x}").as_bytes(), 0);
+        let b_suffix: String = format!("{suffix}_{tag:08x}");
+        wire_ring_entries(&mut a, map, &b_suffix, &bound_entries)?;
+        let (module_path, graph_path): (String, String) = logic_paths(map, &b_suffix);
+        retitle(&mut a, &format!("Ootrr_DH_Dark_{map}_{b_suffix}.logic.module"));
+        let bad: Vec<String> = audit(&a);
+        if !bad.is_empty() {
+            return Err(E::Msg(format!("deadhand darkness: bound graph {graph_path} failed audit: {}", bad.join(", "))));
+        }
+        let graph_bytes: Vec<u8> = a.write()?;
+        upsert_out(outs, Out { path: graph_path, old: 0, new: graph_bytes.len(), z: graph_bytes });
+        if let Some(gs) = y.root.get_mut("AiGroups").and_then(Node::as_arr_mut)
+            && let Some(ag) = gs.get_mut(gi)
+        {
+            ag.set("Logic", Node::Str(module_path));
+            if let Some(refs) = ag.get_mut("References").and_then(Node::as_arr_mut) {
+                refs.extend(added_refs);
+            }
+        }
+        placed += bound_entries.len();
     }
 
-    let (module_path, graph_path): (String, String) = logic_paths(map, suffix);
-    let grp_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} {suffix} group"));
-    let mut grp: Node = Node::Map(Vec::new());
-    grp.set("Hash", Node::U64(grp_h));
-    grp.set("Logic", Node::Str(module_path));
-    grp.set("References", Node::Arr(refs));
-    let gs: &mut Vec<Node> = ensure_list(&mut y, "AiGroups")?;
-    let pos: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > grp_h)).unwrap_or(gs.len());
-    gs.insert(pos, grp);
-
-    let bs: Vec<u8> = y.write()?;
-    upsert_out(
-        outs,
-        Out {
-            path,
-            old: raw.len(),
-            new: bs.len(),
-            z: zs::compress_raw(&bs, Some(dict))?,
-        },
-    );
-    let graph_bytes: Vec<u8> = a.write()?;
-    upsert_out(outs, Out { path: graph_path, old: 0, new: graph_bytes.len(), z: graph_bytes });
-    Ok(targets.len())
+    if placed > 0 {
+        let bs: Vec<u8> = y.write()?;
+        upsert_out(
+            outs,
+            Out {
+                path,
+                old: raw.len(),
+                new: bs.len(),
+                z: zs::compress_raw(&bs, Some(dict))?,
+            },
+        );
+    }
+    Ok(placed)
 }
 
 pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, skip_maps: &BS<String>) -> Res<usize> {
@@ -586,8 +730,8 @@ pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, skip_maps: &BS<String>) -> Res
         let raw_s: Vec<u8> = rf.zs.decompress(&zs_s)?;
         let raw_d: Vec<u8> = rf.zs.decompress(&zs_d)?;
 
-        total_targets += wire_banc_side(&base_graph, map, "S", ps, dict_s, &raw_s, &raw_d, ts, outs)?;
-        total_targets += wire_banc_side(&base_graph, map, "D", pd, dict_d, &raw_d, &raw_s, td, outs)?;
+        total_targets += wire_banc_side(rf, &base_graph, map, "S", ps, dict_s, &raw_s, &raw_d, ts, outs)?;
+        total_targets += wire_banc_side(rf, &base_graph, map, "D", pd, dict_d, &raw_d, &raw_s, td, outs)?;
     }
 
     entries.sort_by(|a, b| a.name.cmp(&b.name));
@@ -671,32 +815,30 @@ mod tests {
     }
 
     #[test]
-    fn bug_collect_bound_hashes_reads_reference_and_skips_bound_targets() {
-        let h_bound: u64 = 0x1111_2222_3333_4444;
-        let h_free: u64 = 0x5555_6666_7777_8888;
-        let a_bound: Node = actor(MOB_CLASS, h_bound, [1.0, 2.0, 3.0], [0.0; 3]);
-        let a_free: Node = actor(SOLO_CLASS, h_free, [4.0, 5.0, 6.0], [0.0; 3]);
+    fn bug_collect_bound_hashes_reads_reference_and_copies_presence() {
+        let pres: Node = Node::Map(vec![("FlagName".to_string(), Node::Str("Ootrr_EnemySoul_DeadHand".to_string()))]);
+        let mut dh: Node = actor(MOB_CLASS, 0x1234, [1.0, 2.0, 3.0], [0.0; 3]);
+        dh.set("Presence", pres.clone());
         let grp: Node = Node::Map(vec![
             ("Hash".to_string(), Node::U64(0x9999)),
-            ("Logic".to_string(), Node::Str("Logic/Module/Test.ain".to_string())),
-            ("References".to_string(), Node::Arr(vec![link("DeadHand_0", h_bound)])),
+            ("References".to_string(), Node::Arr(vec![link("DeadHand_0", 0x1234)])),
         ]);
         let y: Byml = Byml {
-            big: false,
-            version: 7,
             root: Node::Map(vec![
-                ("Actors".to_string(), Node::Arr(vec![a_bound, a_free])),
+                ("Actors".to_string(), Node::Arr(vec![dh])),
                 ("AiGroups".to_string(), Node::Arr(vec![grp])),
             ]),
+            version: 7,
+            big: false,
         };
         let mut bound: BS<u64> = BS::new();
         collect_bound_hashes(&y, &mut bound);
-        assert!(bound.contains(&h_bound));
-        assert!(!bound.contains(&h_free));
+        assert!(bound.contains(&0x1234));
         let mut targets: Vec<TargetActor> = Vec::new();
         collect_targets(&y, &bound, &mut targets);
         assert_eq!(targets.len(), 1);
-        assert_eq!(targets[0].hash, h_free);
+        assert!(targets[0].bound);
+        assert_eq!(targets[0].presence, Some(pres));
     }
 
     #[test]

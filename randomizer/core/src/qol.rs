@@ -6,6 +6,7 @@ pub mod dampe_dig;
 pub mod dampe_race;
 pub mod fishing;
 pub mod gear_cycle;
+pub mod item_button;
 pub mod hook_probe;
 pub mod low_health;
 pub mod night_skulls;
@@ -15,6 +16,9 @@ pub mod tower_escape;
 pub mod bunny;
 pub mod navi_return;
 pub mod owl;
+pub mod owl_exit;
+pub mod owl_flight;
+pub mod owl_land;
 pub mod poe;
 pub mod skip;
 
@@ -63,6 +67,7 @@ pub struct Opts {
     pub dampe_day: bool,
     pub gear_cycle: bool,
     pub low_health: bool,
+    pub enemy_health_bars: crate::enemy_health_bars::Mode,
 }
 
 pub type Have<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
@@ -161,6 +166,7 @@ impl Opts {
         if self.low_health {
             out.push(low_health::NOTE.to_string());
         }
+        out.extend(self.enemy_health_bars.notes());
         out
     }
 
@@ -193,8 +199,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let poe: bool = flag(POE);
     let big_chests: bool = flag(chest_anim::SETTING);
     let blocks: bool = flag(blocks::SETTING);
-    // More owl rides was retired (settings::list::RETIRED): always off, also for old settings.
-    let owls: bool = false;
+    let owls: bool = flag(owl::SETTING);
     let suns_skulls: bool = flag(night_skulls::SUNS);
     let any_fish: bool = true;
     let free_scarecrow: bool = flag(scarecrow::SETTING);
@@ -205,6 +210,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let dampe_day: bool = flag(dampe_day::SETTING);
     let gear_cycle: bool = true;
     let low_health: bool = flag(low_health::SETTING);
+    let enemy_health_bars: crate::enemy_health_bars::Mode = crate::enemy_health_bars::read(s, bad);
     let navi: navi_return::Mode = match s.text(NAVI) {
         Ok("off") => navi_return::Mode::Off,
         Ok("dungeons") => navi_return::Mode::Dungeons,
@@ -231,7 +237,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             bunny::Mode::Off
         }
     };
-    Opts { skip, anju, poe, navi, homes: navi_return::Homes::default(), bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, dampe_day, gear_cycle, low_health }
+    Opts { skip, anju, poe, navi, homes: navi_return::Homes::default(), bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, dampe_day, gear_cycle, low_health, enemy_health_bars }
 }
 
 pub fn settings() -> Vec<crate::settings::Setting> {
@@ -247,6 +253,7 @@ pub fn settings() -> Vec<crate::settings::Setting> {
             .tip("Turn off the low-health beep, the flashing hearts and Link's tired look."),
         Setting::toggle(dampe_day::NUM, dampe_day::SETTING, "world", "Dampé's Tour by Day", false)
             .tip("Dampé runs his Heart-Pounding Gravedigging Tour by day as well as by night."),
+        crate::enemy_health_bars::setting(),
     ]
 }
 
@@ -262,6 +269,7 @@ pub fn files() -> Vec<String> {
     out.push(bunny::ADULT_FILE.to_string());
     out.extend(chest_anim::files().iter().map(|s| s.to_string()));
     out.extend(blocks::files());
+    out.extend(owl::files());
     out.push(dampe_day::FILE.to_string());
     out.push(dampe_day::MODULE.to_string());
     out
@@ -673,6 +681,7 @@ mod tests {
             ("faster_chests", Value::Bool(true)),
             (blocks::SETTING, Value::Bool(true)),
             (dampe_day::SETTING, Value::Bool(true)),
+            (owl::SETTING, Value::Bool(true)),
             ("skip_intro", Value::Bool(true)),
         ]);
         let out: std::path::PathBuf = built(&root, &s, "qol all", "OOTRR Qol All Test");
@@ -693,7 +702,7 @@ mod tests {
     #[test]
     fn the_file_list_is_complete_and_unique() {
         let v: Vec<String> = files();
-        assert_eq!(v.len(), 35);
+        assert_eq!(v.len(), 45);
         let mut w: Vec<String> = v.clone();
         w.sort();
         w.dedup();

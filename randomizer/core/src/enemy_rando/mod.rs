@@ -1,5 +1,4 @@
 pub mod data;
-pub mod door_locks;
 pub mod gate_lock;
 pub mod joint_budget;
 pub mod kill_gen;

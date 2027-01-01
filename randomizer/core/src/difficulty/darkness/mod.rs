@@ -1260,7 +1260,7 @@ pub fn stage(
     Ok(outs)
 }
 
-pub fn plan_maps(seed: &str, level: i64) -> Res<BS<String>> {
+pub fn map_names(seed: &str, level: i64) -> Res<BS<String>> {
     if level <= 0 {
         return Ok(BS::new());
     }
@@ -1269,16 +1269,27 @@ pub fn plan_maps(seed: &str, level: i64) -> Res<BS<String>> {
     Ok(p.maps.keys().cloned().collect())
 }
 
-pub fn size_added_palettes(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
+pub fn planned_joints(seed: &str, level: i64) -> Res<Vec<(String, crate::enemy_rando::data::Age, [f64; 3], u32)>> {
+    if level <= 0 {
+        return Ok(Vec::new());
+    }
+    let cfg: &Config = config()?;
+    dynamic::planned_joints(seed, &plan(seed, level, cfg))
+}
+
+pub fn register_env_palettes(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>) -> Res<()> {
+    if rst.is_none() {
+        *rst = Some(crate::rsizetable::load(rf)?);
+    }
     let Some(t) = rst.as_mut() else {
-        return Ok(0);
+        return Ok(());
     };
     if t.get(FALLBACK_PALETTE).is_none() {
-        return Ok(0);
+        return Ok(());
     }
     let staged_root: PB = pack.work.join("romfs");
     let Some(z) = crate::staging::staged(&staged_root, PALETTES)? else {
-        return Ok(0);
+        return Ok(());
     };
     let raw_pack: Vec<u8> = rf.read_zs(PALETTES)?;
     let orig_es: Vec<Entry> = sarc::parse(&raw_pack)?;
@@ -1293,19 +1304,16 @@ pub fn size_added_palettes(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>) -
         .map(|e| (e.name.clone(), e.data.len()))
         .collect();
     let new_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z)?)?;
-    let mut added: usize = 0;
     for e in &new_es {
         if e.name.starts_with(RES_ENV_DIR) && !orig_es.iter().any(|o| o.name == e.name) {
             let sz: u32 = file_size(t, &peers, &e.name, e.data.len())?;
             t.set_size(&e.name, sz)?;
-            added += 1;
         } else if e.name.starts_with(RES_FIXED_ENV_DIR) && !orig_es.iter().any(|o| o.name == e.name) {
             let sz: u32 = file_size(t, &fixed_peers, &e.name, e.data.len())?;
             t.set_size(&e.name, sz)?;
-            added += 1;
         }
     }
-    Ok(added)
+    Ok(())
 }
 
 pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, level: i64) -> Res<usize> {
@@ -1318,7 +1326,7 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, lev
         return Ok(0);
     }
     let written: usize = dynamic::write_packs(rf, pack, rst, &p)?;
-    size_added_palettes(rf, pack, rst)?;
+    register_env_palettes(rf, pack, rst)?;
     if let Some(t) = rst.as_mut() {
         navi_light::size(rf, pack, t)?;
     }

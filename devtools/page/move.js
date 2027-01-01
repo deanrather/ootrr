@@ -1,5 +1,5 @@
 "use strict";
-const MV = { picked: new Set(), map: "", drag: null, aim: null, mouse: null, hoverMouse: null, hover: null, shift: false, clip: [], raf: 0, names: {}, all: [], nmap: "", special: false };
+const MV = { picked: new Set(), map: "", drag: null, aim: null, mouse: null, hoverMouse: null, hover: null, hoverAlt: null, shift: false, clip: [], raf: 0, names: {}, all: [], nmap: "", special: false };
 const MV_NAME = /^[a-z][a-z0-9_]{0,47}$/;
 const mvVanilla = rows => rows.filter(r => r.origin === "vanilla");
 const mvPreview = rows => rows.filter(r => r.fill !== undefined || !!r.draft);
@@ -104,16 +104,19 @@ function mvHitGizmo(x, y) {
 }
 
 function mvPlane(x, y, py) {
-  const F = frame(), dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k, D = add(add(F.f, F.r, dx), F.u, dy);
+  const { o, d: D } = screenRay(frame(), x, y);
   if (Math.abs(D[1]) < 1e-9) return null;
-  const t = (py - F.e[1]) / D[1];
-  return t > 0 ? add(F.e, D, t) : null;
+  const t = (py - o[1]) / D[1];
+  return t > 0 ? add(o, D, t) : null;
 }
 
 function mvApplyDrag() {
   MV.raf = 0;
   const d = MV.drag, m = MV.mouse; if (!d || !m) return;
-  if (d.kind === "move") {
+  if (d.kind === "alt") {
+    const g = pickGround(m[0], m[1]); if (!g) return;
+    d.ref.alt_spot = { ...d.ref.alt_spot, pos: [g[0], g[1], g[2]] };
+  } else if (d.kind === "move") {
     const g = pickGround(m[0], m[1]); if (!g) return;
     const dl = [g[0] - d.g0[0], g[1] - d.g0[1], g[2] - d.g0[2]];
     for (const r of EM.rows) { const o = d.orig.get(r.id); if (o) r.pos = [o.pos[0] + dl[0], o.pos[1] + dl[1], o.pos[2] + dl[2]]; }
@@ -158,6 +161,10 @@ function mvApplyDrag() {
 }
 
 function mvRestore(d) {
+  if (d.kind === "alt") {
+    d.ref.alt_spot = d.origAlt;
+    return;
+  }
   for (const r of EM.rows) { const o = d.orig.get(r.id); if (o) { r.pos = o.pos; r.rot_y = o.raw; } }
   if (typeof rebuild === "function" && S.look && S.look.boxes) rebuild();
 }
@@ -177,7 +184,7 @@ function mvSync(rec) {
   const at = EM.baseRows.findIndex(x => x.id === rec.id);
   if (at < 0) return;
   EM.baseRows[at] = { ...EM.baseRows[at], ...emRec(rec) };
-  for (const k of ["gate", "behavior"]) if (!(k in rec)) delete EM.baseRows[at][k];
+  for (const k of ["gate", "behavior", "alt_spot"]) if (!(k in rec)) delete EM.baseRows[at][k];
   emSyncRows();
 }
 
@@ -236,6 +243,9 @@ async function mvSave(label, changes, note) {
     emSay(`Saved: ${label}.${tail ? " " + tail : ""}`, !!note);
   }
   emShow(); mvRefresh();
+  if (entries.length && typeof window !== "undefined" && window.DevTools && typeof window.DevTools.invalidateData === "function") {
+    window.DevTools.invalidateData();
+  }
 }
 
 async function mvDelete() {
@@ -281,9 +291,18 @@ async function mvDelete() {
   if (bad) emSay(`Not saved: ${bad}${entries.length ? ` (${entries.length} of ${rows.length} were deleted and can be undone)` : ""}`, true);
   else emSay(`Deleted ${entries.length}. Ctrl+Z brings them back.`);
   EM.hover = null; emShow(); mvRefresh();
+  if (entries.length && typeof window !== "undefined" && window.DevTools && typeof window.DevTools.invalidateData === "function") {
+    window.DevTools.invalidateData();
+  }
 }
 
 function mvCommit(d) {
+  if (d.kind === "alt") {
+    const nextAlt = { ...d.ref.alt_spot, pos: mvPos(d.ref.alt_spot.pos) };
+    delete nextAlt.spot;
+    mvSave(`moved alt_spot for ${d.ref.kind}`, [{ id: d.ref.id, set: { alt_spot: nextAlt } }]);
+    return;
+  }
   const rows = mvRows();
   if (d.kind === "move" || d.kind === "axis" || d.kind === "xz") mvSave(rows.length === 1 ? `moved ${rows[0].kind}` : `moved ${rows.length} enemies`, rows.map(r => mvChange(r, { pos: mvPos(r.pos) })));
   else mvSave(rows.length === 1 ? `turned ${rows[0].kind}` : `turned ${rows.length} enemies`, rows.map(r => mvChange(r, { rot_y: r.rot_y })));
@@ -367,8 +386,23 @@ $("gl").addEventListener("pointerdown", e => {
     emSay("Aim cancelled."); mvRefresh();
     return;
   }
-  if (e.button !== 0 || !EM.open || EM.busy || UNDO.busy || MV.drag || emPlacing() || (typeof GED !== "undefined" && (GED.add || GED.nw || GED.mg || GED.drag)) || !S.map || S.map.name !== EM.name || EM.why) return;
+  if (e.button !== 0 || !EM.open || EM.busy || UNDO.busy || MV.drag || emPlacing() || (typeof HZ !== "undefined" && HZ.open) || (typeof GED !== "undefined" && (GED.add || GED.nw || GED.mg || GED.drag)) || !S.map || S.map.name !== EM.name || EM.why) return;
   const [x, y] = mvAt(e), gh = mvHitGizmo(x, y);
+  const altHit = !gh && typeof emPickAlt === "function" ? emPickAlt(x, y) : null;
+  if (altHit) {
+    if (altHit.fill !== undefined || altHit.draft) {
+      emSay("Preview alt_spot is read-only and cannot be dragged.", true);
+      return;
+    }
+    e.stopImmediatePropagation(); e.preventDefault(); emDown = null; $("gl").focus();
+    EM.gsel = ""; EM.said = null;
+    MV.picked = new Set([altHit.id]); MV.map = EM.name;
+    MV.drag = { kind: "alt", ref: altHit, origAlt: structuredClone(altHit.alt_spot), moved: false, x0: e.clientX, y0: e.clientY, far: false };
+    MV.mouse = [x, y];
+    try { $("gl").setPointerCapture(e.pointerId); } catch {}
+    mvRefresh();
+    return;
+  }
   const hit = (gh && gh.r) || emPick(x, y);
   if (!hit) return;
   e.stopImmediatePropagation(); e.preventDefault(); emDown = null; $("gl").focus();
@@ -416,17 +450,30 @@ $("gl").addEventListener("pointermove", e => {
   }
   const d = MV.drag;
   if (!d) {
-    if (EM.open && S.map && S.map.name === EM.name && !EM.why && mvPrimary()) {
-      const prev = MV.hover ? `${MV.hover.r.id}:${MV.hover.part}` : "";
-      const gh = mvHitGizmo(...MV.hoverMouse);
-      MV.hover = gh;
-      const next = gh ? `${gh.r.id}:${gh.part}` : "";
-      if (gh && typeof gedCursor === "function") gedCursor("pointer");
-      if (next !== prev) touch();
-    } else if (MV.hover) {
+    let changed = false;
+    if (EM.open && S.map && S.map.name === EM.name && !EM.why) {
+      const prevAlt = MV.hoverAlt ? MV.hoverAlt.id : "";
+      MV.hoverAlt = typeof emPickAlt === "function" ? emPickAlt(...MV.hoverMouse) : null;
+      const nextAlt = MV.hoverAlt ? MV.hoverAlt.id : "";
+      if (nextAlt !== prevAlt) changed = true;
+      if (MV.hoverAlt && typeof gedCursor === "function") gedCursor("grab");
+      if (mvPrimary()) {
+        const prev = MV.hover ? `${MV.hover.r.id}:${MV.hover.part}` : "";
+        const gh = mvHitGizmo(...MV.hoverMouse);
+        MV.hover = gh;
+        const next = gh ? `${gh.r.id}:${gh.part}` : "";
+        if (gh && typeof gedCursor === "function") gedCursor("pointer");
+        if (next !== prev) changed = true;
+      } else if (MV.hover) {
+        MV.hover = null;
+        changed = true;
+      }
+    } else if (MV.hover || MV.hoverAlt) {
       MV.hover = null;
-      touch();
+      MV.hoverAlt = null;
+      changed = true;
     }
+    if (changed) touch();
     return;
   }
   e.stopImmediatePropagation();
@@ -471,7 +518,7 @@ window.addEventListener("keydown", e => {
     }
     mvClear(); return;
   }
-  if (k === "q" || k === "e") {
+  if ((k === "q" || k === "e") && (typeof S === "undefined" || S.mode !== "fly")) {
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.repeat || MV.drag) return;
     const d = k === "q" ? MV_TURN : -MV_TURN;
@@ -511,7 +558,7 @@ function mvControls(box) {
   mvNames();
   const part = el("div", { id: "mv-controls" });
   if (r.origin === "vanilla") {
-    part.append(el("div", { className: "soft", textContent: "Vanilla: shown only. It can't be moved, turned or deleted." }));
+    part.append(el("div", { className: "soft", textContent: "Vanilla: original spot can't be moved, turned or deleted." }));
   } else if (r.fill !== undefined || r.draft) {
     part.append(el("div", { className: "soft", textContent: r.draft ? "Reshuffle preview: read-only (not written to enemy_placements.json)." : `Fill ${r.fill} preview: read-only (not stored in enemy_placements.json).` }));
   } else {
@@ -548,6 +595,48 @@ function mvControls(box) {
     } else if (r.origin === "generated") {
       part.append(el("div", { className: "soft", textContent: "Generated: moving or turning it makes it hand-placed." }));
     }
+  }
+  if (r.fill === undefined && !r.draft) {
+    const hasAlt = !!(r.alt_spot && Array.isArray(r.alt_spot.pos) && r.alt_spot.pos.length === 3);
+    const altBox = el("div", { id: "mv-alt-box", style: "margin:6px 0 4px;padding:6px 8px;border:1px solid rgba(245,158,11,0.35);border-radius:6px;background:rgba(245,158,11,0.06);" });
+    const altBtns = [];
+    if (hasAlt) {
+      altBox.append(el("div", { style: "font-size:11.5px;margin-bottom:4px;", textContent: `Alt placement: ${r.alt_spot.pos.map(v => Number(v).toFixed(2)).join(", ")}` }));
+      const goAlt = el("button", { id: "mv-go-alt", className: "dt-btn", textContent: "Go to alt", title: "Focus camera on alt_spot diamond" });
+      goAlt.addEventListener("click", () => {
+        EM.altShow = true;
+        if (typeof emFocusPoint === "function") emFocusPoint(r.alt_spot.pos, 14);
+        emShow(); touch();
+      });
+      const goOrig = el("button", { id: "mv-go-orig", className: "dt-btn", textContent: "Go to original", title: "Focus camera on original enemy position" });
+      goOrig.addEventListener("click", () => {
+        if (typeof emFocusPoint === "function") emFocusPoint(r.pos, 16);
+        touch();
+      });
+      const rmAlt = el("button", { id: "mv-rm-alt", className: "dt-btn danger", textContent: "Remove alt spot", disabled: EM.busy || UNDO.busy, title: "Remove alt_spot (Ctrl+Z undoes)" });
+      rmAlt.addEventListener("click", () => mvSave(`removed alt_spot for ${r.kind}`, [{ id: r.id, set: {}, unset: ["alt_spot"] }]));
+      altBtns.push(goAlt, goOrig, rmAlt);
+    } else {
+      altBox.append(el("div", { className: "soft", style: "font-size:11.5px;margin-bottom:4px;", textContent: "No alt placement set." }));
+      const addAlt = el("button", { id: "mv-add-alt", className: "dt-btn", textContent: "Add alt spot", disabled: EM.busy || UNDO.busy, title: "Create an alt_spot diamond nearby (drag it to adjust, Ctrl+Z undoes)" });
+      addAlt.addEventListener("click", () => {
+        EM.altShow = true;
+        const seedPos = mvPos([r.pos[0] + 1.5, r.pos[1], r.pos[2]]);
+        mvSave(`added alt_spot for ${r.kind}`, [{ id: r.id, set: { alt_spot: { pos: seedPos } } }]);
+      });
+      altBtns.push(addAlt);
+    }
+    altBox.append(el("div", { className: "row", style: "gap:4px;flex-wrap:wrap;" }, ...altBtns));
+    part.append(altBox);
+  }
+  const dt = typeof window !== "undefined" ? window.DevTools : null;
+  if (dt && typeof dt.navLink === "function") {
+    const rowQ = r.hash || r.id || r.kind;
+    const links = el("div", { className: "row", style: "margin:4px 0;gap:4px" },
+      dt.navLink("Open in Data", "dt-btn", dt.hrefData("placements", rowQ, { exact: true }), () => dt.openData("placements", rowQ, { exact: true }), "Open this placement in Data (Ctrl+click for new tab)"),
+      dt.navLink("Kind in Data", "dt-btn", dt.hrefData("kinds", r.kind, { exact: true }), () => dt.openData("kinds", r.kind, { exact: true }), "Open this enemy kind in Data (Ctrl+click for new tab)")
+    );
+    part.append(links);
   }
   box.append(part);
 }

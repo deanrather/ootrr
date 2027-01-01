@@ -1,4 +1,4 @@
-use super::tab::{INSZ, PSZ, VALSZ};
+use super::tab::{INSZ, OUTSZ, PSZ, VALSZ};
 use super::Ainb;
 use crate::error::{Error, Res};
 
@@ -46,6 +46,17 @@ impl Ainb {
         (b..b + n).collect()
     }
 
+    pub fn output_ids(&self, i: usize, k: usize) -> Vec<usize> {
+        let b: usize = self.params[i].ioe[k][2] as usize;
+        let n: usize = self.params[i].ioe[k][3] as usize;
+        (b..b + n).collect()
+    }
+
+    pub fn out_name(&self, k: usize, g: usize) -> Option<&str> {
+        let e: &[u8] = self.outs[k].get(g * OUTSZ[k]..(g + 1) * OUTSZ[k])?;
+        Some(self.s(rd32(e, 0) & 0x3fff_ffff))
+    }
+
     pub fn input(&self, k: usize, g: usize) -> Option<Input> {
         let e: &[u8] = self.ins[k].get(g * INSZ[k]..(g + 1) * INSZ[k])?;
         if k == 5 {
@@ -84,6 +95,33 @@ impl Ainb {
         Some(self.s(rd32(&x.val, 0)))
     }
 
+    pub fn set_in_name(&mut self, k: usize, g: usize, name: &str) -> Res<()> {
+        if k >= 6 {
+            return Err(Error::Format("ainb: bad input kind"));
+        }
+        let o: usize = g * INSZ[k];
+        if o + INSZ[k] > self.ins[k].len() {
+            return Err(Error::Format("ainb: input out of range"));
+        }
+        let s: u32 = self.pool.add(name);
+        self.ins[k][o..o + 4].copy_from_slice(&s.to_le_bytes());
+        Ok(())
+    }
+
+    pub fn set_out_name(&mut self, k: usize, g: usize, name: &str) -> Res<()> {
+        if k >= 6 {
+            return Err(Error::Format("ainb: bad output kind"));
+        }
+        let o: usize = g * OUTSZ[k];
+        if o + OUTSZ[k] > self.outs[k].len() {
+            return Err(Error::Format("ainb: output out of range"));
+        }
+        let flags: u32 = rd32(&self.outs[k], o) & !0x3fff_ffff;
+        let s: u32 = self.pool.add(name);
+        self.outs[k][o..o + 4].copy_from_slice(&(s | flags).to_le_bytes());
+        Ok(())
+    }
+
     pub fn set_in_val(&mut self, k: usize, g: usize, v: &[u8]) -> Res<()> {
         if k >= 5 || v.len() != VALSZ[k] {
             return Err(Error::Format("ainb: bad input value"));
@@ -101,6 +139,17 @@ impl Ainb {
         let o: usize = g * INSZ[k] + 8;
         let d: &mut [u8] = self.ins[k].get_mut(o..o + 4).ok_or(Error::Format("ainb: input out of range"))?;
         d.copy_from_slice(&flags.to_le_bytes());
+        Ok(())
+    }
+
+    pub fn set_in_link(&mut self, k: usize, g: usize, src: i16, plug: i16) -> Res<()> {
+        if k >= 5 {
+            return Err(Error::Format("ainb: bad input kind"));
+        }
+        let o: usize = g * INSZ[k] + 4;
+        let d: &mut [u8] = self.ins[k].get_mut(o..o + 4).ok_or(Error::Format("ainb: input out of range"))?;
+        d[0..2].copy_from_slice(&src.to_le_bytes());
+        d[2..4].copy_from_slice(&plug.to_le_bytes());
         Ok(())
     }
 

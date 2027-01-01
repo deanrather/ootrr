@@ -582,8 +582,8 @@ async function svPoll() {
     }
   } finally {
     SV.pollBusy = false;
+    if (SV.editing && !SV.timer) SV.timer = setTimeout(svPoll, SV_POLL_MS);
   }
-  if (SV.editing) SV.timer = setTimeout(svPoll, SV_POLL_MS);
 }
 
 async function svLoad(keepDraft) {
@@ -930,6 +930,7 @@ function svToggle() {
   if (next) {
     if (typeof EM !== "undefined" && EM.open && $("em-btn")) $("em-btn").click();
     if (typeof gsClose === "function") gsClose();
+    if (typeof hzClose === "function") hzClose();
     SV.open = true;
     const curMap = typeof S !== "undefined" && S.map ? S.map.name : "";
     if (!curMap || SV.mapName !== curMap || SV.roomsWhy) svLoad(true);
