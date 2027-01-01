@@ -54,7 +54,7 @@
         "donor_projectile": "Enemy_MoblinClub_ShockWave",
         "slot": "ShockWave",
         "bone": "Root",
-        "charge": 42,
+        "charge": 100,
         "charge_as": "Find",
         "speed": 14.0,
         "follow": 20,
