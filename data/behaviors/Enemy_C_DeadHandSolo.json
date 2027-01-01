@@ -5,6 +5,12 @@
   "changes": [
     {
       "op": "data",
+      "file": "DamageRates",
+      "path": "ExternalDamageParameters/DamageRates/Hammer",
+      "to": 0.5
+    },
+    {
+      "op": "data",
       "file": "LifeParameters",
       "path": "MaxLife",
       "to": 14

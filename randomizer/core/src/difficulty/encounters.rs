@@ -63,7 +63,7 @@ pub fn dead_hand_nodes(at: [f32; 3], turn: f32, raws: &[&[u8]], seed: &str) -> (
     b.set(
         "Dynamic",
         Node::Map(vec![
-            ("DeadHand_HoldActorCancelSleepFrame".to_string(), Node::F32(1800.0)),
+            ("DeadHand_HoldActorCancelSleepFrame".to_string(), Node::F32(600.0)),
             ("DeadHand_IsManageHandNumByLife".to_string(), Node::Bool(true)),
             ("DeadHand_RangeOfAppearArea".to_string(), Node::F32(APPEAR)),
             ("Drop__DropTable".to_string(), Node::Str("None".to_string())),
@@ -133,6 +133,7 @@ mod tests {
         assert_eq!(text(&body, "Gyaml"), HAND);
         assert_eq!(text(&body, "Name"), "DeadHand");
         assert_eq!(vec3(&body, "Translate"), Some(at));
+        assert_eq!(body.get("Dynamic").and_then(|d| d.get("DeadHand_HoldActorCancelSleepFrame")), Some(&Node::F32(600.0)));
         assert_eq!(body.get("Dynamic").and_then(|d| d.get("DeadHand_IsManageHandNumByLife")), Some(&Node::Bool(true)));
         assert_eq!(body.get("Dynamic").and_then(|d| d.get("DeadHand_RangeOfAppearArea")), Some(&Node::F32(APPEAR)));
         assert_eq!(body.get("Dynamic").and_then(|d| d.get("Drop__DropTable")), Some(&Node::Str("None".to_string())));

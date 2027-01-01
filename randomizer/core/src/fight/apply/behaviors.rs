@@ -881,6 +881,13 @@ pub const CARDS: &[BehaviorCardDef] = &[
         heap_extra: 0,
     },
     BehaviorCardDef {
+        id: "no_reaction_actions",
+        name: "No Reaction During Actions",
+        summary: "Keep chosen actions going through hits of chosen attack types, at full damage, through a private InterruptSeqParam copy.",
+        params: combat::NO_REACTION_ACTIONS_PARAMS,
+        heap_extra: 0,
+    },
+    BehaviorCardDef {
         id: "paralyze_sprint",
         name: "Paralyze Sprint",
         summary: "Route ActionRoot Walk into BasicAttack while the target has a bad condition such as SleepParalysis.",
@@ -1236,6 +1243,7 @@ pub(super) fn apply(
         "can_hurt_other_enemies" => combat::apply_can_hurt_other_enemies(def, base_pack, rf, n, st, at, values),
         "attack_element" => combat::apply_attack_element(def, base_pack, n, st, at, values),
         "element_immunity" => combat::apply_element_immunity(def, base_pack, n, st, at, values),
+        "no_reaction_actions" => combat::apply_no_reaction_actions(def, base_pack, n, st, at, values),
         "paralyze_sprint" => combat::apply_paralyze_sprint(def, base_pack, n, st, at, values),
         "fire_breath_clearance" => combat::apply_fire_breath_clearance(def, base_pack, n, st, at, values),
         "attach_shooter_projectile" => combat::apply_attach_shooter_projectile(def, base_pack, rf, n, st, at, values),
@@ -4170,7 +4178,8 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 100);
+        assert_eq!(all.len(), 101);
+        assert_eq!(find("no_reaction_actions").unwrap().params.len(), 3);
         assert_eq!(find("donor_selector").unwrap().params.len(), 2);
         assert_eq!(find("attack_ward").unwrap().params.len(), 6);
         assert_eq!(category_of("attack_ward"), "Combat & Attacks");

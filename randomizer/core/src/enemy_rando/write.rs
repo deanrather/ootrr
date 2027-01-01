@@ -636,7 +636,7 @@ fn dead_hand_body(body: &mut Nd, rm: Option<i32>) {
         Some(Nd::Map(m)) => m.clone(),
         _ => Vec::new(),
     };
-    set_dyn_entry(&mut d, "DeadHand_HoldActorCancelSleepFrame", Nd::F32(1800.0));
+    set_dyn_entry(&mut d, "DeadHand_HoldActorCancelSleepFrame", Nd::F32(600.0));
     set_dyn_entry(&mut d, "DeadHand_IsManageHandNumByLife", Nd::Bool(true));
     set_dyn_entry(&mut d, "DeadHand_RangeOfAppearArea", Nd::F32(enc::APPEAR));
     if let Some(r) = rm {
@@ -2938,7 +2938,7 @@ mod tests {
         assert_eq!(room(&body), Some(7));
         let bd: &Nd = body.get("Dynamic").unwrap();
         assert_eq!(bd.get("Drop__DropTable").and_then(|v| v.as_str()), Some("Keep"));
-        assert_eq!(bd.get("DeadHand_HoldActorCancelSleepFrame"), Some(&Nd::F32(1800.0)));
+        assert_eq!(bd.get("DeadHand_HoldActorCancelSleepFrame"), Some(&Nd::F32(600.0)));
         assert_eq!(bd.get("DeadHand_IsManageHandNumByLife"), Some(&Nd::Bool(true)));
         assert_eq!(bd.get("DeadHand_RangeOfAppearArea"), Some(&Nd::F32(enc::APPEAR)));
         assert_eq!(hands.len(), 4);
