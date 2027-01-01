@@ -583,6 +583,7 @@ fn an_agony_stone_mod_leaves_the_spots_of_the_first_gem_to_the_game() {
     glows(&mut rf, &root, &table);
     worn_gems(&mut rf, &root, &table, true);
     hooked(&mut rf, &root);
+    tier_named(&mut rf, &root);
     let (_, lost): (usize, Vec<String>) = uncredited(&mut rf, &root);
     assert!(lost.is_empty(), "{lost:?}");
     let _ = std::fs::remove_dir_all(&load);
@@ -1040,6 +1041,7 @@ fn credits_at(part: usize) {
     let root: PB = b.root.join("romfs");
     assert!(crate::flow_extra::analyzed::worked(&mut rf, &root).unwrap().is_none(), "{to:?}");
     hooked(&mut rf, &root);
+    tier_named(&mut rf, &root);
     let (seen, lost): (usize, Vec<String>) = uncredited(&mut rf, &root);
     let (chests, grounds): (usize, usize) = copies_climb(&mut rf, &root);
     println!("AGONY {one} {two}: {to:?}, {seen} gives of an upper gem, {} without its flags, {chests} chest and {grounds} ground flows climb three tiers", lost.len());

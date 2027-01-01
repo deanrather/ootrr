@@ -305,7 +305,7 @@ pub fn credit_named(b: &mut Bf) -> Res<usize> {
             let Some(mut set) = crate::pickup_tiers::next_of(&f.events[i].kind) else {
                 continue;
             };
-            for flag in flags {
+            for flag in flags.iter().rev() {
                 set = push(f, Kd::Action { next: set, actor: a, act: x, params: Some(set_bool(flag.to_string())) })?;
             }
             if let Kd::Action { next, .. } | Kd::Sub { next, .. } = &mut f.events[i].kind {
@@ -346,7 +346,7 @@ pub fn name_tier(b: &mut Bf) -> Res<usize> {
                 Kd::Action { next, .. } => *next,
                 _ => continue,
             };
-            if sites.iter().any(|s| s.0 == usize::from(then)) {
+            if sites.iter().any(|s| s.0 == usize::from(then) && s.1 > tier) {
                 continue;
             }
             let item: &str = MADE[tier].0;
