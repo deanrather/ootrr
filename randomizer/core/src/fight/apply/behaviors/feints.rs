@@ -1628,7 +1628,7 @@ mod tests {
         for enemy in ["Enemy_Floormaster", "Enemy_Floormaster_Truth"] {
             assert!(crate::custom_enemies::IN_PLACE_RECIPES.iter().any(|(e, _)| *e == enemy), "{enemy} not registered");
             let shipped: Recipe = read_behavior(enemy);
-            assert_eq!(shipped.enhanced.len(), 5, "{enemy}");
+            assert_eq!(shipped.enhanced.len(), 4, "{enemy}");
             assert!(off.resolve(&shipped).unwrap().changes.is_empty(), "{enemy} default-off parity");
         }
         let Some(mut rf) = romfs() else { return };
@@ -1657,7 +1657,6 @@ mod tests {
             for cmd in [
                 "RushAttack",
                 "RushAttack:PhantomThunder",
-                "RushAttack:GhostOrb",
                 "RushAttack:DoubleRush",
                 "RushAttack:StalkingFeint",
                 "InterruptDown",

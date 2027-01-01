@@ -25,8 +25,8 @@
         "donor_projectile": "PhantomGanon_Bullet_Thunder",
         "slot": "PhantomThunder",
         "tell_as": "Appear",
-        "tell_frames": 60,
-        "fire_at": 44,
+        "tell_frames": 120,
+        "fire_at": 100,
         "charge_fx": "Barrier",
         "anchor": "self",
         "height": 3.5,
@@ -35,29 +35,6 @@
         "spare_enemies": true,
         "recovery": 48,
         "recover_as": "Battle_Wait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "ghost_orb",
-      "card": "projectile_attack",
-      "values": {
-        "trigger": "RushAttack",
-        "variation": "GhostOrb",
-        "chance": 25,
-        "donor_actor": "Enemy_Poe_Hyrule",
-        "donor_projectile": "PoeHyrule_Bullet_FireBall",
-        "slot": "GhostOrb",
-        "bone": "Root",
-        "muzzle_y": 0.9,
-        "muzzle_z": 0.9,
-        "charge": 36,
-        "charge_as": "Grow_Wait",
-        "charge_fx": "Fingers",
-        "speed": 11.0,
-        "recovery": 48,
-        "recover_as": "Battle_Wait",
-        "damage": 4
       }
     },
     {
