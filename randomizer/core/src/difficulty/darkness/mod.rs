@@ -1,5 +1,6 @@
 pub mod clear_sky;
 pub mod dynamic;
+mod lantern_light;
 pub mod navi_light;
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
@@ -874,6 +875,7 @@ pub fn sources() -> Vec<String> {
         out.insert(s);
     }
     out.extend(navi_light::sources());
+    out.extend(lantern_light::sources());
     out.into_iter().collect()
 }
 
@@ -1251,6 +1253,7 @@ pub fn stage(
     outs.extend(dyn_outs);
     outs.extend(clear_sky::stage(rf, have)?);
     outs.extend(navi_light::stage(rf, have)?);
+    outs.extend(lantern_light::stage(rf, have)?);
     notes.push(format!(
         "Extra Darkness: cursed {} host areas and {} linked areas ({added} cloned tier palettes, {} saved flags, {dyn_count} dynamic files).",
         p.host_areas.len(),
@@ -1329,6 +1332,7 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, lev
     register_env_palettes(rf, pack, rst)?;
     if let Some(t) = rst.as_mut() {
         navi_light::size(rf, pack, t)?;
+        lantern_light::size(rf, pack, t)?;
     }
     if let Some(t) = rst.as_mut()
         && let Some(cur) = t.get(BGM_GENERAL_PARAM)

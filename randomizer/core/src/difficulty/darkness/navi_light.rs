@@ -13,7 +13,7 @@ use crate::staging::{staged, Out};
 pub const GROUP_FILE: &str = "System/GameGraphics/LocationalLightRigGroupSetting/Npc.game__gfx__LocationalLightRigGroupSetting.bgyml";
 pub const LIGHT_FILE: &str = "System/GameGraphics/LocationalLightRigPointSetting/Ootrr_Navi_Warm.game__gfx__LocationalLightRigPointSetting.bgyml";
 const LIGHT_REF: &str = "Work/System/GameGraphics/LocationalLightRigPointSetting/Ootrr_Navi_Warm.game__gfx__LocationalLightRigPointSetting.gyml";
-const LIGHT_PEER: &str = "System/GameGraphics/LocationalLightRigPointSetting/25112814_RYF2BXWG.game__gfx__LocationalLightRigPointSetting.bgyml";
+pub(super) const LIGHT_PEER:&str = "System/GameGraphics/LocationalLightRigPointSetting/25112814_RYF2BXWG.game__gfx__LocationalLightRigPointSetting.bgyml";
 pub const LIGHT_NAME: &str = "Ootrr_Navi_Warm";
 const NAVI: &str = "Work/Actor/Npc_Navi.engine__actor__ActorParam.gyml";
 const BONE: &str = "Root";
@@ -49,13 +49,13 @@ fn light(version: u16) -> Res<Vec<u8>> {
     Byml { root, version, big: false }.write()
 }
 
-fn entry() -> Node {
+pub(super) fn rig_entry(actor: &str, light_ref: &str) -> Node {
     let mut e: Node = Node::Map(Vec::new());
-    e.set("Actor", Node::Str(NAVI.to_string()));
+    e.set("Actor", Node::Str(actor.to_string()));
     e.set("BonePrefix", Node::Str(BONE.to_string()));
     e.set("IsExactMatchBoneName", Node::Bool(true));
-    e.set("PointLightRigHash", Node::U32(mm3(LIGHT_REF.as_bytes(), 0)));
-    e.set("PointLightRigSetting", Node::Str(LIGHT_REF.to_string()));
+    e.set("PointLightRigHash", Node::U32(mm3(light_ref.as_bytes(), 0)));
+    e.set("PointLightRigSetting", Node::Str(light_ref.to_string()));
     e.set("RefineType", Node::U32(mm3(REFINE_BY_ACTOR.as_bytes(), 0)));
     e
 }
@@ -68,7 +68,7 @@ fn add_navi(raw: &[u8]) -> Res<Vec<u8>> {
     if list.iter().any(|e| e.get("Actor").and_then(Node::as_str) == Some(NAVI)) {
         return Err(bad("Navi already has an attached light"));
     }
-    list.push(entry());
+    list.push(rig_entry(NAVI, LIGHT_REF));
     y.write()
 }
 
@@ -81,7 +81,12 @@ pub fn stage(rf: &Romfs, have: Have) -> Res<Vec<Out>> {
     ])
 }
 
-fn raise(rf: &Romfs, t: &mut Rst, peer: &str, path: &str, len: usize, room: u32) -> Res<()> {
+pub(super) fn staged_len(pack: &Pack, path: &str) -> Res<usize> {
+    let root: PB = pack.work.join("romfs");
+    staged(&root, path)?.map(|b| b.len()).ok_or_else(|| E::Msg(format!("extra darkness lights: {path} was not staged")))
+}
+
+pub(super) fn raise(rf: &Romfs, t: &mut Rst, peer: &str, path: &str, len: usize, room: u32) -> Res<()> {
     let peers: Vec<(String, usize)> = vec![(peer.to_string(), rf.read(peer)?.len())];
     let sz: u32 = file_size(t, &peers, path, len)?.saturating_add(room);
     if t.get(path).is_none_or(|cur| cur < sz) {
@@ -98,8 +103,5 @@ pub fn size_with(rf: &Romfs, t: &mut Rst, len_of: &dyn Fn(&str) -> Res<usize>) -
 }
 
 pub fn size(rf: &Romfs, pack: &Pack, t: &mut Rst) -> Res<()> {
-    let root: PB = pack.work.join("romfs");
-    size_with(rf, t, &|path| {
-        staged(&root, path)?.map(|b| b.len()).ok_or_else(|| bad(&format!("{path} was not staged")))
-    })
+    size_with(rf, t, &|path| staged_len(pack, path))
 }
