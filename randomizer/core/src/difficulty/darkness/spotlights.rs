@@ -396,6 +396,18 @@ mod tests {
     }
 
     #[test]
+    fn the_embedded_window_lights_are_warm_and_shine_down_and_out() {
+        let all: &Lights = lights().unwrap();
+        let counts: Vec<(&str, usize)> = all.iter().filter(|(m, _)| *m != MAP).map(|(m, l)| (m.as_str(), l.len())).collect();
+        assert_eq!(counts, [("HyruleField_Child", 1), ("KakarikoVillage_Adult", 1), ("KakarikoVillage_Child", 1), ("Market_Child", 3)]);
+        for l in all.iter().filter(|(m, _)| *m != MAP).flat_map(|(_, l)| l) {
+            let c: &Cone = l.cone.as_ref().unwrap();
+            assert_eq!((c.lat, l.intensity), (45.0, 1500.0), "{}", l.name);
+            assert_eq!(l.tint, Tint::Kelvin(2400.0), "{}", l.name);
+        }
+    }
+
+    #[test]
     fn faulty_lights_are_refused() {
         let spot: &str = r#""name": "a", "kind": "spot", "pos": [1, 2, 3], "lat": 0, "lon": 0, "intensity": 5, "source_radius": 1, "attenuation_distance": 14, "outer_angle": 45, "color_temp": 4500"#;
         assert!(one(spot).is_ok());
@@ -461,7 +473,9 @@ mod tests {
         let (outs, n): (Vec<Out>, usize) = stage(&rf, &|_| None, &plan("spotlights", 0, config().unwrap())).unwrap();
         assert_eq!((outs.len(), n), (0, 0));
         let mut part: DarknessPlan = full();
-        part.maps.remove(MAP);
+        for m in lights().unwrap().keys() {
+            part.maps.remove(m);
+        }
         assert!(!part.maps.is_empty());
         let (outs, n): (Vec<Out>, usize) = stage(&rf, &|_| None, &part).unwrap();
         assert_eq!((outs.len(), n), (0, 0));
@@ -476,7 +490,7 @@ mod tests {
         };
         let mut notes: Vec<String> = Vec::new();
         let outs: Vec<Out> = super::super::stage(&mut rf, &|_| None, "spotlights", 10, Mode::Off, &mut notes).unwrap();
-        assert!(notes.iter().any(|n| n.contains("3 spotlights")), "{notes:?}");
+        assert!(notes.iter().any(|n| n.contains(", 9 spotlights")), "{notes:?}");
         let f: String = placement_file(MAP);
         let was: Byml = Byml::parse(&rf.read(&f).unwrap()).unwrap();
         let o: &Out = outs.iter().find(|o| o.path == f).unwrap();
@@ -538,6 +552,7 @@ mod tests {
             return;
         };
         let mut t: Rst = rs::load(&mut rf).unwrap();
+        let before: Rst = t.clone();
         let p: DarknessPlan = full();
         let (outs, _): (Vec<Out>, usize) = stage(&rf, &|_| None, &p).unwrap();
         let f: String = placement_file(MAP);
@@ -551,6 +566,9 @@ mod tests {
         for o in &outs {
             let sz: u32 = t.get(&o.path).unwrap();
             assert!(sz as usize > o.new + base as usize, "{} has {sz} for {} bytes", o.path, o.new);
+            if let Some(old) = before.get(&o.path) {
+                assert!(sz as usize >= old as usize + o.new.saturating_sub(o.old), "{} grew less than its file", o.path);
+            }
         }
         let first: Rst = t.clone();
         size_lights(&rf, &mut t, lights().unwrap(), &p, &len_of).unwrap();

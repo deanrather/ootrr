@@ -16,12 +16,12 @@ const RIVER_LIGHT: f32 = 0.002;
 const RIVER_COLOR: f32 = 0.0;
 const FOG_SCALES: [(&str, &str, f32); 3] =
     [("Fog1Params", "EmissionRate", 0.05), ("Fog1Params", "MieScatterRate", 0.15), ("Fog2Params", "MieScatterRate", 0.15)];
-const COLOR_TEMPERATURE: f32 = 2400.0;
 const ENTRY_ROOM: u32 = 0x200;
 
 struct Glow {
     intensity: f32,
     radius: f32,
+    temp: f32,
 }
 
 struct Lantern {
@@ -31,16 +31,24 @@ struct Lantern {
     classes: &'static [&'static str],
 }
 
-const TALL: Glow = Glow { intensity: 12.0, radius: 0.30 };
-const LOW: Glow = Glow { intensity: 8.0, radius: 0.25 };
-const TEMPLE: Glow = Glow { intensity: 3.0, radius: 0.25 };
-const OIL: Glow = Glow { intensity: 4.0, radius: 0.25 };
+const TALL: Glow = Glow { intensity: 12.0, radius: 0.30, temp: 2400.0 };
+const LOW: Glow = Glow { intensity: 8.0, radius: 0.25, temp: 2400.0 };
+const TEMPLE: Glow = Glow { intensity: 3.0, radius: 0.25, temp: 2400.0 };
+const OIL: Glow = Glow { intensity: 4.0, radius: 0.25, temp: 2400.0 };
+const BONFIRE: Glow = Glow { intensity: 14.0, radius: 0.35, temp: 2000.0 };
+const STOVE: Glow = Glow { intensity: 4.0, radius: 0.25, temp: 2000.0 };
+const TORCH_TALL: Glow = Glow { intensity: 12.0, radius: 0.30, temp: 2100.0 };
+const TORCH_WALL: Glow = Glow { intensity: 8.0, radius: 0.25, temp: 2100.0 };
+const GTG_HANG: Glow = Glow { intensity: 6.0, radius: 0.25, temp: 2200.0 };
+const GTG_CANDLE: Glow = Glow { intensity: 4.0, radius: 0.25, temp: 2200.0 };
+const BOWLING: Glow = Glow { intensity: 4.0, radius: 0.25, temp: 2400.0 };
+const LAMP_PLANT: Glow = Glow { intensity: 2.0, radius: 0.20, temp: 2400.0 };
 
 const fn lantern(glow: Glow, y: f32, z: f32, classes: &'static [&'static str]) -> Lantern {
     Lantern { glow, y, z, classes }
 }
 
-const LANTERNS: [Lantern; 22] = [
+const LANTERNS: [Lantern; 39] = [
     lantern(TALL, -0.19, 0.0, &["Land_Kakariko_Lamp_A_01", "Land_Kakariko_Lamp_A_08"]),
     lantern(TALL, -0.40, 0.0, &["Land_Kakariko_Lamp_A_02"]),
     lantern(TALL, -0.28, 0.0, &["Land_Kakariko_Lamp_A_04"]),
@@ -63,6 +71,23 @@ const LANTERNS: [Lantern; 22] = [
     lantern(TEMPLE, 4.92, 0.0, &["Land_ShadowTemple_Lamp_A_04", "Land_ShadowTemple_Lamp_A_07"]),
     lantern(TEMPLE, 1.73, 0.28, &["Land_SpiritTemple_Lamp_A_01", "Land_SpiritTemple_Lamp_A_03"]),
     lantern(TEMPLE, 0.53, 0.23, &["Land_SpiritTemple_Lamp_A_02"]),
+    lantern(BONFIRE, 2.0, 0.0, &["Land_Kakariko_Bonfire_A_01"]),
+    lantern(STOVE, 0.9, 0.0, &["Land_Kakariko_CookingStove_A_01"]),
+    lantern(TORCH_TALL, 0.90, 0.35, &["Land_HrlField_Torch_A_01"]),
+    lantern(TORCH_TALL, 2.05, 0.0, &["Land_GerudoValley_Torch_A_01", "Land_GerudoValley_Torch_A_01_B"]),
+    lantern(TORCH_TALL, 1.90, 0.0, &["Land_DesertColossus_Torch_A_01"]),
+    lantern(TORCH_WALL, 0.35, 0.30, &["Land_Gerudo_FortressWallTorch_A_01"]),
+    lantern(TORCH_WALL, 0.90, 0.40, &["Land_GerudoTraining_Torch_A_01"]),
+    lantern(TORCH_WALL, 0.50, 0.0, &["Land_GerudoTraining_Torch_B_01"]),
+    lantern(TORCH_WALL, 0.75, 0.50, &["Land_GerudoTraining_Torch_C_01"]),
+    lantern(GTG_HANG, -4.90, 0.0, &["Land_GerudoTraining_HangingLight_A_01"]),
+    lantern(GTG_CANDLE, 0.10, 0.40, &["Land_GerudoTraining_CandleStick_A_01"]),
+    lantern(TEMPLE, 0.0, 0.20, &["Land_WaterTemple_Light_A_01", "Land_WaterTemple_Light_A_02"]),
+    lantern(TEMPLE, 0.0, 0.25, &["Land_WaterTemple_Light_B_01"]),
+    lantern(TEMPLE, -0.60, 0.0, &["Land_WaterTemple_Light_D_01"]),
+    lantern(BOWLING, -1.30, 0.20, &["Land_HrlCity_ShopBombBoring_Inside_CeilingLamp"]),
+    lantern(LAMP_PLANT, 0.40, 0.0, &["Land_Kokiri_LampPlant_A_01"]),
+    lantern(LAMP_PLANT, 1.10, 0.70, &["Land_Kokiri_LampPlant_A_08"]),
 ];
 
 fn bad(m: &str) -> E {
@@ -95,7 +120,7 @@ fn light(version: u16, i: usize, l: &Lantern) -> Res<Vec<u8>> {
         offset.set(k, Node::F32(v));
     }
     let mut root: Node = Node::Map(Vec::new());
-    root.set("ColorTemperature", Node::F32(COLOR_TEMPERATURE));
+    root.set("ColorTemperature", Node::F32(l.glow.temp));
     root.set("Intensity", Node::F32(l.glow.intensity));
     root.set("IsEnableExposure", Node::Bool(false));
     root.set("IsUseColorTemperature", Node::Bool(true));
@@ -194,7 +219,22 @@ mod tests {
     use crate::enemy_souls::Mode;
     use crate::murmur::murmur3_32 as mm3;
 
-    const WANT: [(&str, f32, f32, f32, f32); 29] = [
+    const COOLER: [(&str, f32); 12] = [
+        ("Land_Kakariko_Bonfire_A_01", 2000.0),
+        ("Land_Kakariko_CookingStove_A_01", 2000.0),
+        ("Land_HrlField_Torch_A_01", 2100.0),
+        ("Land_GerudoValley_Torch_A_01", 2100.0),
+        ("Land_GerudoValley_Torch_A_01_B", 2100.0),
+        ("Land_DesertColossus_Torch_A_01", 2100.0),
+        ("Land_Gerudo_FortressWallTorch_A_01", 2100.0),
+        ("Land_GerudoTraining_Torch_A_01", 2100.0),
+        ("Land_GerudoTraining_Torch_B_01", 2100.0),
+        ("Land_GerudoTraining_Torch_C_01", 2100.0),
+        ("Land_GerudoTraining_HangingLight_A_01", 2200.0),
+        ("Land_GerudoTraining_CandleStick_A_01", 2200.0),
+    ];
+
+    const WANT: [(&str, f32, f32, f32, f32); 48] = [
         ("Land_Kakariko_Lamp_A_01", -0.19, 0.0, 12.0, 0.30),
         ("Land_Kakariko_Lamp_A_02", -0.40, 0.0, 12.0, 0.30),
         ("Land_Kakariko_Lamp_A_04", -0.28, 0.0, 12.0, 0.30),
@@ -224,6 +264,25 @@ mod tests {
         ("Land_SpiritTemple_Lamp_A_01", 1.73, 0.28, 3.0, 0.25),
         ("Land_SpiritTemple_Lamp_A_02", 0.53, 0.23, 3.0, 0.25),
         ("Land_SpiritTemple_Lamp_A_03", 1.73, 0.28, 3.0, 0.25),
+        ("Land_Kakariko_Bonfire_A_01", 2.0, 0.0, 14.0, 0.35),
+        ("Land_Kakariko_CookingStove_A_01", 0.9, 0.0, 4.0, 0.25),
+        ("Land_HrlField_Torch_A_01", 0.90, 0.35, 12.0, 0.30),
+        ("Land_GerudoValley_Torch_A_01", 2.05, 0.0, 12.0, 0.30),
+        ("Land_GerudoValley_Torch_A_01_B", 2.05, 0.0, 12.0, 0.30),
+        ("Land_DesertColossus_Torch_A_01", 1.90, 0.0, 12.0, 0.30),
+        ("Land_Gerudo_FortressWallTorch_A_01", 0.35, 0.30, 8.0, 0.25),
+        ("Land_GerudoTraining_Torch_A_01", 0.90, 0.40, 8.0, 0.25),
+        ("Land_GerudoTraining_Torch_B_01", 0.50, 0.0, 8.0, 0.25),
+        ("Land_GerudoTraining_Torch_C_01", 0.75, 0.50, 8.0, 0.25),
+        ("Land_GerudoTraining_HangingLight_A_01", -4.90, 0.0, 6.0, 0.25),
+        ("Land_GerudoTraining_CandleStick_A_01", 0.10, 0.40, 4.0, 0.25),
+        ("Land_WaterTemple_Light_A_01", 0.0, 0.20, 3.0, 0.25),
+        ("Land_WaterTemple_Light_A_02", 0.0, 0.20, 3.0, 0.25),
+        ("Land_WaterTemple_Light_B_01", 0.0, 0.25, 3.0, 0.25),
+        ("Land_WaterTemple_Light_D_01", -0.60, 0.0, 3.0, 0.25),
+        ("Land_HrlCity_ShopBombBoring_Inside_CeilingLamp", -1.30, 0.20, 4.0, 0.25),
+        ("Land_Kokiri_LampPlant_A_01", 0.40, 0.0, 2.0, 0.20),
+        ("Land_Kokiri_LampPlant_A_08", 1.10, 0.70, 2.0, 0.20),
     ];
 
     fn none(_: &str) -> Option<Vec<u8>> {
@@ -314,7 +373,8 @@ mod tests {
                 let l: Node = root_of(&outs, &file);
                 assert_eq!(num(l.get("PositionOffset").and_then(|o| o.get("Y"))), y, "{class}");
                 assert_eq!(num(l.get("PositionOffset").and_then(|o| o.get("Z"))), z, "{class}");
-                assert_eq!(num(l.get("ColorTemperature")), 2400.0);
+                let temp: f32 = COOLER.iter().find(|c| c.0 == class).map_or(2400.0, |c| c.1);
+                assert_eq!(num(l.get("ColorTemperature")), temp, "{class}");
                 assert_eq!(num(l.get("Intensity")), intensity, "{class}");
                 assert_eq!(num(l.get("SourceRadius")), radius, "{class}");
                 assert_eq!(l.get("IsUseColorTemperature"), Some(&Node::Bool(true)));
@@ -382,7 +442,7 @@ mod tests {
             assert!(darkness::sources().contains(&s), "{s} is not a declared source");
         }
         let outs: Vec<Out> = stage(&rf, &none).unwrap();
-        assert_eq!(outs.len(), 25);
+        assert_eq!(outs.len(), 42);
         let before: Rst = crate::rsizetable::load(&mut rf).unwrap();
         let mut t: Rst = crate::rsizetable::load(&mut rf).unwrap();
         size_with(&rf, &mut t, &|p| Ok(outs.iter().find(|o| o.path == p).unwrap().new)).unwrap();

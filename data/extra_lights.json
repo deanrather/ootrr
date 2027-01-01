@@ -1,6 +1,92 @@
 {
   "version": 1,
   "maps": {
+    "HyruleField_Child": [
+      {
+        "name": "HyruleField_Child_Window_01",
+        "kind": "spot",
+        "pos": [-58.884, 152.474, 191.534],
+        "lat": 45.0,
+        "lon": -102.0,
+        "intensity": 1500.0,
+        "source_radius": 0.3,
+        "attenuation_distance": 8.0,
+        "inner_angle": 20.0,
+        "outer_angle": 50.0,
+        "color_temp": 2400.0
+      }
+    ],
+    "KakarikoVillage_Adult": [
+      {
+        "name": "KakarikoVillage_Adult_Window_01",
+        "kind": "spot",
+        "pos": [-48.422, 102.845, 38.449],
+        "lat": 45.0,
+        "lon": -3.9,
+        "intensity": 1500.0,
+        "source_radius": 0.3,
+        "attenuation_distance": 10.0,
+        "inner_angle": 20.0,
+        "outer_angle": 50.0,
+        "color_temp": 2400.0
+      }
+    ],
+    "KakarikoVillage_Child": [
+      {
+        "name": "KakarikoVillage_Child_Window_01",
+        "kind": "spot",
+        "pos": [-48.402, 102.845, 38.15],
+        "lat": 45.0,
+        "lon": -3.9,
+        "intensity": 1500.0,
+        "source_radius": 0.3,
+        "attenuation_distance": 10.0,
+        "inner_angle": 20.0,
+        "outer_angle": 50.0,
+        "color_temp": 2400.0
+      }
+    ],
+    "Market_Child": [
+      {
+        "name": "Market_Child_Window_01",
+        "kind": "spot",
+        "pos": [13.819, 101.761, 46.665],
+        "lat": 45.0,
+        "lon": 0.0,
+        "intensity": 1500.0,
+        "source_radius": 0.3,
+        "attenuation_distance": 8.0,
+        "inner_angle": 20.0,
+        "outer_angle": 50.0,
+        "color_temp": 2400.0
+      },
+      {
+        "name": "Market_Child_Window_02",
+        "kind": "spot",
+        "pos": [4.619, 105.761, 40.165],
+        "lat": 45.0,
+        "lon": -90.0,
+        "intensity": 1500.0,
+        "source_radius": 0.3,
+        "attenuation_distance": 8.0,
+        "inner_angle": 20.0,
+        "outer_angle": 50.0,
+        "color_temp": 2400.0
+      },
+      {
+        "name": "Market_Child_Window_03",
+        "kind": "spot",
+        "pos": [9.347, 101.648, 24.317],
+        "lat": 45.0,
+        "lon": 0.0,
+        "intensity": 1500.0,
+        "source_radius": 0.3,
+        "attenuation_distance": 8.0,
+        "inner_angle": 20.0,
+        "outer_angle": 50.0,
+        "color_temp": 2400.0
+      }
+    ],
     "ZoraRiver_Child": [
       {
         "name": "ZoraRiver_Child_01",
