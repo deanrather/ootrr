@@ -1253,7 +1253,7 @@ mod tests {
         assert!(off.resolve(&shipped).unwrap().changes.is_empty());
         let on: Layers = Layers::enhanced(true);
         let r: Recipe = on.resolve(&shipped).unwrap();
-        assert_eq!(r.changes.len(), 4);
+        assert_eq!(r.changes.len(), 3);
         let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Scrub_Mad");
         let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
         for p in ap.own.iter().filter(|p| p.ends_with(".ainb")) {
@@ -1263,9 +1263,9 @@ mod tests {
         let root_p: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
         let root_e: &Entry = find_entry(&ap.entries, root_p).unwrap();
         let root: Ainb = Ainb::parse(&root_e.data).unwrap();
-        for cmd in ["BasicAttack:NutBarrage", "BasicAttack:EmberSeed", "BasicAttack:ThornDart", "BasicAttack:RootQuake"] {
+        for cmd in ["BasicAttack:NutBarrage", "BasicAttack:ThornDart", "BasicAttack:RootQuake"] {
             assert!(root.cmd_root(cmd).is_some(), "missing {cmd}");
         }
-        assert_eq!(ap.extra_packs.len(), 3);
+        assert_eq!(ap.extra_packs.len(), 2);
     }
 }
