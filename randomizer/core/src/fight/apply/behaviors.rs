@@ -30,6 +30,7 @@ mod spin;
 mod steer;
 mod tailpasaran;
 mod taunt_lure;
+mod timed_action;
 mod turn;
 mod weapon_vfx;
 #[cfg(test)]
@@ -405,6 +406,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     retreat::CARD,
     creep::CARD,
     armos::CARD,
+    timed_action::CARD,
     BehaviorCardDef {
         id: "gohma_claw_windup",
         name: "Gohma Claw Windup",
@@ -986,7 +988,7 @@ pub fn category_of(id: &str) -> &'static str {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
         "Movement & Terrain"
-    } else if id == "feint" || id == "selector_row" || id == "taunt_lure" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id == "weapon_vfx" || id == "retreat_on_hit" || id == "spike_arsenal" || id == "armos_tactics" || id == "no_reaction_actions" || id == "donor_selector" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
+    } else if id == "feint" || id == "timed_action" || id == "selector_row" || id == "taunt_lure" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id == "weapon_vfx" || id == "retreat_on_hit" || id == "spike_arsenal" || id == "armos_tactics" || id == "no_reaction_actions" || id == "donor_selector" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
     } else if id.contains("boss") || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
         "Boss & Miniboss"
@@ -1042,6 +1044,9 @@ pub fn check_card(card: &str, values: &[(String, J)]) -> Result<(), Refusal> {
     }
     if card == creep::CARD.id {
         creep::check_values(values)?;
+    }
+    if card == timed_action::CARD.id {
+        timed_action::check_values(values)?;
     }
     Ok(())
 }
@@ -1162,6 +1167,7 @@ pub(super) fn apply(
         "retreat_on_hit" => retreat::apply(base_pack, rf, n, st, at, values),
         "creep_attack" => creep::apply(base_pack, rf, n, st, at, values),
         "armos_tactics" => armos::apply(base_pack, rf, n, st, at, values),
+        "timed_action" => timed_action::apply(base_pack, rf, n, st, at, values),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
             let refuse = |why: &str| Refusal::new(Kind::BadValue, why.to_string()).at_change(at).at_card(card);
             if n.base != gohma::BASE {
@@ -4227,7 +4233,9 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 104);
+        assert_eq!(all.len(), 105);
+        assert_eq!(find("timed_action").unwrap().params.len(), 5);
+        assert_eq!(category_of("timed_action"), "Combat & Attacks");
         assert_eq!(find("no_reaction_actions").unwrap().params.len(), 3);
         assert_eq!(find("donor_selector").unwrap().params.len(), 2);
         assert_eq!(find("attack_ward").unwrap().params.len(), 6);

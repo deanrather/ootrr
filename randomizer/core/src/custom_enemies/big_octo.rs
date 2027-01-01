@@ -196,4 +196,102 @@ mod tests {
         let ap: By = By::parse(&es.iter().find(|e| e.name == pk::actor_file(BASE)).unwrap().data).unwrap();
         assert_eq!(ap.root.get("Components").and_then(|c| c.get("LifeRef")), Some(&Nd::Str(format!("?{}", kit::life_file(&in_place)))));
     }
+
+    fn made_with(rf: &mut Rf, raw: &str, layers: &Layers) -> Made {
+        let rst: Rst = rsizetable::load(rf).unwrap();
+        let r: Recipe = layers.resolve(&parse(raw).unwrap()).unwrap();
+        let (m, notes): (Made, Vec<fa::Note>) = fa::stage_layers(rf, &|_| None, &rst, &r, layers).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        m
+    }
+
+    fn pack_in(rf: &mut Rf, m: &Made, enemy: &str) -> Vec<Entry> {
+        let out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(enemy)).unwrap();
+        sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap()
+    }
+
+    fn rows_of(by: &By) -> Vec<(Option<&Nd>, Option<&Nd>)> {
+        by.root.get("ShabomSummonArray").and_then(Nd::as_arr).unwrap().iter().map(|r| (r.get("Life"), r.get("SummonTime"))).collect()
+    }
+
+    const BOTH: [(&str, &str, &str); 2] = [(BASE, VANILLA_RECIPE, fa::IN_PLACE_SUFFIX), (CLASS, RECIPE, CLASS)];
+
+    #[test]
+    fn feat_big_octo_copy_inherits_every_enhanced_move_of_the_boss() {
+        let (on, off): (Layers, Layers) = (Layers::enhanced(true), Layers::enhanced(false));
+        let boss: Recipe = parse(VANILLA_RECIPE).unwrap();
+        let copy: Recipe = parse(RECIPE).unwrap();
+        assert!(copy.enhanced.is_empty());
+        assert_eq!(boss.enhanced.len(), 6);
+        let boss_on: Recipe = on.resolve(&boss).unwrap();
+        let copy_on: Recipe = on.resolve(&copy).unwrap();
+        assert_eq!(boss_on.changes[..boss.changes.len()], boss.changes[..]);
+        assert_eq!(copy_on.changes[..copy.changes.len()], copy.changes[..]);
+        assert_eq!(copy_on.changes[copy.changes.len()..], boss_on.changes[boss.changes.len()..]);
+        assert_eq!(boss_on.changes.len(), boss.changes.len() + 6);
+        assert_eq!(off.resolve(&boss).unwrap().changes, boss.changes);
+        assert_eq!(off.resolve(&copy).unwrap().changes, copy.changes);
+    }
+
+    #[test]
+    fn feat_big_octo_enhanced_moves_build_and_audit_clean_on_boss_and_copy() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let on: Layers = Layers::enhanced(true);
+        for (enemy, raw, tag) in BOTH {
+            let m: Made = made_with(&mut rf, raw, &on);
+            let es: Vec<Entry> = pack_in(&mut rf, &m, enemy);
+            let mut graphs: usize = 0;
+            for e in es.iter().filter(|e| e.name.contains(tag) && e.name.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(audit(&a).is_empty(), "{enemy} {}: {:?}", e.name, audit(&a));
+                graphs += 1;
+            }
+            assert!(graphs >= 2, "{enemy}: {graphs}");
+            let acts: Ainb = Ainb::parse(&es.iter().find(|e| e.name.contains(tag) && e.name.ends_with(".action.root.ainb")).unwrap().data).unwrap();
+            for cmd in ["Walk", "Warp", "SpinAttack", "TurnAround", "Walk:Spit", "SpinAttack:Sweep", "TurnAround:Juke", "SpinAttack:Breach", "Walk:Realign"] {
+                assert!(acts.cmd_root(cmd).is_some(), "{enemy} lacks {cmd}");
+            }
+            let param: &Entry = es.iter().find(|e| e.name.contains("BigOctoParam") && e.name.contains(tag)).unwrap();
+            let by: By = By::parse(&param.data).unwrap();
+            assert_eq!(
+                rows_of(&by),
+                vec![
+                    (Some(&Nd::I32(999)), Some(&Nd::F32(240.0))),
+                    (Some(&Nd::I32(6)), Some(&Nd::F32(180.0))),
+                    (Some(&Nd::I32(3)), Some(&Nd::F32(90.0))),
+                ],
+                "{enemy}"
+            );
+            assert!(m.outs.iter().any(|o| o.path.contains("Octorok_Bullet")), "{enemy} has no rock of its own");
+            assert_damage_and_reaction(&es, &if enemy == BASE { format!("{BASE}{tag}") } else { enemy.to_string() });
+        }
+    }
+
+    #[test]
+    fn feat_big_octo_keeps_his_plain_fight_when_enhanced_is_off() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        for (enemy, raw, tag) in BOTH {
+            let off: Made = made_with(&mut rf, raw, &Layers::enhanced(false));
+            let mut bare: Recipe = parse(raw).unwrap();
+            bare.enhanced.clear();
+            let rst: Rst = rsizetable::load(&mut rf).unwrap();
+            let (plain, _): (Made, Vec<fa::Note>) = fa::stage_layers(&mut rf, &|_| None, &rst, &bare, &Layers::default()).unwrap();
+            let files_of = |m: &Made| -> Vec<(String, Vec<u8>)> { m.outs.iter().map(|o| (o.path.clone(), o.z.clone())).collect() };
+            assert!(files_of(&off) == files_of(&plain), "{enemy} differs from its plain recipe");
+            assert_eq!(off.sizes, plain.sizes, "{enemy}");
+            assert!(!off.outs.iter().any(|o| o.path.contains("Octorok_Bullet")), "{enemy}");
+            let es: Vec<Entry> = pack_in(&mut rf, &off, enemy);
+            assert!(!es.iter().any(|e| e.name.contains("BigOctoParam") && e.name.contains(tag)), "{enemy}");
+            for e in es.iter().filter(|e| e.name.ends_with(".action.root.ainb")) {
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                for cmd in ["Walk:Spit", "SpinAttack:Sweep", "TurnAround:Juke", "SpinAttack:Breach", "Walk:Realign"] {
+                    assert!(a.cmd_root(cmd).is_none(), "{enemy} {} has {cmd}", e.name);
+                }
+            }
+        }
+    }
 }

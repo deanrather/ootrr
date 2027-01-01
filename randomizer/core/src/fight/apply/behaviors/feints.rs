@@ -31,9 +31,9 @@ const DAMAGED: &str = "QueryLifeIsExternalDamaged";
 const AND: &str = "QueryLogicalConjunction";
 const OR: &str = "QueryLogicalDisjunction";
 pub(super) const UNTIL: &str = "ExecuteGenericBoolForceResult";
-const SUCCESS: &str = "ExecuteGenericSetResultSuccess";
+pub(super) const SUCCESS: &str = "ExecuteGenericSetResultSuccess";
 const SET_BB_BOOL: &str = "ExecuteBlackboardSetBool";
-const SPLIT_TIMING: u16 = 500;
+pub(super) const SPLIT_TIMING: u16 = 500;
 pub(super) const PLAYING: &str = "QueryASIsPlayingSame";
 const NOT: &str = "QueryInvertBool";
 pub(super) const ON_FINISH: i32 = 2;
@@ -302,7 +302,10 @@ fn build_hold(
 }
 
 pub(super) fn build_draw(seed: &str, chance: i32) -> Spec<'_> {
-    let p: f32 = chance as f32 / 100.0;
+    draw_ratio(seed, chance as f32 / 100.0)
+}
+
+pub(super) fn draw_ratio(seed: &str, p: f32) -> Spec<'_> {
     let mut s: Spec = Spec::query(DRAW, seed)
         .constant(2, "FalseProbability", (1.0 - p).to_le_bytes().to_vec())
         .constant(2, "TrueProbability", p.to_le_bytes().to_vec())
