@@ -1,6 +1,3 @@
-//! The scene edit of a twin: a copy of the breakable under the twin's class and hash, the pickup
-//! it reveals, presence conditions on all three, and the logic group that names the new actors.
-
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use super::Kind;
