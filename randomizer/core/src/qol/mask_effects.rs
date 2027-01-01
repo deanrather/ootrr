@@ -5,29 +5,30 @@ use crate::ainb::{audit, root, Ainb, Plug};
 use crate::difficulty::battle_bgm::THEME;
 use crate::difficulty::enhance_enemies::get_int;
 use crate::difficulty::flows::{BOSS_FLAG, MINIBOSS_BGM};
-use crate::difficulty::regen::{counter, ADD, IDLE};
+use crate::difficulty::regen::{counter, ADD, HEAL as SET_LIFE, IDLE};
 use crate::difficulty::spawn::{LESS_S32, PARALLEL, ROOT as SCHEDULER};
 use crate::enemy_health_bars::move_int_plug_to_group5 as int_link;
 use crate::error::{Error as E, Res};
 use crate::no_knockback::{FILES as REACTIONS, INPUT, SETTERS, WAIT_VERB};
-use crate::qol::bunny::{Mode, ADULT_SCALE, IS_CHILD, JUMP, OPEN, WORN};
+use crate::qol::bunny::{Mode, ADULT_SCALE, IS_CHILD, JUMP, OPEN, WALK, WORN};
 use crate::sarc;
 use crate::settings::Setting;
 
 pub const NUM: u16 = 774;
 pub const SETTING: &str = "mask_effects";
 pub const LABEL: &str = "Mask effects";
-pub const TIP: &str = "Every wearable mask grants an effect while worn. Bunny Hood: sprint faster out of combat. Goron Mask: auto-roll while running. Zora Mask: swim faster. Mask of Truth: refill your magic meter every few seconds. Spooky Mask: float softly through jumps and falls with no fall damage. Skull Mask: hurt enemies that strike you. Keaton Mask: earn a rupee every second while moving. Gerudo Mask: resist knockback and evade farther.";
+pub const TIP: &str = "Every wearable mask grants an effect while worn. Bunny Hood: sprint faster out of combat. Goron Mask: auto-roll while running, but being frozen costs an extra heart. Zora Mask: swim faster, but catching fire costs an extra heart. Mask of Truth: refill your magic meter every few seconds. Spooky Mask: float softly through jumps and falls with no fall damage, but run slower. Skull Mask: hurt enemies that strike you. Keaton Mask: earn a rupee every second while moving. Gerudo Mask: resist knockback and evade farther, but swim at half speed.";
 pub const NOTE_SPEED: &str = "Wearing the Bunny Hood makes Link run 1.5 times as fast out of combat. Leevers and Moblins now trigger battle music.";
 pub const NOTE_JUMP: &str = "Wearing the Bunny Hood makes Link run 1.5 times as fast and jump 1.5 times as far out of combat. Leevers and Moblins now trigger battle music.";
-pub const NOTE_ROLL: &str = "Wearing the Goron Mask automatically chains rolls while Link runs.";
-pub const NOTE_SWIM: &str = "Wearing the Zora Mask makes Link swim and dive up to 1.75 times as fast.";
+pub const NOTE_ROLL: &str = "Wearing the Goron Mask automatically chains rolls while Link runs. Being frozen costs an extra heart.";
+pub const NOTE_SWIM: &str = "Wearing the Zora Mask makes Link swim and dive up to 1.75 times as fast. Catching fire costs an extra heart.";
 pub const NOTE_MAGIC: &str = "Wearing the Mask of Truth refills Link's magic meter every few seconds while it is below full.";
-pub const NOTE_SPOOKY: &str = "Wearing the Spooky Mask makes Link float through jumps and falls with no fall damage.";
+pub const NOTE_SPOOKY: &str = "Wearing the Spooky Mask makes Link float through jumps and falls with no fall damage, but run at 0.8 times his usual speed.";
 pub const NOTE_SKULL: &str = "Wearing the Skull Mask deals retaliation damage to any enemy that hits Link.";
 pub const NOTE_KEATON: &str = "Wearing the Keaton Mask grants Link a rupee every second while moving.";
-pub const NOTE_GERUDO: &str = "Wearing the Gerudo Mask prevents hit knockback and boosts backflips and sidehops by 1.5 times.";
+pub const NOTE_GERUDO: &str = "Wearing the Gerudo Mask prevents hit knockback and boosts backflips and sidehops by 1.5 times. Link swims at 0.5 times his usual speed.";
 pub const HEAP_EXTRA: i32 = 0x40000;
+pub const BASE_FILE: &str = "Pack/Actor/Player_Base.pack.zs";
 
 pub const GORON: &str = "Armor_Child_Mask_Goron";
 pub const WALK_SCHEDULER: &str = "AI/Player.scheduler.walk.module.ainb";
@@ -67,6 +68,7 @@ pub const JUMP_FLOAT: f32 = JUMP_GRAVITY * 0.42;
 pub const GRAVITY: &str = "OneShotPhysicsCctSetGravityScale";
 pub const NO_FALL_DAMAGE: &str = "ExecuteBSAForbidInterruptFallAndFallDamage";
 pub const FALL_START: &str = "OneshotEventPlayerRequestUpdateFallDistancePos";
+pub const SPOOKY_RUN_RATE: f32 = 0.8;
 
 pub const SKULL: &str = "Armor_Child_Mask_Skull";
 pub const HITS: [(&str, &str); 7] = [
@@ -79,6 +81,11 @@ pub const HITS: [(&str, &str); 7] = [
     ("AI/Player.sp.action.noreactionhit.module.ainb", "ExecutePlayerNoReactionHit"),
 ];
 pub const THORNS: i32 = -4;
+pub const WEAKNESS: i32 = -4;
+pub const WEAKNESSES: [(&str, &str, &str); 2] = [
+    ("AI/Player.action.reactionfrozen.module.ainb", "ExecutePlayerReactionFrozen", GORON),
+    ("AI/Player.action.reactioncombust.module.ainb", "ExecutePlayerReactionBurning", ZORA),
+];
 pub const LAST_HIT: &str = "QueryGetLastExternalDamageData";
 pub const IS_ENEMY: &str = "QueryAffiliationIsTargetAffiliation";
 pub const SEND_LIFE: &str = "OneShotGenericSendLifeMessage";
@@ -91,6 +98,7 @@ pub const GIVE_RUPEE: &str = "OneshotIncreaseRupee";
 
 pub const GERUDO: &str = "Armor_Child_Mask_Gerudo";
 pub const EVADE_RATE: f32 = 1.5;
+pub const GERUDO_SWIM_RATE: f32 = 0.5;
 pub const EVASIONS: [(&str, &str, f32); 2] = [
     ("AI/Player.action.backflip.module.ainb", "ExecutePlayerBackFlip", 6.8),
     ("AI/Player.action.sidestep.module.ainb", "ExecutePlayerSideStep", 6.6),
@@ -243,9 +251,13 @@ fn run_after(a: &mut Ainb, who: &str, name: &str, add: usize) -> Res<()> {
         [one] => *one,
         _ => return Err(E::Msg(format!("{who}: the graph does not have exactly one {name}"))),
     };
+    insert_after(a, who, node, add)
+}
+
+fn insert_after(a: &mut Ainb, who: &str, node: usize, add: usize) -> Res<()> {
     let (parent, plug): (usize, usize) = a.parent_of(node)?;
     if a.el_type(parent) != PARALLEL {
-        return Err(E::Msg(format!("{who}: {name} no longer sits in a parallel")));
+        return Err(E::Msg(format!("{who}: {} no longer sits in a parallel", a.el_name(node))));
     }
     let b: usize = a.params[parent].pl[2][1] as usize;
     let label: u32 = a.params[parent].plugs[plug].b;
@@ -260,11 +272,19 @@ pub fn swim_graph(raw: &[u8]) -> Res<Vec<u8>> {
     let prefix: &str = "ootrr zora mask";
     let worn: usize = add_mask_worn_check(&mut a, ZORA, prefix)?;
     let child: usize = a.add_node(&Spec::query(IS_CHILD, &format!("{prefix} is child")).out(BOOL, "IsChild"))?;
+    let desert: usize = add_mask_worn_check(&mut a, GERUDO, "ootrr gerudo mask swim")?;
+    let slow: usize = a.add_node(
+        &Spec::query(SELECT, "ootrr gerudo mask swim rate")
+            .linked(BOOL, "Bool", desert, 0)
+            .constant(F32, "A", GERUDO_SWIM_RATE.to_le_bytes().to_vec())
+            .constant(F32, "B", 1f32.to_le_bytes().to_vec())
+            .out(F32, "F32"),
+    )?;
     let rate: usize = a.add_node(
         &Spec::query(SELECT, &format!("{prefix} rate"))
             .linked(BOOL, "Bool", worn, 0)
             .constant(F32, "A", SWIM_RATE.to_le_bytes().to_vec())
-            .constant(F32, "B", 1f32.to_le_bytes().to_vec())
+            .linked(F32, "B", slow, 0)
             .out(F32, "F32"),
     )?;
     let speed: usize = a.add_node(&Spec::query(SPEED, &format!("{prefix} speed")).out(F32, "SpeedMps"))?;
@@ -303,11 +323,32 @@ fn add_float(a: &mut Ainb, seed: &str, scale: f32) -> Res<usize> {
     a.add_node(&Spec::node(GRAVITY, seed).prop(BOOL, "ExecuteEveryFrame", vec![1, 0, 0, 0]).constant(F32, "GravityScale", scale.to_le_bytes().to_vec()))
 }
 
-fn add_while_worn(a: &mut Ainb, prefix: &str, action: &str, effect: usize) -> Res<()> {
-    let worn: usize = add_mask_worn_check(a, SPOOKY, prefix)?;
+fn add_while_worn(a: &mut Ainb, mask: &str, prefix: &str, effect: usize) -> Res<usize> {
+    let worn: usize = add_mask_worn_check(a, mask, prefix)?;
     let rest: usize = a.add_node(&Spec::node(IDLE, &format!("{prefix} rest")))?;
-    let pick: usize = selector(a, &format!("{prefix} pick"), worn, effect, rest)?;
-    run_after(a, "spooky mask", action, pick)
+    selector(a, &format!("{prefix} pick"), worn, effect, rest)
+}
+
+pub fn drift_graph(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let hood: usize = match a.find_els(SET_SPEED).as_slice() {
+        [one] => *one,
+        found => return Err(E::Msg(format!("spooky mask: {} has {} speed nodes, expected the Bunny Hood's one", WALK.file, found.len()))),
+    };
+    let prefix: &str = "ootrr spooky mask walk";
+    let now: usize = a.add_node(&Spec::query(SPEED, &format!("{prefix} speed")).out(F32, "SpeedMps"))?;
+    let slow: usize = a.add_node(&Spec::query(MUL, &format!("{prefix} slow")).linked(F32, "InputA", now, 0).constant(F32, "InputB", SPOOKY_RUN_RATE.to_le_bytes().to_vec()).out(F32, "Result"))?;
+    let set: usize = a.add_node(&Spec::node(SET_SPEED, &format!("{prefix} set")).linked(F32, "SpeedMps", slow, 0))?;
+    let pick: usize = add_while_worn(&mut a, SPOOKY, prefix, set)?;
+    insert_after(&mut a, "spooky mask", hood, pick)?;
+    checked(&a, "spooky mask")
+}
+
+pub fn drift_pack(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
+    let g: Vec<u8> = drift_graph(&sarc::get(&es, WALK.file).ok_or(E::Format("spooky mask: the player pack has no walk graph"))?.data)?;
+    sarc::set(&mut es, WALK.file, g);
+    sarc::write(&es)
 }
 
 fn unfloated(raw: &[u8]) -> Res<Ainb> {
@@ -322,7 +363,8 @@ pub fn jump_graph(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = unfloated(raw)?;
     let prefix: &str = "ootrr spooky mask jump";
     let float: usize = add_float(&mut a, &format!("{prefix} float"), JUMP_FLOAT)?;
-    add_while_worn(&mut a, prefix, JUMP.node, float)?;
+    let pick: usize = add_while_worn(&mut a, SPOOKY, prefix, float)?;
+    run_after(&mut a, "spooky mask", JUMP.node, pick)?;
     checked(&a, "spooky mask")
 }
 
@@ -340,7 +382,8 @@ pub fn fall_graph(raw: &[u8]) -> Res<Vec<u8>> {
             .kid(safe, "")
             .kid(start, ""),
     )?;
-    add_while_worn(&mut a, prefix, FALL_NODE, effect)?;
+    let pick: usize = add_while_worn(&mut a, SPOOKY, prefix, effect)?;
+    run_after(&mut a, "spooky mask", FALL_NODE, pick)?;
     checked(&a, "spooky mask")
 }
 
@@ -350,6 +393,32 @@ pub fn float_pack(raw: &[u8]) -> Res<Vec<u8>> {
     let fall: Vec<u8> = fall_graph(&sarc::get(&es, FALL).ok_or(E::Format("spooky mask: the player pack has no fall graph"))?.data)?;
     sarc::set(&mut es, JUMP.file, jump);
     sarc::set(&mut es, FALL, fall);
+    sarc::write(&es)
+}
+
+pub fn weakness_graph(raw: &[u8], action: &str, mask: &str) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    if !a.find_els(SET_LIFE).is_empty() {
+        return Err(E::Msg(format!("mask weakness: the graph of {action} already changes Link's life")));
+    }
+    let prefix: String = format!("ootrr {mask} weakness");
+    let hurt: usize = a.add_node(
+        &Spec::node(SET_LIFE, &format!("{prefix} hurt"))
+            .prop(BOOL, "ExecuteEveryFrame", vec![0; 4])
+            .constant(S32, "SetType", ADD.to_le_bytes().to_vec())
+            .constant(S32, "SetValue", WEAKNESS.to_le_bytes().to_vec()),
+    )?;
+    let pick: usize = add_while_worn(&mut a, mask, &prefix, hurt)?;
+    run_after(&mut a, "mask weakness", action, pick)?;
+    checked(&a, "mask weakness")
+}
+
+pub fn weakness_pack(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
+    for (file, action, mask) in WEAKNESSES {
+        let g: Vec<u8> = weakness_graph(&sarc::get(&es, file).ok_or_else(|| E::Msg(format!("mask weakness: the player pack has no {file}")))?.data, action, mask)?;
+        sarc::set(&mut es, file, g);
+    }
     sarc::write(&es)
 }
 
@@ -592,6 +661,11 @@ mod tests {
         assert!(o.notes().contains(&NOTE_GERUDO.to_string()));
         assert!(NOTE_GERUDO.contains(&format!("{EVADE_RATE} times")));
         assert!(NOTE_SWIM.contains(&format!("{SWIM_RATE} times")));
+        assert!(NOTE_SPOOKY.contains(&format!("{SPOOKY_RUN_RATE} times")));
+        assert!(NOTE_GERUDO.contains(&format!("{GERUDO_SWIM_RATE} times")));
+        for (choice, god) in [("normal", false), ("one_hit", false), ("god", true)] {
+            assert_eq!(qol::read(&with(&[(difficulty::HURT, Value::s(choice))]), &mut bad).god, god, "{choice}");
+        }
         let d: difficulty::Opts = difficulty::read(&on, &mut bad);
         assert!(d.battle_bgm && d.packs() && !d.no_bottles);
         assert!(bad.is_empty());
@@ -733,7 +807,7 @@ mod tests {
             assert!(audit(&a).is_empty(), "{actor}");
             assert_eq!(a.write().unwrap(), data, "{actor} round trip");
             assert!(v.find_els(SET_SPEED).is_empty());
-            assert_eq!([SET_SPEED, IS_ACTOR, GET_BOOL, SPEED, MUL, MIN, SELECT].map(|n| a.find_els(n).len() - v.find_els(n).len()), [3, 1, 1, 1, 1, 3, 7], "{actor}");
+            assert_eq!([SET_SPEED, IS_ACTOR, GET_BOOL, SPEED, MUL, MIN, SELECT].map(|n| a.find_els(n).len() - v.find_els(n).len()), [3, 2, 2, 1, 1, 3, 8], "{actor}");
 
             let mut parents: Vec<usize> = Vec::new();
             for (name, max) in STROKES {
@@ -748,7 +822,12 @@ mod tests {
                 assert_eq!([cap, fast, limit].map(|i| a.el_name(i)), [MIN, MUL, SELECT]);
                 let rate: usize = number(&a, fast, "InputB").0 as usize;
                 assert_eq!(a.el_name(number(&a, fast, "InputA").0 as usize), SPEED);
-                assert_eq!((number(&a, rate, "A"), number(&a, rate, "B")), ((-1, SWIM_RATE), (-1, 1.0)));
+                assert_eq!(number(&a, rate, "A"), (-1, SWIM_RATE));
+                let slow: usize = number(&a, rate, "B").0 as usize;
+                assert_eq!((a.el_name(slow), number(&a, slow, "A"), number(&a, slow, "B")), (SELECT, (-1, 0.5), (-1, 1.0)), "{name}");
+                let desert: usize = source(&a, slow, "Bool");
+                assert_eq!(a.in_str(source(&a, desert, "ValueA"), "ActorFileName"), Some(GERUDO));
+                assert_eq!(a.in_str(source(&a, desert, "ValueB"), "GameDataFullName"), Some(WORN));
                 assert_eq!(number(&a, limit, "B"), (-1, OPEN));
                 let form: usize = number(&a, limit, "A").0 as usize;
                 assert_eq!(a.el_name(source(&a, form, "Bool")), IS_CHILD);
@@ -971,6 +1050,91 @@ mod tests {
     }
 
     #[test]
+    fn the_spooky_mask_slows_the_run_after_the_bunny_hood_in_every_player_pack() {
+        let Some(mut rf) = game() else { return };
+        for mode in [Mode::Off, Mode::Speed, Mode::Jump] {
+            let plain: qol::Opts = qol::Opts { gear_cycle: true, low_health: true, bunny: mode, ..qol::Opts::default() };
+            let outs: Vec<Out> = qol::stage(&mut rf, &qol::Opts { mask_effects: true, ..plain }, &|_: &str| None).unwrap();
+            let mut copies: Vec<Vec<u8>> = Vec::new();
+            for path in [bunny::FILE, bunny::ADULT_FILE, BASE_FILE] {
+                let hits: Vec<&Out> = outs.iter().filter(|x| x.path == path).collect();
+                assert_eq!(hits.len(), 1, "{path} is staged once");
+                let data: Vec<u8> = sarc::get(&sarc::parse(&rf.zs.decompress(&hits[0].z).unwrap()).unwrap(), WALK.file).unwrap().data.clone();
+                let a: Ainb = Ainb::parse(&data).unwrap();
+                assert!(audit(&a).is_empty(), "{path} {mode:?}");
+                assert_eq!(a.write().unwrap(), data, "{path} round trip");
+                let (parent, at): (usize, usize) = a.parent_of(a.find_els(WALK.node)[0]).unwrap();
+                assert_eq!(a.params[parent].group(2).len(), 4, "{path} {mode:?}");
+                let hood: usize = a.params[parent].plugs[at + 1].a as usize;
+                let pick: usize = a.params[parent].plugs[at + 2].a as usize;
+                assert_eq!((a.el_name(hood), a.el_type(pick)), (SET_SPEED, 7), "the mask reads the speed the hood leaves");
+                assert_eq!((a.prop_s32(pick, "CalculateTiming"), a.prop_bool(pick, "IsNoSelectWhenChildBusy")), (Some(0), Some(false)));
+                assert_eq!(a.el_name(kid(&a, pick, "False")), IDLE, "the hood's speed is kept without the mask");
+                let set: usize = kid(&a, pick, "True");
+                assert_eq!(a.el_name(set), SET_SPEED);
+                assert_ne!(set, hood);
+                let slow: usize = number(&a, set, "SpeedMps").0 as usize;
+                assert_eq!((a.el_name(slow), number(&a, slow, "InputB")), (MUL, (-1, 0.8)));
+                assert_eq!(a.el_name(number(&a, slow, "InputA").0 as usize), SPEED);
+                let worn: usize = source(&a, pick, "Input");
+                assert_eq!(a.el_name(worn), BOTH);
+                assert_eq!(a.in_str(source(&a, worn, "ValueA"), "ActorFileName"), Some(SPOOKY));
+                assert_eq!(a.in_str(source(&a, worn, "ValueB"), "GameDataFullName"), Some(WORN));
+                assert!(drift_graph(&data).is_err(), "a second patch is refused");
+                let mut t: Rst = rsizetable::load(&mut rf).unwrap();
+                let before: [u32; 2] = [path, WALK.file].map(|p| t.get(p).unwrap());
+                staging::grow_out(&mut rf, &mut t, hits[0]).unwrap();
+                let after: [u32; 2] = [path, WALK.file].map(|p| t.get(p).unwrap());
+                assert!(after[0] > before[0] && after[1] > before[1], "{path} {before:?} {after:?}");
+                copies.push(data);
+            }
+            assert!(copies.windows(2).all(|w| w[0] == w[1]), "all three packs carry the same walk graph");
+        }
+    }
+
+    #[test]
+    fn ice_and_fire_cost_a_heart_more_with_the_goron_and_zora_masks_but_not_in_god_mode() {
+        let Some(mut rf) = game() else { return };
+        let on: qol::Opts = qol::Opts { mask_effects: true, gear_cycle: true, low_health: true, ..qol::Opts::default() };
+        let outs: Vec<Out> = qol::stage(&mut rf, &on, &|_: &str| None).unwrap();
+        let gods: Vec<Out> = qol::stage(&mut rf, &qol::Opts { god: true, ..on }, &|_: &str| None).unwrap();
+        for (path, actor) in bunny::PACKS {
+            let hit: &Out = outs.iter().find(|x| x.path == path).unwrap();
+            let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&hit.z).unwrap()).unwrap();
+            let god: Vec<Entry> = sarc::parse(&rf.zs.decompress(&gods.iter().find(|x| x.path == path).unwrap().z).unwrap()).unwrap();
+            let vanilla: Vec<Entry> = sarc::parse(&rf.read_zs(path).unwrap()).unwrap();
+            let mut t: Rst = rsizetable::load(&mut rf).unwrap();
+            let before: [u32; 2] = WEAKNESSES.map(|w| t.get(w.0).unwrap());
+            staging::grow_out(&mut rf, &mut t, hit).unwrap();
+            for ((file, action, mask), size) in WEAKNESSES.into_iter().zip(before) {
+                assert!(HITS.contains(&(file, action)), "{file}");
+                assert!(t.get(file).unwrap() > size, "{actor} {file}");
+                let data: &[u8] = &sarc::get(&es, file).unwrap().data;
+                let a: Ainb = Ainb::parse(data).unwrap();
+                assert!(audit(&a).is_empty(), "{actor} {file}");
+                assert_eq!(a.write().unwrap(), data, "{actor} {file} round trip");
+                let (parent, at): (usize, usize) = a.parent_of(a.find_els(action)[0]).unwrap();
+                let thorns: usize = a.params[parent].plugs[at + 1].a as usize;
+                let pick: usize = a.params[parent].plugs[at + 2].a as usize;
+                assert_eq!(a.el_name(kid(&a, thorns, "True")), SEND_LIFE, "{file} keeps the Skull Mask");
+                let hurt: usize = kid(&a, pick, "True");
+                assert_eq!((a.el_type(pick), a.el_name(hurt), a.el_name(kid(&a, pick, "False"))), (7, SET_LIFE, IDLE), "{file}");
+                assert_eq!((a.prop_bool(hurt, "ExecuteEveryFrame"), pins(&a, hurt)), (Some(false), [2, 0, 0, 0, 0, 0]), "{file}");
+                assert_eq!((a.in_s32(hurt, "SetType"), a.in_s32(hurt, "SetValue")), (Some(0), Some(-4)), "{file}");
+                let worn: usize = source(&a, pick, "Input");
+                assert_eq!(a.el_name(worn), BOTH);
+                assert_eq!(a.in_str(source(&a, worn, "ValueA"), "ActorFileName"), Some(mask));
+                assert_eq!(a.in_str(source(&a, worn, "ValueB"), "GameDataFullName"), Some(WORN));
+                assert!(weakness_graph(data, action, mask).is_err(), "a second patch is refused");
+
+                let safe: &[u8] = &sarc::get(&god, file).unwrap().data;
+                assert!(Ainb::parse(safe).unwrap().find_els(SET_LIFE).is_empty(), "{actor} {file} in God mode");
+                assert_eq!(safe, thorns_graph(&sarc::get(&vanilla, file).unwrap().data, action).unwrap(), "{actor} {file} has only the Skull Mask edit in God mode");
+            }
+        }
+    }
+
+    #[test]
     fn the_skull_mask_hurts_the_enemy_behind_every_hit_once() {
         use crate::difficulty::fairy_cutscene::{patch_predie, REACTION_GRAPHS};
         let Some(mut rf) = game() else { return };
@@ -1002,7 +1166,8 @@ mod tests {
                 assert!(audit(&a).is_empty(), "{actor} {file}");
                 assert_eq!(a.write().unwrap(), data, "{actor} {file} round trip");
                 let (parent, at): (usize, usize) = a.parent_of(a.find_els(action)[0]).unwrap();
-                assert_eq!((Some(parent), a.params[parent].group(2).len()), (root(&a), 3), "{file}");
+                let weak: usize = usize::from(WEAKNESSES.iter().any(|w| w.0 == file));
+                assert_eq!((Some(parent), a.params[parent].group(2).len()), (root(&a), 3 + weak), "{file}");
                 let pick: usize = a.params[parent].plugs[at + 1].a as usize;
                 let send: usize = kid(&a, pick, "True");
                 assert_eq!((a.el_type(pick), a.el_name(send), a.el_name(kid(&a, pick, "False"))), (7, SEND_LIFE, IDLE));
@@ -1018,7 +1183,7 @@ mod tests {
                 assert!(thorns_graph(&data, action).is_err(), "a second patch is refused");
                 if REACTION_GRAPHS.contains(&file) {
                     let fairy: Ainb = Ainb::parse(&patch_predie(&data).unwrap()).unwrap();
-                    assert_eq!((fairy.find_els(SEND_LIFE).len(), fairy.params[root(&fairy).unwrap()].group(2).len()), (1, 4), "{file} keeps both edits");
+                    assert_eq!((fairy.find_els(SEND_LIFE).len(), fairy.params[root(&fairy).unwrap()].group(2).len()), (1, 4 + weak), "{file} keeps both edits");
                 }
                 files.push(data);
             }

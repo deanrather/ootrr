@@ -25,6 +25,7 @@ pub mod skip;
 
 use std::path::Path as P;
 
+use crate::difficulty::{hurt::Hurt, HURT};
 use crate::error::{Error, Res};
 use crate::flow_locations::dict_id;
 use crate::romfs::Romfs;
@@ -69,6 +70,7 @@ pub struct Opts {
     pub gear_cycle: bool,
     pub low_health: bool,
     pub mask_effects: bool,
+    pub god: bool,
     pub enemy_health_bars: crate::enemy_health_bars::Mode,
 }
 
@@ -223,6 +225,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let gear_cycle: bool = true;
     let low_health: bool = flag(low_health::SETTING);
     let mask_effects: bool = flag(mask_effects::SETTING);
+    let god: bool = s.text(HURT).is_ok_and(|t| Hurt::from_setting(t) == Hurt::God);
     let enemy_health_bars: crate::enemy_health_bars::Mode = crate::enemy_health_bars::read(s, bad);
     let navi: navi_return::Mode = match s.text(NAVI) {
         Ok("off") => navi_return::Mode::Off,
@@ -250,7 +253,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             bunny::Mode::Off
         }
     };
-    Opts { skip, anju, poe, navi, homes: navi_return::Homes::default(), bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, dampe_day, gear_cycle, low_health, mask_effects, enemy_health_bars }
+    Opts { skip, anju, poe, navi, homes: navi_return::Homes::default(), bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, dampe_day, gear_cycle, low_health, mask_effects, god, enemy_health_bars }
 }
 
 pub fn settings() -> Vec<crate::settings::Setting> {
@@ -328,10 +331,16 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
             stack(rf, &mut outs, have, file, mask_effects::swim_pack)?;
             stack(rf, &mut outs, have, file, mask_effects::scheduler_pack)?;
             stack(rf, &mut outs, have, file, mask_effects::float_pack)?;
+            stack(rf, &mut outs, have, file, mask_effects::drift_pack)?;
+            if !o.god {
+                stack(rf, &mut outs, have, file, mask_effects::weakness_pack)?;
+            }
             stack(rf, &mut outs, have, file, mask_effects::thorns_pack)?;
             stack(rf, &mut outs, have, file, mask_effects::warrior_pack)?;
         }
-        stack(rf, &mut outs, have, "Pack/Actor/Player_Base.pack.zs", mask_effects::scheduler_pack)?;
+        stack(rf, &mut outs, have, mask_effects::BASE_FILE, mask_effects::scheduler_pack)?;
+        stack(rf, &mut outs, have, mask_effects::BASE_FILE, |raw| bunny::patch_pack_gated(raw, bunny::Mode::Speed, true))?;
+        stack(rf, &mut outs, have, mask_effects::BASE_FILE, mask_effects::drift_pack)?;
     }
     if o.big_chests {
         outs.extend(chest_anim::stage(rf, have)?);
