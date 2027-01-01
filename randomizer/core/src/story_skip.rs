@@ -21,6 +21,7 @@
 use crate::bfevfl::idx;
 use crate::bfevfl::{Bf, Cont, Event, Flow, Kind, Val};
 use crate::error::{Error, Res};
+use crate::flow_ops::{action_of, chain, flag, item, next_of, set_bool, set_next, text, NONE};
 use crate::qol::{edit_zs, Have};
 use crate::romfs::Romfs;
 use crate::staging::Out;
@@ -29,12 +30,7 @@ use crate::start_state::Ops;
 pub const NOTE_DEKU: &str = "The Deku Tree is met at new game: its mouth is open, the Deku Tree quest is complete and the Forest Stone quest is where Link's first arrival inside the tree leaves it, so the meeting, the arrival scene and Navi's dungeon lesson are skipped.";
 pub const NOTE: &str = "Story cutscenes are skipped. Saria's bridge scenes are cut: crossing the bridge gives the check's item with a plain item get window. The Temple of Time's first entry and altar scenes are marked as played. The first Master Sword draw gives the sword and the item of Rauru's check and then plays the short scene of a later draw, without the sword pull, Ganondorf, Rauru or Sheik scenes. Zelda's escape at the drawbridge is cut, so the Ocarina of Time waits in the moat right away. The Light Arrows scene only plays the short scene that hands over its check, and it no longer takes out the Master Sword, so Link keeps his equipment. The owls that stop Link (Hyrule Field, Zora's River, the Lost Woods) are cut and marked as met; the Death Mountain and Lake Hylia owls still offer their flights when spoken to. King Zora's moving cutscene is cut: presenting Ruto's Letter marks it played, empties the bottle and advances the quest straight away. The Royal Family's Tomb opening cutscene in the Graveyard is cut: playing Zelda's Lullaby breaks the gravestone and opens the tomb straight away. The burning village and Sheik's flashback before the Nocturne are cut: the village loads the way the game does, without either scene, into the Nocturne scene, and the scene no longer takes out the Master Sword. Sheik's song scenes go straight to the song: the talk and the three ocarina lessons before it and the talk after it are cut, and the song check is given as usual.";
 
-const TRUE: u32 = 0x8000_0001;
-const FALSE: u32 = 0;
-const NONE: u16 = 0xFFFF;
-
 const DATA_ACTOR: &str = "GameDataActor";
-const SET_BOOL: &str = "EventTriggerSetGameDataBool";
 const CHALLENGE_ACTOR: &str = "ChallengeSystemActor";
 const PROGRESS: &str = "EventExecuteProgressChallengeStep";
 
@@ -99,14 +95,6 @@ pub fn start() -> Ops {
 
 // ---------------------------------------------------------------- flow helpers
 
-fn flag(v: bool) -> Val {
-    Val::Bool(if v { TRUE } else { FALSE })
-}
-
-fn item(k: &str, v: Val) -> (String, Val) {
-    (k.to_string(), v)
-}
-
 fn find(f: &Flow, name: &str) -> Res<usize> {
     f.events
         .iter()
@@ -114,55 +102,9 @@ fn find(f: &Flow, name: &str) -> Res<usize> {
         .ok_or_else(|| Error::Msg(format!("story skip: {} has no event {name}, the game files differ", f.name)))
 }
 
-fn text<'a>(e: &'a Event, k: &str) -> Option<&'a str> {
-    match e.kind.params()?.get(k)? {
-        Val::Str(s) => Some(s.as_str()),
-        _ => None,
-    }
-}
-
 /// The action an event runs, as `actor.action`.
 fn action(f: &Flow, i: usize) -> Option<String> {
-    let Kind::Action { actor, act, .. } = &f.events[i].kind else {
-        return None;
-    };
-    let a = f.actors.get(*actor as usize)?;
-    Some(format!("{}.{}", a.name, a.actions.get(*act as usize)?))
-}
-
-fn next_of(k: &Kind) -> Option<u16> {
-    match k {
-        Kind::Action { next, .. } | Kind::Sub { next, .. } | Kind::Join { next } => Some(*next),
-        _ => None,
-    }
-}
-
-fn set_next(k: &mut Kind, to: u16) -> Res<()> {
-    match k {
-        Kind::Action { next, .. } | Kind::Sub { next, .. } | Kind::Join { next } => {
-            *next = to;
-            Ok(())
-        }
-        _ => Err(Error::Format("story skip: the event has no single next")),
-    }
-}
-
-/// Appends a chain of events, each pointing at the following one and the last at `then`.
-/// Returns the index of the first.
-fn chain(f: &mut Flow, prefix: &str, kinds: Vec<Kind>, then: u16) -> Res<u16> {
-    let base: usize = f.events.len();
-    idx(base + kinds.len())?;
-    let n: usize = kinds.len();
-    for (i, mut k) in kinds.into_iter().enumerate() {
-        set_next(&mut k, if i + 1 < n { idx(base + i + 1)? } else { then })?;
-        f.events.push(Event { name: format!("{prefix}{}", base + i), kind: k });
-    }
-    idx(base)
-}
-
-fn set_bool(f: &mut Flow, name: &str, v: bool) -> Res<Kind> {
-    let (a, x) = crate::start_state::slot(f, DATA_ACTOR, SET_BOOL)?;
-    Ok(Kind::Action { next: NONE, actor: a, act: x, params: Some(Cont { items: vec![item("Index", Val::Int(-1)), item("GameDataName", Val::Str(name.to_string())), item("Value", flag(v))] }) })
+    action_of(f, &f.events[i].kind)
 }
 
 pub fn step(f: &mut Flow, quest: &str, step: &str) -> Res<Kind> {
@@ -2562,6 +2504,7 @@ pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack) -> Res<Vec<Out>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flow_ops::{FALSE, TRUE};
     use std::fs;
 
     fn dump() -> Option<std::path::PathBuf> {

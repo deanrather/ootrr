@@ -137,8 +137,14 @@ pub fn build(a: &[String]) -> Res<()> {
     let mut behaviors: ootrr_core::fight::extra::BehaviorOpts = ootrr_core::fight::extra::BehaviorOpts::default();
     let mut update: Option<String> = None;
     let mut with_update: bool = false;
+    let mut every_skip: bool = false;
     let mut i: usize = 0;
     while i < a.len() {
+        if a[i] == ootrr_core::cutscene_skips::FLAG {
+            every_skip = true;
+            i += 1;
+            continue;
+        }
         if a[i] == "--update" {
             update = Some(a.get(i + 1).cloned().ok_or(Error::Format("missing folder or package after --update"))?);
             i += 2;
@@ -328,20 +334,31 @@ pub fn build(a: &[String]) -> Res<()> {
     } else {
         None
     };
-    let mut flair_hook = |rf: &mut ootrr_core::romfs::Romfs, work: &P, outs: &mut Vec<ootrr_core::staging::Out>| -> Res<()> {
+    let skips: Option<String> = if every_skip {
+        Some(seed.settings()?.settings.text(ootrr_core::qol::SKIP)?.to_string())
+    } else {
+        None
+    };
+    let mut hook = |rf: &mut ootrr_core::romfs::Romfs, work: &P, outs: &mut Vec<ootrr_core::staging::Out>| -> Res<()> {
         if let Some((r, d)) = flair_scores {
             ootrr_core::flair::stage(rf, work, outs, r, d, &layout)?;
+        }
+        if let Some(s) = &skips {
+            ootrr_core::cutscene_skips::stage_flag(rf, work, outs, s)?;
         }
         Ok(())
     };
     let container_picks: ootrr_core::colors::Picks = cos.container_picks();
-    let b: Built = if flair_scores.is_some() {
-        slice::edit::build_for_colored(&seed, romfs, P::new(load), name, host, Some(&mut flair_hook), &behaviors, &container_picks)?
+    let b: Built = if flair_scores.is_some() || skips.is_some() {
+        slice::edit::build_for_colored(&seed, romfs, P::new(load), name, host, Some(&mut hook), &behaviors, &container_picks)?
     } else {
         slice::edit::build_for_colored(&seed, romfs, P::new(load), name, host, None, &behaviors, &container_picks)?
     };
     let c: &BuildCounts = &b.counts;
     print!("{}", b.report);
+    if skips.is_some() {
+        println!("{}", ootrr_core::qol::skip::NOTE_EVERY);
+    }
     if cos.title {
         for n in ootrr_core::title_logo::apply_with(&b.root, P::new(romfs), hash.as_deref())? {
             println!("{n}");
@@ -524,6 +541,11 @@ mod tests {
         let silent_err: Error = build(&args(&[&st, &g, &l, "x", "--music", "none"])).unwrap_err();
         assert!(!silent_err.to_string().contains("Battle music:"), "{silent_err}");
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_the_every_cutscene_flag_is_an_option_and_not_the_seed_file() {
+        assert_eq!(build(&args(&["--every-cutscene-skip"])).unwrap_err().to_string(), "format: missing seed file");
     }
 
     const SHIPPED_LAYOUT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/flair_layout.json");

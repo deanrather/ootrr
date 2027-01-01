@@ -924,7 +924,8 @@ pub fn build() -> Schema {
             .tip("Lets you skip cutscenes that are normally locked.")
             .opt("off", "Vanilla", "Locked cutscenes stay locked.")
             .opt("story", "Opening and credits", "Also skip the opening and credits movies.")
-            .opt("all", "All locks, fewer talks", "Unlock them all, and cut a few long talks."),
+            .opt("all", "All locks, fewer talks", "Unlock them all, and cut a few long talks.")
+            .opt("every", "Every cutscene", "Skip almost any cutscene. Press X when Skip appears. In movies, press X and then +."),
     );
     s.push(
         Setting::toggle(71, crate::qol::ANJU, "world", "Anju needs one cucco", false)

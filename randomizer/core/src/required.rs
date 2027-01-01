@@ -49,6 +49,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::qol::owl_exit::sources());
     out.extend(crate::qol::owl_land::sources());
     out.extend(crate::qol::navi_return::sources());
+    out.extend(crate::cutscene_skips::sources());
     out.extend(SPOTS.iter().map(|s| s.flow.to_string()));
     out.extend(song_models::SONGS.iter().map(|s| song_models::pack_of(s)));
     out.extend(crate::soul_model::sources());
