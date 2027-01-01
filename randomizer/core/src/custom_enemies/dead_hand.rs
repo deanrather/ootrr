@@ -1,11 +1,18 @@
+use crate::ainb::{self, Ainb, Plug};
+use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};
 use crate::fight::apply as fa;
 use crate::fight::recipe::{parse, Layers, Recipe};
+use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
+use crate::pickup_pack::rows::ACTOR_INFO;
+use crate::pickup_pack::sizes::{file_size, pack_size};
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
+use crate::sarc::{self, Entry};
 use crate::staging::Out;
+use crate::zs;
 
 pub const BASE: &str = "Enemy_DeadHand";
 pub const HAND_BASE: &str = "Enemy_DeadHand_Hand";
@@ -17,6 +24,18 @@ pub const PAIRS: [(&str, &str); 4] = [(BASE, CLASS), (BASE, MOB_CLASS), (HAND_BA
 const CARD_DONORS: [&str; 3] = ["Enemy_Guay", "Enemy_Wolfos", "Enemy_Moblin_Club"];
 const AS_SOURCES: [&str; 2] = ["AS/Enemy_DeadHand.root.asb.zs", "AS/Enemy_DeadHand_Hand.root.asb.zs"];
 const SHELL_DEATH_PROC: &str = "System/CombinationDataTableData/ShellBlade_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml";
+const HAND_LOCKON_SRC: &str = "Attention/ClientParam/Enemy_DeadHand_Hand_LockOn.game__attention__ClientParam.bgyml";
+const HAND_ATTN_SRC: &str = "Component/AttentionSenderParam/Enemy_DeadHand_Hand.game__component__AttentionSenderParam.bgyml";
+const HAND_LOCKON_RADIUS: f32 = 3.5;
+const QUICKTURN_SRC: &str = "AI/DeadHand.action.quickturn.module.ainb";
+const QUICKTURN_TIMEOUT_FRAMES: f32 = 60.0;
+const VEC3: usize = 4;
+const HIDE_SRC: &str = "AI/DeadHand.brain.hide.module.ainb";
+const HOME_QUERY: &str = "QueryEnemyGetHomeOrNestPositionAndRotation";
+const DIST_QUERY: &str = "QueryMathCalcDirAndDistToTarget";
+const LINK_QUERY: &str = "QueryTargetGetTargetPosActor";
+const LEASH_SRC: &str = "AI/DeadHand.brain.landbattle.module.ainb";
+const LEASH_QUERY: &str = "QueryTargetGetTargetInfoActor";
 
 pub fn sources() -> Vec<String> {
     [BASE, HAND_BASE]
@@ -51,6 +70,78 @@ fn recipe_for(class: &str) -> Res<Recipe> {
     parse(raw).map_err(|e| E::Msg(format!("dead hand recipe for {class}: {e}")))
 }
 
+fn tighten_hand_lockon(rf: &mut Romfs, rst: &Rst, m: &mut Made, class: &str) -> Res<()> {
+    let pack_path: String = pk::pack_of(class);
+    let Some(out) = m.outs.iter_mut().find(|o| o.path == pack_path) else {
+        return Ok(());
+    };
+    let dict: Option<u32> = dict_id(&out.z);
+    let raw: Vec<u8> = rf.zs.decompress(&out.z)?;
+    let mut es: Vec<Entry> = sarc::parse(&raw)?;
+    let Some(lock_src) = es.iter().find(|e| e.name == HAND_LOCKON_SRC) else {
+        return Err(E::Msg(format!("dead hand lockon: missing {HAND_LOCKON_SRC} in {pack_path}")));
+    };
+    let lock_src_len: usize = lock_src.data.len();
+    let mut lock_by: Byml = Byml::parse(&lock_src.data)?;
+    if let Some(Node::Arr(checks)) = lock_by.root.get_mut("CheckList")
+        && let Some(first) = checks.first_mut()
+        && let Some(fan) = first.get_mut("CheckTypeAreaFan")
+    {
+        fan.set("ModelFanRadius", Node::F32(HAND_LOCKON_RADIUS));
+    }
+    let lock_bytes: Vec<u8> = lock_by.write()?;
+    let lock_name: String = format!("Attention/ClientParam/{class}_LockOn.game__attention__ClientParam.bgyml");
+    let lock_gyml: String = format!("Work/Attention/ClientParam/{class}_LockOn.game__attention__ClientParam.gyml");
+
+    let Some(attn_src) = es.iter().find(|e| e.name == HAND_ATTN_SRC) else {
+        return Err(E::Msg(format!("dead hand lockon: missing {HAND_ATTN_SRC} in {pack_path}")));
+    };
+    let attn_src_len: usize = attn_src.data.len();
+    let mut attn_by: Byml = Byml::parse(&attn_src.data)?;
+    if let Some(Node::Arr(list)) = attn_by.root.get_mut("ClientList") {
+        for item in list.iter_mut() {
+            if item.as_str().is_some_and(|s| s.contains("Enemy_DeadHand_Hand_LockOn")) {
+                *item = Node::Str(lock_gyml.clone());
+            }
+        }
+    }
+    let attn_bytes: Vec<u8> = attn_by.write()?;
+    let attn_name: String = format!("Component/AttentionSenderParam/{class}.game__component__AttentionSenderParam.bgyml");
+    let attn_ref: String = format!("?{attn_name}");
+
+    let actor_path: String = pk::actor_file(class);
+    let Some(actor_entry) = es.iter_mut().find(|e| e.name == actor_path) else {
+        return Err(E::Msg(format!("dead hand lockon: missing {actor_path} in {pack_path}")));
+    };
+    let actor_src_len: usize = actor_entry.data.len();
+    let mut actor_by: Byml = Byml::parse(&actor_entry.data)?;
+    if let Some(comps) = actor_by.root.get_mut("Components") {
+        comps.set("AttentionSenderRef", Node::Str(attn_ref));
+    }
+    actor_entry.data = actor_by.write()?;
+    let actor_size: u32 = file_size(rst, &[(pk::actor_file(HAND_BASE), actor_src_len)], &actor_path, actor_entry.data.len())?;
+    let lock_size: u32 = file_size(rst, &[(HAND_LOCKON_SRC.to_string(), lock_src_len)], &lock_name, lock_bytes.len())?;
+    let attn_size: u32 = file_size(rst, &[(HAND_ATTN_SRC.to_string(), attn_src_len)], &attn_name, attn_bytes.len())?;
+
+    es.retain(|e| e.name != lock_name && e.name != attn_name);
+    es.push(Entry { name: lock_name.clone(), data: lock_bytes });
+    es.push(Entry { name: attn_name.clone(), data: attn_bytes });
+    es.sort_by(|a, b| a.name.cmp(&b.name));
+
+    let new_raw: Vec<u8> = sarc::write(&es)?;
+    out.new = new_raw.len();
+    out.z = zs::compress_raw(&new_raw, dict)?;
+    let new_pack_size: u32 = pack_size(new_raw.len())?;
+    for (k, sz) in [(lock_name, lock_size), (attn_name, attn_size), (actor_path, actor_size), (pack_path, new_pack_size)] {
+        if let Some(slot) = m.sizes.iter_mut().find(|(p, _)| *p == k) {
+            slot.1 = slot.1.max(sz);
+        } else {
+            m.sizes.push((k, sz));
+        }
+    }
+    Ok(())
+}
+
 pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], layers: &Layers) -> Res<Made> {
     if classes.is_empty() {
         return Ok(Made::default());
@@ -63,8 +154,129 @@ pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
         })
         .collect::<Res<Vec<Recipe>>>()?;
     let refs: Vec<&Recipe> = parsed.iter().collect();
-    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage_many_layers(rf, have, rst, &refs, layers).map_err(|f| E::Msg(f.to_string()))?;
+    let (mut m, _notes): (Made, Vec<fa::Note>) = fa::stage_many_layers(rf, have, rst, &refs, layers).map_err(|f| E::Msg(f.to_string()))?;
+    for &c in classes {
+        if c == HAND_CLASS || c == MOB_HAND_CLASS {
+            tighten_hand_lockon(rf, rst, &mut m, c)?;
+        }
+        if c == CLASS || c == MOB_CLASS {
+            cap_stalls(rf, rst, &mut m, c)?;
+        }
+    }
     Ok(m)
+}
+
+fn vec_src(a: &Ainb, i: usize, name: &str) -> Option<usize> {
+    a.find_in(i, VEC3, name).and_then(|g| a.input(VEC3, g)).and_then(|x| usize::try_from(x.src).ok())
+}
+
+fn bait_from_link(a: &mut Ainb, query: &str) -> Res<()> {
+    let dist: usize = a
+        .find_els(DIST_QUERY)
+        .into_iter()
+        .find(|&i| vec_src(a, i, "TargetPosition").is_some_and(|s| a.el_name(s) == HOME_QUERY))
+        .ok_or(E::Format("dead hand bait: the recipe left no home distance"))?;
+    let link: usize = a.find_els(query).into_iter().next().ok_or(E::Format("dead hand bait: the graph lacks Link's position"))?;
+    a.feed(dist, VEC3, "StartPosition", link, "LastUpdatedPos")
+}
+
+fn bait_graph(rst: &Rst, es: &mut [Entry], suffix: &str, src: &str, query: &str, pack_path: &str) -> Res<(String, u32)> {
+    let Some(entry) = es.iter_mut().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(suffix)) else {
+        return Err(E::Msg(format!("dead hand bait: missing cloned {suffix} in {pack_path}")));
+    };
+    let name: String = entry.name.clone();
+    let src_len: usize = entry.data.len();
+    let mut a: Ainb = Ainb::parse(&entry.data)?;
+    bait_from_link(&mut a, query)?;
+    let errs: Vec<String> = ainb::audit(&a);
+    if !errs.is_empty() {
+        return Err(E::Msg(format!("dead hand bait audit failed for {name}: {errs:?}")));
+    }
+    entry.data = a.write()?;
+    let size: u32 = file_size(rst, &[(src.to_string(), src_len)], &name, entry.data.len())?;
+    Ok((name, size))
+}
+
+fn cap_stalls(rf: &mut Romfs, rst: &Rst, m: &mut Made, class: &str) -> Res<()> {
+    let pack_path: String = pk::pack_of(class);
+    let Some(out) = m.outs.iter_mut().find(|o| o.path == pack_path) else {
+        return Ok(());
+    };
+    let dict: Option<u32> = dict_id(&out.z);
+    let raw: Vec<u8> = rf.zs.decompress(&out.z)?;
+    let mut es: Vec<Entry> = sarc::parse(&raw)?;
+    let Some(qt_idx) = es.iter().position(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".action.quickturn.module.ainb")) else {
+        return Err(E::Msg(format!("dead hand quickturn: missing cloned quickturn ainb in {pack_path}")));
+    };
+    let Some(ap_entry) = es.iter().find(|e| e.name.ends_with(".action.appear.module.ainb")) else {
+        return Err(E::Msg(format!("dead hand quickturn: missing appear ainb in {pack_path}")));
+    };
+    let mut ap: Ainb = Ainb::parse(&ap_entry.data)?;
+    let counter_src: usize = ap
+        .find_els("ExecuteGenericCounter")
+        .into_iter()
+        .next()
+        .ok_or_else(|| E::Msg(format!("dead hand quickturn: missing ExecuteGenericCounter in {pack_path}")))?;
+    let stack_src: usize = ap
+        .find_els("SelectorStackNode")
+        .into_iter()
+        .next()
+        .ok_or_else(|| E::Msg(format!("dead hand quickturn: missing SelectorStackNode in {pack_path}")))?;
+    let dropped: Plug = ap.params[stack_src].remove_plug(2, 1)?;
+    ap.params[stack_src].add_plug(2, 1, Plug { a: counter_src as u32, b: dropped.b, extra: dropped.extra })?;
+    let qt_name: String = es[qt_idx].name.clone();
+    let qt_src_len: usize = es[qt_idx].data.len();
+    let mut qt: Ainb = Ainb::parse(&es[qt_idx].data)?;
+    let bool_el: usize = qt
+        .find_els("ExecuteGenericBoolForceResult")
+        .into_iter()
+        .next()
+        .ok_or_else(|| E::Msg(format!("dead hand quickturn: missing ExecuteGenericBoolForceResult in {qt_name}")))?;
+    let (sim_el, sim_pos): (usize, usize) = (0..qt.els.len())
+        .find_map(|i| {
+            qt.params
+                .get(i)
+                .and_then(|p| p.group(2).iter().position(|pl| pl.a as usize == bool_el))
+                .map(|pos| (i, pos))
+        })
+        .ok_or_else(|| E::Msg(format!("dead hand quickturn: no parent for ExecuteGenericBoolForceResult in {qt_name}")))?;
+    let grafted: Vec<usize> = ainb::graft::graft(&mut qt, &ap, &[counter_src, stack_src], "deadhand_quickturn_timeout")?;
+    let new_counter: usize = grafted[0];
+    let new_stack: usize = grafted[1];
+    qt.set_prop_f32(new_counter, "BaseFrameTime", QUICKTURN_TIMEOUT_FRAMES)?;
+    let old_st_0: Plug = qt.params[new_stack].remove_plug(2, 0)?;
+    let old_st_1: Plug = qt.params[new_stack].remove_plug(2, 0)?;
+    qt.params[new_stack].add_plug(2, 0, Plug { a: bool_el as u32, b: old_st_0.b, extra: old_st_0.extra })?;
+    qt.params[new_stack].add_plug(2, 1, Plug { a: new_counter as u32, b: old_st_1.b, extra: old_st_1.extra })?;
+    let old_sim: Plug = qt.params[sim_el].remove_plug(2, sim_pos)?;
+    qt.params[sim_el].add_plug(2, sim_pos, Plug { a: new_stack as u32, b: old_sim.b, extra: old_sim.extra })?;
+    let audit_errs: Vec<String> = ainb::audit(&qt);
+    if !audit_errs.is_empty() {
+        return Err(E::Msg(format!("dead hand quickturn audit failed for {qt_name}: {audit_errs:?}")));
+    }
+    es[qt_idx].data = qt.write()?;
+    let qt_size: u32 = file_size(rst, &[(QUICKTURN_SRC.to_string(), qt_src_len)], &qt_name, es[qt_idx].data.len())?;
+    let (hd_name, hd_size): (String, u32) = bait_graph(rst, &mut es, ".brain.hide.module.ainb", HIDE_SRC, LINK_QUERY, &pack_path)?;
+    let (lb_name, lb_size): (String, u32) = bait_graph(rst, &mut es, ".brain.landbattle.module.ainb", LEASH_SRC, LEASH_QUERY, &pack_path)?;
+    let new_raw: Vec<u8> = sarc::write(&es)?;
+    out.new = new_raw.len();
+    out.z = zs::compress_raw(&new_raw, dict)?;
+    let new_pack_size: u32 = pack_size(new_raw.len())?;
+    for (k, sz) in [(qt_name, qt_size), (hd_name, hd_size), (lb_name, lb_size), (pack_path, new_pack_size)] {
+        if let Some(slot) = m.sizes.iter_mut().find(|(p, _)| *p == k) {
+            slot.1 = slot.1.max(sz);
+        } else {
+            m.sizes.push((k, sz));
+        }
+    }
+    let info_out: &mut Out = m.outs.iter_mut().find(|o| o.path == ACTOR_INFO).ok_or(E::Format("dead hand stall cap: no actor table was staged"))?;
+    let info_dict: Option<u32> = dict_id(&info_out.z);
+    let mut info: Byml = Byml::parse(&rf.zs.decompress(&info_out.z)?)?;
+    pk::grow_heap(&mut info, class, raw.len(), new_raw.len(), 0)?;
+    let info_raw: Vec<u8> = info.write()?;
+    info_out.new = info_raw.len();
+    info_out.z = zs::compress_raw(&info_raw, info_dict)?;
+    Ok(())
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
@@ -79,11 +291,20 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::path::PathBuf as PB;
 
+    use crate::ainb::graft::{SEQUENTIAL, SIMULTANEOUS};
     use crate::byml::{Byml, Node};
+    use crate::pickup_pack::rows::own_heap;
+
+    const F32: usize = 2;
+    const ESCAPE_BRAIN_VERB: i32 = 20;
+    const APPEAR_BRAIN_VERB: i32 = 38;
+    const LEASH_M: f32 = 5.0;
+    const APPEAR_M: f32 = 2.5;
+    const BAIT_M: f32 = 4.0;
     use crate::enemy_rando::data as ed;
     use crate::rsizetable;
     use crate::sarc::{self, Entry};
@@ -91,6 +312,70 @@ mod tests {
     fn game() -> Option<Romfs> {
         let p: PB = PB::from(std::env::var("OOTRR_ROMFS").ok()?);
         p.is_dir().then(|| Romfs::open(&p).unwrap())
+    }
+
+    fn graph(es: &[Entry], suffix: &str) -> Ainb {
+        let hits: Vec<&Entry> = es.iter().filter(|e| e.name.contains("C_DeadHand") && e.name.ends_with(suffix)).collect();
+        assert_eq!(hits.len(), 1, "{suffix}");
+        let a: Ainb = Ainb::parse(&hits[0].data).unwrap();
+        assert!(ainb::audit(&a).is_empty(), "{:?}", ainb::audit(&a));
+        a
+    }
+
+    fn crouch_greps(es: &[Entry]) -> Vec<String> {
+        let hit: &Entry = es
+            .iter()
+            .find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".action.crouch.module.ainb"))
+            .or_else(|| es.iter().find(|e| e.name == "AI/DeadHand.action.crouch.module.ainb"))
+            .unwrap();
+        let a: Ainb = Ainb::parse(&hit.data).unwrap();
+        a.find_els("QueryEnemyCheckEnableAttackFromPerceptionData").into_iter().map(|i| a.in_str(i, "GrepEnemyName").unwrap().to_string()).collect()
+    }
+
+    fn kid(a: &Ainb, i: usize, name: &str) -> usize {
+        a.params[i].group(2).iter().find(|p| a.s(p.b) == name).unwrap().a as usize
+    }
+
+    fn home_check(a: &Ainb, parent: usize) -> (usize, f32, String) {
+        let sel: usize = a.params[parent].group(2).iter().map(|p| p.a as usize).find(|&i| a.el_name(i) == "SelectorRangeAntiChattering").unwrap();
+        let range: Vec<u8> = a.input(F32, a.find_in(sel, F32, "Range").unwrap()).unwrap().val;
+        let dist: usize = a.input(F32, a.find_in(sel, F32, "Distance").unwrap()).unwrap().src as usize;
+        assert_eq!(a.el_name(dist), DIST_QUERY);
+        assert_eq!(a.el_name(vec_src(a, dist, "TargetPosition").unwrap()), HOME_QUERY);
+        (sel, f32::from_le_bytes([range[0], range[1], range[2], range[3]]), a.el_name(vec_src(a, dist, "StartPosition").unwrap()).to_string())
+    }
+
+    pub(crate) fn assert_leash(es: &[Entry]) {
+        let lb: Ainb = graph(es, ".brain.landbattle.module.ainb");
+        let hd: Ainb = graph(es, ".brain.hide.module.ainb");
+        let brain: Ainb = graph(es, ".brain.root.ainb");
+        for (suffix, vanilla) in [(".brain.landbattle.module.ainb", "DeadHand.brain.landbattle.module"), (".brain.hide.module.ainb", "DeadHand.brain.hide.module")] {
+            let own: &str = es.iter().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(suffix)).unwrap().name.strip_prefix("AI/").unwrap().strip_suffix(".ainb").unwrap();
+            assert_eq!((brain.find_els(own).len(), brain.find_els(vanilla).len()), (1, 0), "{suffix}");
+        }
+        let top: usize = (0..lb.els.len()).find(|&i| lb.el_type(i) == SIMULTANEOUS && lb.params[i].group(2).len() == 3).unwrap();
+        let (leash, leash_m, leash_from): (usize, f32, String) = home_check(&lb, top);
+        assert_eq!((leash_m, leash_from.as_str()), (LEASH_M, LEASH_QUERY));
+        let flee: usize = kid(&lb, leash, "OutsideRange");
+        assert_eq!((lb.el_name(flee), lb.prop_s32(flee, "BrainVerb")), ("OneShotBSABrainVerbSetter", Some(ESCAPE_BRAIN_VERB)));
+        assert_eq!(lb.el_name(kid(&lb, leash, "InsideRange")), "ExecuteGenericSetResultNone");
+        assert!(lb.find_els("ExecuteGenericCounter").is_empty() && lb.find_els("QueryBSAIsMatchActionVerb").is_empty());
+        let seq: usize = (0..hd.els.len())
+            .find(|&i| hd.el_type(i) == SEQUENTIAL && hd.params[i].group(2).len() == 2 && hd.el_name(hd.params[i].group(2)[0].a as usize) == "ExecuteGenericBoolForceResult")
+            .unwrap();
+        let (bait, bait_m, bait_from): (usize, f32, String) = home_check(&hd, seq);
+        assert_eq!((bait_m, bait_from.as_str()), (BAIT_M, LINK_QUERY));
+        assert_eq!(hd.params[seq].group(2)[1].a as usize, bait);
+        let rise: usize = kid(&hd, bait, "InsideRange");
+        assert_eq!((hd.el_name(rise), hd.prop_s32(rise, "BrainVerb")), ("OneShotBSABrainVerbSetter", Some(APPEAR_BRAIN_VERB)));
+        assert_eq!(hd.parents_of(rise).iter().map(|p| p.0).collect::<Vec<usize>>(), vec![bait]);
+        assert_eq!(hd.el_name(kid(&hd, bait, "OutsideRange")), "ExecuteGenericSetResultNone");
+        assert!(LEASH_M > BAIT_M);
+        for a in [&lb, &hd] {
+            for i in 0..a.els.len() {
+                assert_eq!(a.queries_listed(i).len(), a.queries_read(i).len(), "element {i}");
+            }
+        }
     }
 
     #[test]
@@ -117,7 +402,9 @@ mod tests {
         assert!(solo.companions.is_empty());
         let mob: &ed::Kind = d.kind(MOB_CLASS).expect("Enemy_C_DeadHandMob in enemy_kinds.json");
         assert!(mob.can_be_randomly_placed && mob.can_be_hand_placed);
-        assert_eq!((mob.base.as_deref(), mob.joint_count, mob.spawns_alone), (Some(BASE), 117, Some(false)));
+        assert_eq!((mob.base.as_deref(), mob.joint_count, mob.spawns_alone), (Some(BASE), 153, Some(false)));
+        assert_eq!((crate::enemy_rando::write::spawn_slots(MOB_CLASS), crate::enemy_rando::write::spawn_slots(CLASS)), (7, 1));
+        assert_eq!(mob.joint_count, solo.joint_count + 6 * d.kind(MOB_HAND_CLASS).unwrap().joint_count);
         assert_eq!(mob.companions, vec![MOB_HAND_CLASS.to_string()]);
         let hand: &ed::Kind = d.kind(HAND_CLASS).expect("Enemy_C_DeadHandHand in enemy_kinds.json");
         assert!(hand.can_be_randomly_placed && hand.can_be_hand_placed);
@@ -145,6 +432,36 @@ mod tests {
             let raw: Vec<u8> = rf.zs.decompress(&out.z).unwrap();
             let es: Vec<Entry> = sarc::parse(&raw).unwrap();
             assert!(es.iter().any(|e| e.name == pk::actor_file(c)));
+            if c == CLASS || c == MOB_CLASS {
+                let pr: &Entry = es.iter().find(|e| e.name.contains("PerceptionReceiverParam/Enemy_C_DeadHand")).expect("cloned body PerceptionReceiverParam");
+                let pby: Byml = Byml::parse(&pr.data).unwrap();
+                let sp: &Node = pby.root.get("SightParam").unwrap();
+                assert_eq!(sp.get("IsCastRayForSightOcclusion"), Some(&Node::Bool(true)));
+                assert_eq!(sp.get("DiscoverHorizontalRange"), Some(&Node::F32(12.0)));
+                let qt: &Entry = es.iter().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".action.quickturn.module.ainb")).expect("cloned quickturn ainb");
+                let qa: Ainb = Ainb::parse(&qt.data).unwrap();
+                assert!(ainb::audit(&qa).is_empty());
+                let stack: usize = qa.find_els("SelectorStackNode")[0];
+                let cnt: usize = qa.find_els("ExecuteGenericCounter")[0];
+                let bf: usize = qa.find_els("ExecuteGenericBoolForceResult")[0];
+                assert_eq!(qa.prop_f32(cnt, "BaseFrameTime"), Some(QUICKTURN_TIMEOUT_FRAMES));
+                let kids: Vec<usize> = qa.params[stack].group(2).iter().map(|p| p.a as usize).collect();
+                assert_eq!(kids, vec![bf, cnt]);
+                let as_el: usize = qa.find_els("Common.ExecuteAnimeDrivenASPlay.module")[0];
+                assert_eq!(qa.prop_bool(as_el, "EnableMove"), Some(false));
+                assert_leash(&es);
+                let dp: &Entry = es.iter().find(|e| e.name.contains("DeadHandParam/Enemy_C_DeadHand")).expect("cloned body DeadHandParam");
+                assert_eq!(Byml::parse(&dp.data).unwrap().root.get("AppearTargetDistance"), Some(&Node::F32(APPEAR_M)));
+                let grep: Vec<String> = crouch_greps(&es);
+                let want: &str = if c == MOB_CLASS { MOB_HAND_CLASS } else { HAND_BASE };
+                assert_eq!(grep, vec![want.to_string(), want.to_string()]);
+                let info_out: &Out = m.outs.iter().find(|o| o.path == ACTOR_INFO).unwrap();
+                let info: Byml = Byml::parse(&rf.zs.decompress(&info_out.z).unwrap()).unwrap();
+                let van_info: Byml = Byml::parse(&rf.read_zs(ACTOR_INFO).unwrap()).unwrap();
+                let van_len: usize = rf.read_zs(&pk::pack_of(BASE)).unwrap().len();
+                assert!(raw.len() > van_len);
+                assert!(own_heap(&info, c).unwrap() as usize >= own_heap(&van_info, BASE).unwrap() as usize + (raw.len() - van_len));
+            }
             if c == CLASS {
                 let lp: &Entry = es.iter().find(|e| e.name.contains("LifeParameters/Enemy_C_DeadHandSolo")).expect("cloned solo LifeParameters");
                 let by: Byml = Byml::parse(&lp.data).unwrap();
@@ -154,7 +471,6 @@ mod tests {
                 let ec: &Entry = es.iter().find(|e| e.name.contains("EnemyCommonParam/Enemy_C_DeadHandMob")).expect("cloned mob EnemyCommonParam");
                 let by: Byml = Byml::parse(&ec.data).unwrap();
                 assert_eq!(by.root.get("IsEnableOutRoomHomePos"), Some(&Node::Bool(true)));
-                assert!(es.iter().all(|e| e.name != "AI/DeadHandC_DeadHandMob.brain.landbattle.module.ainb"));
                 let ap: &Entry = es.iter().find(|e| e.name == "AI/DeadHandC_DeadHandMob.action.appear.module.ainb").expect("cloned mob appear ainb");
                 let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&ap.data).unwrap();
                 assert!(crate::ainb::audit(&a).is_empty());
@@ -163,6 +479,11 @@ mod tests {
                 let ap: &Entry = es.iter().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".action.appear.module.ainb")).expect("cloned hand appear ainb");
                 let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&ap.data).unwrap();
                 assert!(crate::ainb::audit(&a).is_empty());
+                let lo_name: String = format!("Attention/ClientParam/{c}_LockOn.game__attention__ClientParam.bgyml");
+                let lo: &Entry = es.iter().find(|e| e.name == lo_name).expect("cloned hand LockOn param");
+                let lby: Byml = Byml::parse(&lo.data).unwrap();
+                let rad: Option<&Node> = lby.root.get("CheckList").and_then(Node::as_arr).and_then(|v| v.first()).and_then(|x| x.get("CheckTypeAreaFan")).and_then(|x| x.get("ModelFanRadius"));
+                assert_eq!(rad, Some(&Node::F32(HAND_LOCKON_RADIUS)));
             }
             if c == HAND_CLASS {
                 let bb: &Entry = es.iter().find(|e| e.name.contains("BlackboardParamTable/Enemy_C_DeadHandHand")).expect("cloned hand BlackboardParamTable");

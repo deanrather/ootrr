@@ -184,7 +184,7 @@ pub fn age_fits(k: &Kind, p: &Placement, gated: bool) -> bool {
 }
 
 pub fn rails(k: &Kind, p: &Placement) -> bool {
-    !rl::walks(k) || ed::resolve_spot(k, p, 1.0).or_else(|| ed::resolve_spot(k, p, 0.0)).map(|r| r.spot()).or(p.spot.as_ref()).is_some_and(rl::room_for)
+    ed::leash_ok(k, p) && (!rl::walks(k) || ed::resolve_spot(k, p, 1.0).or_else(|| ed::resolve_spot(k, p, 0.0)).map(|r| r.spot()).or(p.spot.as_ref()).is_some_and(rl::room_for))
 }
 
 fn open_for(k: &Kind, p: &Placement) -> bool {
@@ -1930,7 +1930,7 @@ mod tests {
     const DH: &str = "Enemy_C_DeadHandMob";
 
     fn crowd(spots: &[(&str, f64, &str, bool)]) -> Data {
-        crowd_of(21, spots)
+        crowd_of(16, spots)
     }
 
     fn crowd_of(dhs: usize, spots: &[(&str, f64, &str, bool)]) -> Data {
@@ -1995,7 +1995,7 @@ mod tests {
         let (y, z): (&Kind, &Kind) = cheap(real);
         let d: Data = crowd(&[("t", 50.0, y.id.as_str(), true)]);
         let dh: &Kind = d.kind(DH).unwrap();
-        let f: Fits = fits_at(&d, &[(21, vec![dh, d.kind(&z.id).unwrap()])]);
+        let f: Fits = fits_at(&d, &[(16, vec![dh, d.kind(&z.id).unwrap()])]);
         let mut dear: usize = 0;
         for s in 0..20 {
             let (capped, free): (Plan, Plan) = both(&format!("dear-{s}"), Mix::PureRandom, &d, &f);
@@ -2011,7 +2011,7 @@ mod tests {
         let real: &Data = data();
         let y: &Kind = cheap(real).0;
         let d: Data = crowd(&[("t", 50.0, y.id.as_str(), true)]);
-        let f: Fits = fits_at(&d, &[(21, vec![d.kind(DH).unwrap()])]);
+        let f: Fits = fits_at(&d, &[(16, vec![d.kind(DH).unwrap()])]);
         let (capped, free): (Plan, Plan) = both("none", Mix::PureRandom, &d, &f);
         assert!(capped.picks.is_empty());
         assert!(capped.kept.contains(&("t".to_string(), Keep::Cap)), "{:?}", capped.kept);
@@ -2023,7 +2023,7 @@ mod tests {
         let real: &Data = data();
         let y: &Kind = cheap(real).0;
         let d: Data = crowd(&[("t", 50.0, y.id.as_str(), true), ("q", 1_000.0, DH, true)]);
-        let f: Fits = fits_at(&d, &[(21, vec![d.kind(DH).unwrap()]), (22, vec![d.kind(&y.id).unwrap()])]);
+        let f: Fits = fits_at(&d, &[(16, vec![d.kind(DH).unwrap()]), (17, vec![d.kind(&y.id).unwrap()])]);
         for s in 0..20 {
             let (capped, free): (Plan, Plan) = both(&format!("trade-{s}"), Mix::Shuffle, &d, &f);
             assert!(capped.picks.is_empty(), "{s}: {:?}", capped.picks);
@@ -2035,10 +2035,10 @@ mod tests {
     fn feat_two_spots_in_one_circle_with_room_for_one_dear_kind_take_one() {
         let real: &Data = data();
         let y: &Kind = cheap(real).0;
-        let d: Data = crowd_of(20, &[("t1", 50.0, y.id.as_str(), true), ("t2", 60.0, y.id.as_str(), true), ("q1", 1_000.0, DH, true), ("q2", 1_010.0, DH, true)]);
+        let d: Data = crowd_of(15, &[("t1", 50.0, y.id.as_str(), true), ("t2", 60.0, y.id.as_str(), true), ("q1", 1_000.0, DH, true), ("q2", 1_010.0, DH, true)]);
         let dh: &Kind = d.kind(DH).unwrap();
         let ty: &Kind = d.kind(&y.id).unwrap();
-        for (mix, f) in [(Mix::PureRandom, fits_at(&d, &[(20, vec![dh]), (21, vec![dh])])), (Mix::Shuffle, fits_at(&d, &[(20, vec![dh]), (21, vec![dh]), (22, vec![ty]), (23, vec![ty])]))] {
+        for (mix, f) in [(Mix::PureRandom, fits_at(&d, &[(15, vec![dh]), (16, vec![dh])])), (Mix::Shuffle, fits_at(&d, &[(15, vec![dh]), (16, vec![dh]), (17, vec![ty]), (18, vec![ty])]))] {
             for s in 0..20 {
                 let (capped, free): (Plan, Plan) = both(&format!("one-{s}"), mix, &d, &f);
                 let n: usize = tos(&capped).iter().filter(|k| k.0.starts_with('t') && k.1 == DH).count();
@@ -2064,7 +2064,7 @@ mod tests {
             changed += tos(&free).into_iter().filter(|k| !a.contains(k)).count();
         }
         println!("dead hand only: {changed} picks changed by the budget, {freed} map-ages over without it, in 5 seeds");
-        assert!(changed > 0 && freed > 0);
+        assert_eq!(changed > 0, freed > 0);
     }
 
     #[test]

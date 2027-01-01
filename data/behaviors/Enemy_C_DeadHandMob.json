@@ -11,9 +11,39 @@
     },
     {
       "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "SightParam/IsCastRayForSightOcclusion",
+      "to": true
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "SightParam/DiscoverHorizontalRange",
+      "to": 12.0
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "SightParam/TrackVerticalRangeMax",
+      "to": 5.0
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "SightParam/TrackVerticalRangeMin",
+      "to": -5.0
+    },
+    {
+      "op": "data",
       "file": "EnemyCommonParam",
       "path": "IsEnableOutRoomHomePos",
       "to": true
+    },
+    {
+      "op": "data",
+      "file": "DeadHandParam",
+      "path": "AppearTargetDistance",
+      "to": 2.5
     },
     {
       "op": "data",
@@ -30,6 +60,114 @@
       },
       "value": "Bool",
       "to": false
+    },
+    {
+      "op": "set",
+      "in": "file:AI/DeadHand.action.quickturn.module.ainb",
+      "node": {
+        "class": "Common.ExecuteAnimeDrivenASPlay.module",
+        "guid": "5cea6bda931b344194069503912d1739"
+      },
+      "value": "EnableMove",
+      "to": false
+    },
+    {
+      "op": "add",
+      "in": "file:AI/DeadHand.brain.landbattle.module.ainb",
+      "id": "leash",
+      "card": "near_home",
+      "values": {
+        "distance": 5.0
+      }
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand.brain.landbattle.module.ainb",
+      "from": {
+        "class": "Simultaneous",
+        "guid": "0203d69c36804d4da93c4f5f948cf0c6"
+      },
+      "exit": "+",
+      "to": "leash"
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand.brain.landbattle.module.ainb",
+      "from": "leash",
+      "exit": "InsideRange",
+      "to": {
+        "class": "ExecuteGenericSetResultNone",
+        "guid": "0a3bd4de9d25f84c974a9cb68eb6952a"
+      }
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand.brain.landbattle.module.ainb",
+      "from": "leash",
+      "exit": "OutsideRange",
+      "to": {
+        "class": "OneShotBSABrainVerbSetter",
+        "guid": "6befc4f425454543afba1ad3b46f1444"
+      }
+    },
+    {
+      "op": "add",
+      "in": "file:AI/DeadHand.brain.hide.module.ainb",
+      "id": "bait",
+      "card": "near_home",
+      "values": {
+        "distance": 4.0
+      }
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand.brain.hide.module.ainb",
+      "from": {
+        "class": "Sequential",
+        "guid": "d7b73384eed02c4ca2b8e3f4db6a5534"
+      },
+      "exit": "#1",
+      "to": "bait"
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand.brain.hide.module.ainb",
+      "from": "bait",
+      "exit": "InsideRange",
+      "to": {
+        "class": "OneShotBSABrainVerbSetter",
+        "guid": "b8d4256aa83d5e40ab83de9cbc108bd4"
+      }
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand.brain.hide.module.ainb",
+      "from": "bait",
+      "exit": "OutsideRange",
+      "to": {
+        "class": "ExecuteGenericSetResultNone",
+        "guid": "1a7811e1c7e79543bc4b1280ba42a34d"
+      }
+    },
+    {
+      "op": "set",
+      "in": "file:AI/DeadHand.action.crouch.module.ainb",
+      "node": {
+        "class": "QueryEnemyCheckEnableAttackFromPerceptionData",
+        "guid": "c2227195c7186e449b9a9b5a2ac0ce09"
+      },
+      "value": "GrepEnemyName",
+      "to": "Enemy_C_DeadHandMobHand"
+    },
+    {
+      "op": "set",
+      "in": "file:AI/DeadHand.action.crouch.module.ainb",
+      "node": {
+        "class": "QueryEnemyCheckEnableAttackFromPerceptionData",
+        "guid": "723ec51212af0243a53aa302e9a86fc7"
+      },
+      "value": "GrepEnemyName",
+      "to": "Enemy_C_DeadHandMobHand"
     }
   ]
 }
