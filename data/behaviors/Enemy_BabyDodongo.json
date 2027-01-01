@@ -1,0 +1,61 @@
+{
+  "format": 2,
+  "enemy": "Enemy_BabyDodongo",
+  "base": "Enemy_BabyDodongo",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "friendly_fire",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "fire_immunity",
+      "card": "element_immunity",
+      "values": {
+        "element": "fire"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_lunge",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DoubleLunge",
+        "chance": 20,
+        "lead_as": "ExplosionSign",
+        "lead_frames": 28,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 14,
+        "gap_as": "Wait",
+        "recovery": 48,
+        "recover_as": "MissWait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "magma_pool",
+      "card": "ground_field",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "MagmaPool",
+        "chance": 33,
+        "donor_actor": "Twinrova_Bullet_FireBeam",
+        "donor_projectile": "Twinrova_Bullet_FireField",
+        "slot": "MagmaPool",
+        "charge": 100,
+        "charge_as": "ExplosionSign",
+        "life": 120,
+        "damage": 2,
+        "recovery": 48,
+        "recover_as": "MissWait"
+      }
+    }
+  ]
+}

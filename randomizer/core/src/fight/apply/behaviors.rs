@@ -5306,4 +5306,29 @@ mod tests {
             assert!(has_effect, "card {} on {} ({}) produced no pack mutation", def.id, enemy, base);
         }
     }
+
+    #[test]
+    fn feat_baby_dodongo_enhanced_recipe_audits_clean_and_preserves_off_parity() {
+        let Some(mut rf) = game() else { return };
+        let raw: &str = include_str!("../../../../../data/behaviors/Enemy_BabyDodongo.json");
+        let parsed: Recipe = crate::fight::recipe::parse(raw).unwrap();
+        assert!(parsed.changes.is_empty());
+        let on: Recipe = parsed.effective(&[]).unwrap();
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_BabyDodongo");
+        let ap: Applied = apply_recipe(&es, &on, &mut rf).unwrap();
+        let mut found: Vec<&str> = Vec::new();
+        for e in &ap.entries {
+            if e.name.ends_with(".ainb") {
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(audit(&a).is_empty(), "{} audit findings: {:?}", e.name, audit(&a));
+                for cmd in ["BasicAttack:DoubleLunge", "BasicAttack:MagmaPool"] {
+                    if a.cmd_root(cmd).is_some() && !found.contains(&cmd) {
+                        found.push(cmd);
+                    }
+                }
+            }
+        }
+        assert_eq!(found.len(), 2, "found commands: {found:?}");
+        assert_eq!(ap.extra_packs.len(), 1, "expected only the cloned field pack");
+    }
 }
