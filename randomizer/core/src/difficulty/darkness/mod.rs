@@ -3,6 +3,7 @@ pub mod dynamic;
 mod fairy_note;
 mod lantern_light;
 pub mod navi_light;
+mod river_picture;
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fmt::Write as W;
@@ -884,6 +885,7 @@ pub fn sources() -> Vec<String> {
     out.extend(navi_light::sources());
     out.extend(lantern_light::sources());
     out.extend(fairy_note::sources());
+    out.extend(river_picture::sources());
     out.into_iter().collect()
 }
 
@@ -1286,6 +1288,7 @@ pub fn stage(
     outs.extend(navi_light::stage(rf, have)?);
     outs.extend(lantern_light::stage(rf, have)?);
     outs.push(fairy_note::stage(rf, have)?);
+    outs.extend(river_picture::stage(rf, have)?);
     notes.push(format!(
         "Extra Darkness: cursed {} host areas and {} linked areas ({added} cloned tier palettes, {} saved flags, {dyn_count} dynamic files).",
         p.host_areas.len(),
