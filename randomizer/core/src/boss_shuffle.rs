@@ -1192,7 +1192,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_navi_plays_the_blue_light_out_of_a_moved_boss_room_before_the_trip() {
+    fn feat_navi_plays_the_departure_out_of_a_moved_boss_room_and_the_landing_after_the_trip() {
         let Some(st) = stacked() else { return };
         let mut rf: Romfs = Romfs::open(&ootrr_game::test_romfs::path()).unwrap();
         let bf: Bf = Bf::parse(&built(&mut rf, &st.moved, crate::qol::navi_return::FILE)).unwrap();
@@ -1213,7 +1213,7 @@ mod tests {
             let get = |i: u16, k: &str| -> Option<Val> { f.events[usize::from(i)].kind.params().and_then(|c| c.get(k)).cloned() };
             assert_eq!(text_of(f, v[1], "EventName").as_deref(), Some(crate::qol::navi_return::DEPART));
             assert_eq!((text_of(f, v[2], "GameDataName").as_deref(), get(v[2], "Value")), (Some(FROM), Some(Val::Int(0))));
-            assert_eq!(get(v[4], "FadePattern"), Some(Val::Int(2)));
+            assert_eq!((text_of(f, v[4], "BootEventName").as_deref(), get(v[4], "FadePattern")), (Some(crate::qol::navi_return::ARRIVE), Some(Val::Int(2))));
         }
     }
 

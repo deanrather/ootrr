@@ -129,6 +129,7 @@ mod tests {
         for p in crate::qol::navi_return::sources() {
             assert!(l.contains(&p), "missing {p}");
         }
+        assert!(!l.iter().any(|p| p.contains("Dm_DodongoCave_0030")));
     }
 
     #[test]
