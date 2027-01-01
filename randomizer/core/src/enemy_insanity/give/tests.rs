@@ -4,7 +4,10 @@ use std::path::PathBuf as PB;
 use super::*;
 use crate::ainb::Input;
 use crate::enemy_rando::data::{data, Death};
+use crate::item_pool::junk_fill::{JunkMark, Tier};
 use crate::pot_slice::twin::place::tests::{check_streams, Streams};
+use crate::settings::{seed::SeedFile, Settings};
+use crate::slice::data::Data;
 use crate::slice::silver_rooms::is_read;
 
 fn real() -> Option<Romfs> {
@@ -557,6 +560,41 @@ fn feat_butterfly_tell_skips_junk_and_deletes_on_enemy_death() {
         }
     }
     let _ = std::fs::remove_dir_all(&work);
+}
+
+#[test]
+fn feat_reveal_cutscene_skips_junk_fill_and_plays_for_key_and_unique_gear() {
+    let Some(mut rf) = real() else { return };
+    let d: Data = Data::load().unwrap();
+    let hold: [(&str, &str, bool); 4] = [
+        ("Hyrule Field Enemy 2", "Megaton Hammer", true),
+        ("Hyrule Field Enemy 3", "Biggoron Sword", true),
+        ("Hyrule Field Enemy 10", "Hylian Shield", false),
+        ("Hyrule Field Enemy 12", "Rupees (20)", false),
+    ];
+    let m: BM<String, String> = hold.iter().map(|(l, i, _)| (l.to_string(), i.to_string())).collect();
+    let mut seed: SeedFile = SeedFile::new("s", &Settings::default(), "g", m).unwrap();
+    seed.junk.insert(hold[2].0.to_string(), JunkMark { tier: Tier::S, fallback: "Rupees (200)".to_string() });
+    seed.drops.extend(hold.iter().map(|(l, _, _)| (l.to_string(), "Obj_Rupee_Blue".to_string())));
+    let items: Vec<Item> = crate::enemy_insanity::credit::items(&d, &seed, &BM::new()).unwrap();
+    let mut edits: Vec<Edited> = Vec::new();
+    let p: Plan = apply_with(&mut rf, data().unwrap(), &items, &mut edits, &Extra::default()).unwrap();
+    for (loc, what, plays) in hold {
+        let it: &Item = items.iter().find(|i| i.loc == loc).unwrap();
+        assert_eq!(it.junk, !plays, "{loc} ({what})");
+        let spots: Vec<&Spot> = p.spots.iter().filter(|s| s.loc == loc).collect();
+        assert!(!spots.is_empty(), "{loc}");
+        for s in spots {
+            let y: Byml = edited(&edits, &s.file);
+            let req: Option<&Node> = actors(&y).iter().find(|a| hash_of(a) == Some(scene::req_hash(s.hash)));
+            let anchored: bool = actors(&y).iter().any(|a| hash_of(a) == Some(scene::anchor_hash(s.hash)));
+            assert_eq!((s.scene, req.is_some(), anchored), (plays, plays, plays), "{loc} ({what})");
+            if let Some(r) = req {
+                assert_eq!(r.get("Gyaml").and_then(Node::as_str), Some(scene::REQUEST), "{loc}");
+                assert_eq!(r.get("Dynamic").and_then(|x| x.get(scene::REQUEST_KEY)).and_then(Node::as_str), Some(scene::EVENT), "{loc}");
+            }
+        }
+    }
 }
 
 #[test]

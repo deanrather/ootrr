@@ -6,7 +6,9 @@ use crate::byml::{Byml, Node};
 use crate::chest_slot::LIST;
 use crate::enemy_rando::data::data;
 use crate::enemy_insanity::check::{is_check, FLAG_HEAD};
+use crate::enemy_insanity::credit::is_junk;
 use crate::enemy_insanity::give::{members, pick_hash, wired, BASE, LIFT};
+use crate::enemy_insanity::scene;
 use crate::modpack::Host;
 use crate::placement::hash_of;
 use crate::pot_slice::scan::resets;
@@ -119,6 +121,7 @@ fn a_built_seed_gives_each_enemy_check_a_hidden_pickup_and_builds_the_same_twice
     let mut graphs: BM<String, BS<String>> = BM::new();
     let mut split: usize = 0;
     let mut spots: usize = 0;
+    let (mut skipped, mut kept): (usize, usize) = (0, 0);
     for (loc, item) in &checks {
         for p in members(data().unwrap(), loc) {
             let h: u64 = p.hash.unwrap();
@@ -159,10 +162,17 @@ fn a_built_seed_gives_each_enemy_check_a_hidden_pickup_and_builds_the_same_twice
                 }
                 assert_eq!(rows.get(&ph), Some(&24), "{loc} keeps its pickup row");
                 assert!(bools.contains(&crate::ap::saved::hash(&flag)), "{flag}");
-                if let Some(req) = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap().iter().find(|a| hash_of(a) == Some(crate::enemy_insanity::scene::req_hash(h))) {
-                    let small: bool = a.g.seed_file.junk.contains_key(*loc) || crate::enemy_insanity::credit::is_junk(&d, item);
-                    let want_ev: &str = crate::enemy_insanity::scene::event_for(small);
-                    assert_eq!(req.get("Dynamic").and_then(|d| d.get(crate::enemy_insanity::scene::REQUEST_KEY)).and_then(Node::as_str), Some(want_ev), "{loc} ({item})");
+                let junk: bool = a.g.seed_file.junk.contains_key(*loc) || is_junk(&d, item);
+                let all: &[Node] = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap();
+                let req: Option<&Node> = all.iter().find(|a| hash_of(a) == Some(scene::req_hash(h)));
+                let anchored: bool = all.iter().any(|a| hash_of(a) == Some(scene::anchor_hash(h)));
+                if junk {
+                    assert!(req.is_none() && !anchored, "{loc} ({item}) is junk and plays the reveal scene");
+                    skipped += 1;
+                } else if let Some(r) = req {
+                    assert!(anchored, "{loc} ({item})");
+                    assert_eq!(r.get("Dynamic").and_then(|d| d.get(scene::REQUEST_KEY)).and_then(Node::as_str), Some(scene::EVENT), "{loc} ({item})");
+                    kept += 1;
                 }
                 spots += 1;
             }
@@ -172,6 +182,8 @@ fn a_built_seed_gives_each_enemy_check_a_hidden_pickup_and_builds_the_same_twice
     assert!(spots >= checks.len());
     eprintln!("enemy items whole: {split} of them reveal one of two pickups");
     assert!(split > 0 && split < spots, "{split} of {spots}");
+    eprintln!("enemy items whole: {skipped} junk pickups have no reveal scene, {kept} others have one");
+    assert!(skipped > 0 && kept > 0, "{skipped} skipped, {kept} kept");
 }
 
 fn enemy_lines(text: &str) -> Option<(String, usize)> {
