@@ -1,5 +1,6 @@
 pub mod clear_sky;
 pub mod dynamic;
+mod lantern_light;
 pub mod navi_light;
 pub mod spotlights;
 
@@ -873,6 +874,7 @@ pub fn sources() -> Vec<String> {
     }
     out.extend(spotlights::sources());
     out.extend(navi_light::sources());
+    out.extend(lantern_light::sources());
     out.into_iter().collect()
 }
 
@@ -1274,6 +1276,7 @@ pub fn stage_with_joints(
     let (light_outs, light_count): (Vec<Out>, usize) = spotlights::stage(rf, have, &p)?;
     outs.extend(light_outs);
     outs.extend(navi_light::stage(rf, have)?);
+    outs.extend(lantern_light::stage(rf, have)?);
     notes.push(format!(
         "Extra Darkness: cursed {} host areas and {} linked areas ({added} cloned tier palettes, {} saved flags, {dyn_count} dynamic files, {light_count} spotlights).",
         p.host_areas.len(),
@@ -1333,6 +1336,7 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, lev
     if let Some(t) = rst.as_mut() {
         spotlights::size(rf, pack, t, &p)?;
         navi_light::size(rf, pack, t)?;
+        lantern_light::size(rf, pack, t)?;
     }
     if let Some(t) = rst.as_mut()
         && let Some(cur) = t.get(BGM_GENERAL_PARAM)
