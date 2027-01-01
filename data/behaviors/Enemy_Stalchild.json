@@ -15,6 +15,20 @@
     },
     {
       "op": "behavior",
+      "id": "daytime",
+      "card": "stay_awake_daytime",
+      "values": {
+        "create_start_hour": 0,
+        "create_end_hour": 24,
+        "ignore_time_range": true,
+        "disappear_verb": 96,
+        "replacement_verb": 40,
+        "result_policy": 2,
+        "forbid_diving": true
+      }
+    },
+    {
+      "op": "behavior",
       "id": "handed_swings",
       "card": "handed_swings",
       "values": {
@@ -30,7 +44,8 @@
       "id": "pack_turn_taking",
       "card": "attack_permission_limit",
       "values": {
-        "limit": 1
+        "limit": 1,
+        "back_layer_distance": 2.4
       }
     },
     {
@@ -54,10 +69,14 @@
       "id": "back_walk",
       "card": "back_walk",
       "values": {
-        "frames": 75,
+        "pause": 26,
+        "frames": 55,
         "speed": 1.6,
         "rate": 1.3,
-        "settle": 24
+        "settle": 60,
+        "step_frames": 24,
+        "step_speed": 2.0,
+        "step_rate": 1.5
       }
     },
     {
@@ -86,7 +105,7 @@
         "trigger": "BasicAttack",
         "variation": "Triple",
         "chance": 33,
-        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BasicAttack:Left", "BackWalk"],
+        "steps": ["BasicAttack:Left", "BasicAttack:Right", "StepToward", "BasicAttack:Left", "BackWalk"],
         "gap": 4,
         "gap_as": "Wait",
         "recovery": 14,
@@ -104,7 +123,7 @@
         "trigger": "BasicAttack",
         "variation": "Quad",
         "chance": 50,
-        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BasicAttack:Left", "BasicAttack:Right", "BackWalk"],
+        "steps": ["BasicAttack:Left", "BasicAttack:Right", "StepToward", "BasicAttack:Left", "BasicAttack:Right", "BackWalk"],
         "gap": 4,
         "gap_as": "Wait",
         "recovery": 12,
