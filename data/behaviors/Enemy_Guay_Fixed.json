@@ -1,0 +1,56 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Guay_Fixed",
+  "base": "Enemy_Guay_Fixed",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "flock_aggression",
+      "card": "flying_aggression",
+      "values": {
+        "attack_permission_limit": 4,
+        "skip_return_home": true,
+        "keep_battle_distance": 40.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_dive",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Double",
+        "chance": 25,
+        "steps": ["BasicAttack", "Run", "BasicAttack"],
+        "retreat_step": "Run",
+        "retreat_speed": 6.5,
+        "retreat_distance": 7.0,
+        "retreat_frames": 65,
+        "track": true,
+        "gap": 0,
+        "recovery": 48,
+        "recover_as": "Walk"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "climb_plunge",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Plunge",
+        "chance": 27,
+        "steps": ["Run", "BasicAttack"],
+        "retreat_step": "Run",
+        "retreat_speed": 6.5,
+        "retreat_distance": 7.5,
+        "retreat_frames": 55,
+        "track": true,
+        "gap": 0,
+        "recovery": 48,
+        "recover_as": "Walk"
+      }
+    }
+  ]
+}

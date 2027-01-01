@@ -14,6 +14,8 @@ mod flight;
 mod flying_aggression;
 mod ground_field;
 #[cfg(test)]
+mod guay;
+#[cfg(test)]
 mod keese;
 mod miniboss;
 mod overhead;
