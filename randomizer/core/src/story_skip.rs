@@ -21,7 +21,7 @@
 use crate::bfevfl::idx;
 use crate::bfevfl::{Bf, Cont, Event, Flow, Kind, Val};
 use crate::error::{Error, Res};
-use crate::flow_ops::{action_of, chain, flag, item, next_of, set_bool, set_next, text, NONE};
+use crate::flow_ops::{action_of, chain, flag, item, next_of, set_bool, set_next, text, NONE, TRUE};
 use crate::qol::{edit_zs, Have};
 use crate::romfs::Romfs;
 use crate::staging::Out;
