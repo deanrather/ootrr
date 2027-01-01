@@ -13,6 +13,7 @@ const FOG_FILE: &str = "System/GameGraphics/VolumeFogAreaParam/SceneConnectArea_
 const LIST: &str = "LightRigSettingList";
 const RIVER_TIMETABLE: &str = "HrlField_ZoraRiverEntrance";
 const RIVER_LIGHT: f32 = 0.002;
+const RIVER_COLOR: f32 = 0.0;
 const FOG_SCALES: [(&str, &str, f32); 3] =
     [("Fog1Params", "EmissionRate", 0.05), ("Fog1Params", "MieScatterRate", 0.15), ("Fog2Params", "MieScatterRate", 0.15)];
 const COLOR_TEMPERATURE: f32 = 2400.0;
@@ -32,8 +33,8 @@ struct Lantern {
 
 const TALL: Glow = Glow { intensity: 12.0, radius: 0.30 };
 const LOW: Glow = Glow { intensity: 8.0, radius: 0.25 };
-const TEMPLE: Glow = Glow { intensity: 10.0, radius: 0.28 };
-const OIL: Glow = Glow { intensity: 8.0, radius: 0.28 };
+const TEMPLE: Glow = Glow { intensity: 3.0, radius: 0.25 };
+const OIL: Glow = Glow { intensity: 4.0, radius: 0.25 };
 
 const fn lantern(glow: Glow, y: f32, z: f32, classes: &'static [&'static str]) -> Lantern {
     Lantern { glow, y, z, classes }
@@ -54,8 +55,8 @@ const LANTERNS: [Lantern; 22] = [
     lantern(TEMPLE, -2.74, 0.0, &["Land_ForestTemple_Lamp_C_01", "Land_ForestTemple_Lamp_C_01_Default"]),
     lantern(TEMPLE, -0.97, 0.0, &["Land_ForestTemple_Lamp_C_02"]),
     lantern(TEMPLE, 0.38, 0.40, &["Land_ForestTemple_Lamp_D_01"]),
-    lantern(TEMPLE, 0.33, 0.0, &["Land_Gerudo_FortressExteriorLamp_A_01"]),
-    lantern(TEMPLE, 0.38, 0.0, &["Land_Gerudo_FortressExteriorLamp_A_02"]),
+    lantern(LOW, 0.33, 0.0, &["Land_Gerudo_FortressExteriorLamp_A_01"]),
+    lantern(LOW, 0.38, 0.0, &["Land_Gerudo_FortressExteriorLamp_A_02"]),
     lantern(OIL, -0.09, 0.36, &["Land_Gerudo_FortressPrisonOilLamp_A_01"]),
     lantern(OIL, 0.23, 0.0, &["Land_Gerudo_FortressPrisonOilLamp_A_02"]),
     lantern(TEMPLE, -0.37, 0.12, &["Land_ShadowTemple_Lamp_A_01", "Land_ShadowTemple_Lamp_A_03"]),
@@ -138,6 +139,9 @@ fn dim_river_light(raw: &[u8]) -> Res<Vec<u8>> {
     };
     for row in rows {
         scale(row.get_mut("Intensity"), RIVER_LIGHT, "a Zora's River entrance intensity")?;
+        for k in ["R", "G", "B"] {
+            scale(row.get_mut("Color").and_then(|c| c.get_mut(k)), RIVER_COLOR, "a Zora's River entrance color")?;
+        }
     }
     y.write()
 }
@@ -204,22 +208,22 @@ mod tests {
         ("Land_LakeHrl_Lantern_A_01", 0.27, 0.0, 8.0, 0.25),
         ("Land_LakeHrl_Lantern_B_01", -0.61, 0.0, 8.0, 0.25),
         ("Land_LakeHrl_Lantern_B_02", -0.32, 0.0, 8.0, 0.25),
-        ("Land_ForestTemple_Lamp_B_01", 0.24, 0.53, 10.0, 0.28),
-        ("Land_ForestTemple_Lamp_C_01", -2.74, 0.0, 10.0, 0.28),
-        ("Land_ForestTemple_Lamp_C_01_Default", -2.74, 0.0, 10.0, 0.28),
-        ("Land_ForestTemple_Lamp_C_02", -0.97, 0.0, 10.0, 0.28),
-        ("Land_ForestTemple_Lamp_D_01", 0.38, 0.40, 10.0, 0.28),
-        ("Land_Gerudo_FortressExteriorLamp_A_01", 0.33, 0.0, 10.0, 0.28),
-        ("Land_Gerudo_FortressExteriorLamp_A_02", 0.38, 0.0, 10.0, 0.28),
-        ("Land_Gerudo_FortressPrisonOilLamp_A_01", -0.09, 0.36, 8.0, 0.28),
-        ("Land_Gerudo_FortressPrisonOilLamp_A_02", 0.23, 0.0, 8.0, 0.28),
-        ("Land_ShadowTemple_Lamp_A_01", -0.37, 0.12, 10.0, 0.28),
-        ("Land_ShadowTemple_Lamp_A_03", -0.37, 0.12, 10.0, 0.28),
-        ("Land_ShadowTemple_Lamp_A_04", 4.92, 0.0, 10.0, 0.28),
-        ("Land_ShadowTemple_Lamp_A_07", 4.92, 0.0, 10.0, 0.28),
-        ("Land_SpiritTemple_Lamp_A_01", 1.73, 0.28, 10.0, 0.28),
-        ("Land_SpiritTemple_Lamp_A_02", 0.53, 0.23, 10.0, 0.28),
-        ("Land_SpiritTemple_Lamp_A_03", 1.73, 0.28, 10.0, 0.28),
+        ("Land_ForestTemple_Lamp_B_01", 0.24, 0.53, 3.0, 0.25),
+        ("Land_ForestTemple_Lamp_C_01", -2.74, 0.0, 3.0, 0.25),
+        ("Land_ForestTemple_Lamp_C_01_Default", -2.74, 0.0, 3.0, 0.25),
+        ("Land_ForestTemple_Lamp_C_02", -0.97, 0.0, 3.0, 0.25),
+        ("Land_ForestTemple_Lamp_D_01", 0.38, 0.40, 3.0, 0.25),
+        ("Land_Gerudo_FortressExteriorLamp_A_01", 0.33, 0.0, 8.0, 0.25),
+        ("Land_Gerudo_FortressExteriorLamp_A_02", 0.38, 0.0, 8.0, 0.25),
+        ("Land_Gerudo_FortressPrisonOilLamp_A_01", -0.09, 0.36, 4.0, 0.25),
+        ("Land_Gerudo_FortressPrisonOilLamp_A_02", 0.23, 0.0, 4.0, 0.25),
+        ("Land_ShadowTemple_Lamp_A_01", -0.37, 0.12, 3.0, 0.25),
+        ("Land_ShadowTemple_Lamp_A_03", -0.37, 0.12, 3.0, 0.25),
+        ("Land_ShadowTemple_Lamp_A_04", 4.92, 0.0, 3.0, 0.25),
+        ("Land_ShadowTemple_Lamp_A_07", 4.92, 0.0, 3.0, 0.25),
+        ("Land_SpiritTemple_Lamp_A_01", 1.73, 0.28, 3.0, 0.25),
+        ("Land_SpiritTemple_Lamp_A_02", 0.53, 0.23, 3.0, 0.25),
+        ("Land_SpiritTemple_Lamp_A_03", 1.73, 0.28, 3.0, 0.25),
     ];
 
     fn none(_: &str) -> Option<Vec<u8>> {
@@ -347,7 +351,12 @@ mod tests {
         assert_eq!(a.len(), b.len());
         for (x, y) in a.iter().zip(&b) {
             assert_eq!(num(y.get("Intensity")), num(x.get("Intensity")) * 0.002);
-            assert_eq!(y.get("Color"), x.get("Color"));
+            let mut black: Node = x.get("Color").unwrap().clone();
+            for k in ["R", "G", "B"] {
+                assert!(black.set(k, Node::F32(0.0)));
+            }
+            assert_ne!(x.get("Color"), Some(&black));
+            assert_eq!(y.get("Color"), Some(&black));
             assert_eq!(y.get("Hour"), x.get("Hour"));
         }
         assert!(was.remove(RIVER_TIMETABLE) && now.remove(RIVER_TIMETABLE));
