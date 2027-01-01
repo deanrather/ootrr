@@ -10,8 +10,8 @@ use crate::bfevfl::idx;
 use crate::ainb::Ainb;
 use crate::bfevfl::{Actor, Bf, Case, Cont, Event, Flow, Kind, Val};
 use crate::bfevfl::flow::NONE;
-use crate::byml::{Byml, Node};
-use crate::cow_clone::rows::{chart, FLOWCHART};
+use crate::byml::{Byml as By, Node as Nd};
+use crate::cow_clone::rows::{chart, FLOWCHART as CHART};
 use crate::difficulty::flows::TRUE;
 use crate::door_fix::retarget;
 use crate::error::{Error, Res};
@@ -19,7 +19,7 @@ use crate::flow_extra::analyzed::KIDS;
 use crate::flow_locations::path_of;
 use crate::key_log::BOOT_FLOW;
 use crate::msbt::{self, Msbt};
-use crate::progressive::{add_children, add_rows, ANALYZED_TABLE, SETTING_TABLE};
+use crate::progressive::{add_children, add_rows, ANALYZED_TABLE as ANALYZED, SETTING_TABLE as SETTINGS};
 use crate::qol::{edit_plain, edit_zs, Have};
 use crate::romfs::Romfs;
 use crate::sarc;
@@ -339,9 +339,6 @@ pub(crate) fn stage_warp_safety(rf: &mut Romfs, late: &mut Vec<Out>, work: &std:
             Ok(())
         })?;
     }
-    if late.iter().any(|o| o.path == flow_path(DEPART)) {
-        stage_rows(rf, late, work)?;
-    }
     Ok(())
 }
 
@@ -515,53 +512,56 @@ fn arrival_flow(raw: &[u8]) -> Res<Vec<u8>> {
     })
 }
 
-fn table(raw: &[u8], edit: impl FnOnce(&mut Byml) -> Res<()>) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(raw)?;
+fn table(raw: &[u8], edit: impl FnOnce(&mut By) -> Res<()>) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
     edit(&mut y)?;
     y.write()
 }
 
-fn row_mut<'a>(y: &'a mut Byml, id: &str) -> Res<&'a mut Node> {
+fn row_mut<'a>(y: &'a mut By, id: &str) -> Res<&'a mut Nd> {
     y.root
         .as_arr_mut()
-        .and_then(|a| a.iter_mut().find(|r| r.get("__RowId").and_then(Node::as_str) == Some(id)))
+        .and_then(|a| a.iter_mut().find(|r| r.get("__RowId").and_then(Nd::as_str) == Some(id)))
         .ok_or_else(|| Error::Msg(format!("navi return: the event table has no {id} row")))
 }
 
-fn setting_rows(y: &mut Byml) -> Res<()> {
+fn setting_rows(y: &mut By) -> Res<()> {
     for (from, to) in ROWS {
         add_rows(y, from, &[(to.to_string(), None)])?;
-        row_mut(y, to)?.set(FLOWCHART, Node::Str(chart(to)));
+        row_mut(y, to)?.set(CHART, Nd::Str(chart(to)));
     }
     Ok(())
 }
 
-fn analyzed_rows(y: &mut Byml) -> Res<()> {
+fn analyzed_rows(y: &mut By) -> Res<()> {
     for (from, to) in ROWS {
         add_rows(y, from, &[(to.to_string(), None)])?;
     }
-    row_mut(y, ARRIVE)?.set(KIDS, Node::Arr([LAND, BOOT_FLOW].map(|k| Node::Str(k.to_string())).to_vec()));
-    let r: &mut Node = row_mut(y, ENTRY)?;
+    row_mut(y, ARRIVE)?.set(KIDS, Nd::Arr([LAND, BOOT_FLOW].map(|k| Nd::Str(k.to_string())).to_vec()));
+    let r: &mut Nd = row_mut(y, ENTRY)?;
     if r.get(KIDS).is_none() {
-        r.set(KIDS, Node::Arr(Vec::new()));
+        r.set(KIDS, Nd::Arr(Vec::new()));
     }
     add_children(y, &[(ENTRY.to_string(), DEPART.to_string())]);
     Ok(())
 }
 
-fn effect_rows(y: &mut Byml) -> Res<()> {
+fn effect_rows(y: &mut By) -> Res<()> {
     for name in [DEPART, LAND] {
         let gone: Error = Error::Format("navi return: the effect list differs");
         let Some(d) = y.root.get_mut("BinaryDict") else {
             return Err(gone);
         };
-        d.set(name, Node::Str(name.to_string()));
-        let Some(l) = y.root.get_mut("EsetbList").and_then(Node::as_arr_mut) else {
+        d.set(name, Nd::Str(name.to_string()));
+        let Some(l) = y.root.get_mut("EsetbList").and_then(Nd::as_arr_mut) else {
             return Err(gone);
         };
+        if l.iter().any(|n| n.as_str() == Some(name)) {
+            continue;
+        }
         let low: String = name.to_lowercase();
         let at: usize = l.iter().position(|n| n.as_str().is_some_and(|s| s.to_lowercase() > low)).unwrap_or(l.len());
-        l.insert(at, Node::Str(name.to_string()));
+        l.insert(at, Nd::Str(name.to_string()));
     }
     Ok(())
 }
@@ -580,9 +580,12 @@ fn stage_scenes(rf: &mut Romfs, have: Have) -> Res<[Out; 6]> {
     ])
 }
 
-fn stage_rows(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path) -> Res<()> {
-    crate::story_skip::stage_late_file(rf, late, work, SETTING_TABLE, |raw| table(raw, setting_rows))?;
-    crate::story_skip::stage_late_file(rf, late, work, ANALYZED_TABLE, |raw| table(raw, analyzed_rows))
+pub(crate) fn patch_settings(raw: &[u8]) -> Res<Vec<u8>> {
+    table(raw, setting_rows)
+}
+
+pub(crate) fn patch_analyzed(raw: &[u8]) -> Res<Vec<u8>> {
+    table(raw, analyzed_rows)
 }
 
 pub fn patch_flow(b: &mut Bf, mode: Mode) -> Res<usize> {
@@ -1114,14 +1117,14 @@ mod tests {
         (hits[0], rf.zs.decompress(&hits[0].z).unwrap())
     }
 
-    fn event_row(y: &Byml, id: &str) -> Node {
-        let a: Vec<&Node> = y.root.as_arr().unwrap().iter().filter(|r| r.get("__RowId").and_then(Node::as_str) == Some(id)).collect();
+    fn event_row(y: &By, id: &str) -> Nd {
+        let a: Vec<&Nd> = y.root.as_arr().unwrap().iter().filter(|r| r.get("__RowId").and_then(Nd::as_str) == Some(id)).collect();
         assert_eq!(a.len(), 1, "{id}");
         a[0].clone()
     }
 
-    fn sorted(y: &Byml) -> bool {
-        let ids: Vec<&str> = y.root.as_arr().unwrap().iter().map(|r| r.get("__RowId").and_then(Node::as_str).unwrap()).collect();
+    fn sorted(y: &By) -> bool {
+        let ids: Vec<&str> = y.root.as_arr().unwrap().iter().map(|r| r.get("__RowId").and_then(Nd::as_str).unwrap()).collect();
         ids.windows(2).all(|w| w[0] < w[1])
     }
 
@@ -1299,46 +1302,69 @@ mod tests {
     }
 
     #[test]
+    fn bug_the_option_built_by_itself_has_no_event_rows_for_the_animation() {
+        rows_are_staged(Mode::Dungeons, false);
+        rows_are_staged(Mode::Everywhere, false);
+        let Some(root) = dump() else {
+            return;
+        };
+        let load: std::path::PathBuf = std::env::temp_dir().join("ootrr_navi_warp_alone");
+        let o: crate::qol::Opts = crate::qol::Opts { navi: Mode::Everywhere, ..crate::qol::Opts::default() };
+        crate::qol::build(&root, &load, "OOTRR Navi Alone Test", &o).unwrap();
+        let out: std::path::PathBuf = crate::teleport_merge::mod_root(&load, "OOTRR Navi Alone Test").join("romfs");
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        for t in [SETTINGS, ANALYZED] {
+            let y: By = By::parse(&rf.zs.decompress(&std::fs::read(out.join(t)).unwrap()).unwrap()).unwrap();
+            for (_, to) in ROWS {
+                event_row(&y, to);
+            }
+        }
+        assert!(crate::flow_extra::analyzed::worked(&mut rf, &out).unwrap().is_none());
+    }
+
+    #[test]
     fn feat_the_animation_is_registered_on_top_of_the_faster_chest_rows() {
+        rows_are_staged(Mode::Everywhere, true);
+    }
+
+    fn rows_are_staged(navi: Mode, big_chests: bool) {
         let Some(root) = dump() else {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
-        let work: std::path::PathBuf = std::env::temp_dir().join("ootrr_navi_warp_no_work");
-        let mut late: Vec<Out> = stage(&mut rf, Mode::Everywhere, &none).unwrap();
+        let late: Vec<Out> = crate::qol::stage(&mut rf, &crate::qol::Opts { navi, big_chests, ..crate::qol::Opts::default() }, &none).unwrap();
         let chests: Vec<Out> = crate::qol::chest_anim::stage(&mut rf, &none).unwrap();
-        late.extend(chests.clone());
-        stage_warp_safety(&mut rf, &mut late, &work).unwrap();
         crate::staging::once("late", late.iter().map(|o| o.path.as_str())).unwrap();
-        for t in [SETTING_TABLE, ANALYZED_TABLE] {
-            let now: Byml = Byml::parse(&text(&mut rf, &late, t).1).unwrap();
-            let before: Byml = Byml::parse(&text(&mut rf, &chests, t).1).unwrap();
-            let game: Byml = rf.read_byml(t).unwrap();
+        for t in [SETTINGS, ANALYZED] {
+            let now: By = By::parse(&text(&mut rf, &late, t).1).unwrap();
+            let game: By = rf.read_byml(t).unwrap();
+            assert_eq!(text(&mut rf, &late, t).0.old, rf.read_zs(t).unwrap().len(), "{t}");
+            let before: By = if big_chests { By::parse(&text(&mut rf, &chests, t).1).unwrap() } else { game.clone() };
             assert!(sorted(&now), "{t}");
-            assert!(before.root != game.root, "{t}");
+            assert_eq!(before.root != game.root, big_chests, "{t}");
             let ours: [&str; 4] = [DEPART, LAND, ARRIVE, ENTRY];
-            let rest: Vec<&Node> = now.root.as_arr().unwrap().iter().filter(|r| !ours.contains(&r.get("__RowId").and_then(Node::as_str).unwrap())).collect();
-            let kept: Vec<&Node> = before.root.as_arr().unwrap().iter().filter(|r| r.get("__RowId").and_then(Node::as_str) != Some(ENTRY)).collect();
+            let rest: Vec<&Nd> = now.root.as_arr().unwrap().iter().filter(|r| !ours.contains(&r.get("__RowId").and_then(Nd::as_str).unwrap())).collect();
+            let kept: Vec<&Nd> = before.root.as_arr().unwrap().iter().filter(|r| r.get("__RowId").and_then(Nd::as_str) != Some(ENTRY)).collect();
             assert_eq!(rest, kept, "{t}");
-            let kids = |v: &[&str]| -> Node { Node::Arr(v.iter().map(|k| Node::Str(k.to_string())).collect()) };
+            let kids = |v: &[&str]| -> Nd { Nd::Arr(v.iter().map(|k| Nd::Str(k.to_string())).collect()) };
             for (from, to) in ROWS {
-                let mut want: Node = event_row(&game, from);
+                let mut want: Nd = event_row(&game, from);
                 assert!(want.get("MovieFileName").is_none(), "{from}");
-                want.set("__RowId", Node::Str(to.to_string()));
-                if t == SETTING_TABLE {
-                    want.set("FlowchartFileName", Node::Str(format!("Work/Event/EventFlow/{to}.evfc")));
+                want.set("__RowId", Nd::Str(to.to_string()));
+                if t == SETTINGS {
+                    want.set("FlowchartFileName", Nd::Str(format!("Work/Event/EventFlow/{to}.evfc")));
                 } else if to == ARRIVE {
                     want.set(KIDS, kids(&[LAND, "DefaultBootEvent"]));
                 }
                 assert_eq!(event_row(&now, to), want, "{t}");
             }
-            if t == SETTING_TABLE {
+            if t == SETTINGS {
                 assert_eq!(event_row(&now, ENTRY), event_row(&game, ENTRY));
                 for (_, to) in ROWS {
-                    let row: Node = event_row(&now, to);
+                    let row: Nd = event_row(&now, to);
                     let b: Bf = Bf::parse(&text(&mut rf, &late, &flow_path(to)).1).unwrap();
-                    assert!(b.flows[0].entries.iter().any(|e| Some(e.name.as_str()) == row.get("EntryPointName").and_then(Node::as_str)), "{to}");
+                    assert!(b.flows[0].entries.iter().any(|e| Some(e.name.as_str()) == row.get("EntryPointName").and_then(Nd::as_str)), "{to}");
                 }
             } else {
                 assert_eq!(event_row(&now, ENTRY).get(KIDS), Some(&kids(&[DEPART])));
@@ -1380,19 +1406,21 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let outs: Vec<Out> = stage(&mut rf, Mode::Dungeons, &none).unwrap();
-        let y: Byml = Byml::parse(&text(&mut rf, &outs, EFFECTS).1).unwrap();
-        let game: Byml = rf.read_byml(EFFECTS).unwrap();
-        let names = |y: &Byml| -> Vec<Node> { y.root.get("EsetbList").and_then(Node::as_arr).unwrap().to_vec() };
-        let (now, was): (Vec<Node>, Vec<Node>) = (names(&y), names(&game));
+        let list: Vec<u8> = text(&mut rf, &outs, EFFECTS).1;
+        assert_eq!(table(&list, effect_rows).unwrap(), list);
+        let y: By = By::parse(&list).unwrap();
+        let game: By = rf.read_byml(EFFECTS).unwrap();
+        let names = |y: &By| -> Vec<Nd> { y.root.get("EsetbList").and_then(Nd::as_arr).unwrap().to_vec() };
+        let (now, was): (Vec<Nd>, Vec<Nd>) = (names(&y), names(&game));
         for (name, from) in [(DEPART, DEPART_FROM), (LAND, LAND_FROM)] {
             let (_, copy): (&Out, Vec<u8>) = text(&mut rf, &outs, &effect_of(name));
             assert_eq!(copy, rf.read_zs(&effect_of(from)).unwrap(), "{name}");
-            assert_eq!(y.root.get("BinaryDict").unwrap().get(name), Some(&Node::Str(name.to_string())));
+            assert_eq!(y.root.get("BinaryDict").unwrap().get(name), Some(&Nd::Str(name.to_string())));
             let at: usize = now.iter().position(|n| n.as_str() == Some(name)).unwrap();
             assert!(now[at - 1].as_str().unwrap().to_lowercase() < name.to_lowercase() && name.to_lowercase() < now[at + 1].as_str().unwrap().to_lowercase());
         }
         assert_eq!(now.len(), was.len() + 2);
-        assert_eq!(now.into_iter().filter(|n| ![Some(DEPART), Some(LAND)].contains(&n.as_str())).collect::<Vec<Node>>(), was);
+        assert_eq!(now.into_iter().filter(|n| ![Some(DEPART), Some(LAND)].contains(&n.as_str())).collect::<Vec<Nd>>(), was);
         let mut t: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
         let news: [String; 5] = [flow_path(DEPART), flow_path(LAND), flow_path(ARRIVE), effect_of(DEPART), effect_of(LAND)];
         for (new, old) in news.iter().zip(sources()) {
@@ -1412,7 +1440,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let work: std::path::PathBuf = std::env::temp_dir().join("ootrr_navi_warp_no_work");
-        let mut late: Vec<Out> = stage(&mut rf, Mode::Off, &none).unwrap();
+        let mut late: Vec<Out> = crate::qol::stage(&mut rf, &crate::qol::Opts::default(), &none).unwrap();
         assert!(late.is_empty());
         stage_warp_safety(&mut rf, &mut late, &work).unwrap();
         let paths: Vec<String> = late.iter().map(|o| o.path.clone()).collect();
@@ -1434,8 +1462,8 @@ mod tests {
         for p in [flow_path(DEPART), flow_path(LAND), flow_path(ARRIVE), effect_of(DEPART), effect_of(LAND), EFFECTS.to_string()] {
             assert!(out.join(&p).is_file(), "{p}");
         }
-        for t in [SETTING_TABLE, ANALYZED_TABLE] {
-            let y: Byml = Byml::parse(&rf.zs.decompress(&std::fs::read(out.join(t)).unwrap()).unwrap()).unwrap();
+        for t in [SETTINGS, ANALYZED] {
+            let y: By = By::parse(&rf.zs.decompress(&std::fs::read(out.join(t)).unwrap()).unwrap()).unwrap();
             assert!(sorted(&y), "{t}");
             for (_, to) in ROWS {
                 event_row(&y, to);
