@@ -39,7 +39,7 @@ fn text(a: &mut Ainb, s: &str) -> Vec<u8> {
     a.pool.add(s).to_le_bytes().to_vec()
 }
 
-fn selector(a: &mut Ainb, seed: &str, src: usize, yes_el: usize, no_el: usize) -> Res<usize> {
+pub(crate) fn selector(a: &mut Ainb, seed: &str, src: usize, yes_el: usize, no_el: usize) -> Res<usize> {
     let mut s: Spec = Spec::composite(BOOL_SELECTOR, seed)
         .prop(S32, "CalculateTiming", int(0))
         .prop(BOOL, "ChildFrameSync", yes(false))

@@ -1,18 +1,36 @@
+use crate::ageless::utility::selector;
 use crate::ainb::build::{Spec, QUERY};
-use crate::ainb::Ainb;
+use crate::ainb::graft::clone_leaf;
+use crate::ainb::{audit, Ainb};
 use crate::difficulty::battle_bgm::THEME;
 use crate::difficulty::flows::{BOSS_FLAG, MINIBOSS_BGM};
-use crate::error::Res;
+use crate::error::{Error as E, Res};
 use crate::qol::bunny::{Mode, WORN};
+use crate::sarc;
 use crate::settings::Setting;
 
 pub const NUM: u16 = 774;
 pub const SETTING: &str = "mask_effects";
 pub const LABEL: &str = "Mask effects";
-pub const TIP: &str = "Wearing a mask grants a unique ability, starting with out-of-combat Bunny Hood speed.";
+pub const TIP: &str = "Wearing a mask grants a unique ability. Bunny Hood: run faster out of combat. Goron Mask: keep rolling while you run.";
 pub const NOTE_SPEED: &str = "Wearing the Bunny Hood out of combat makes Link run 1.5 times as fast. Leevers and Moblins now start the battle music.";
 pub const NOTE_JUMP: &str = "Wearing the Bunny Hood out of combat makes Link run 1.5 times as fast and jump 1.5 times as far. Leevers and Moblins now start the battle music.";
+pub const NOTE_ROLL: &str = "Wearing the Goron Mask makes Link keep rolling while he runs.";
 pub const HEAP_EXTRA: i32 = 0x40000;
+
+pub const GORON: &str = "Armor_Child_Mask_Goron";
+pub const WALK_SCHEDULER: &str = "AI/Player.scheduler.walk.module.ainb";
+pub const WALK_SELECTOR: &str = "SelectorPlayerSchedulerWalk";
+pub const SET_VERB: &str = "ExecuteBSASetActionVerb";
+pub const WALK_VERB: i32 = 1;
+pub const ROLL_VERB: i32 = 99;
+pub const STICK: &str = "QueryPlayerCheckLeftStickLength";
+pub const STICK_MIN: f32 = 0.75;
+pub const SPEED: &str = "QueryPhysicsCctGetForwardSpeedMps";
+pub const SPEED_MIN: f32 = 2.5;
+pub const LESS: &str = "QueryMathLessF32";
+pub const WALL: &str = "QueryPhysicsCctCheckWallHit";
+pub const WALL_ANGLE: f32 = 70.0;
 
 pub const HEAD: &str = "QueryEquipmentUserGetStaticEquipmentGameActorLink";
 pub const IS_ACTOR: &str = "QueryCheckActorFileName";
@@ -25,7 +43,9 @@ pub const NOT: &str = "QueryInvertBool";
 const LINK: &str = "game::actor::ActorLinkBase";
 const S32: usize = 0;
 const BOOL: usize = 1;
+const F32: usize = 2;
 const STR: usize = 3;
+const VEC: usize = 4;
 
 pub fn setting() -> Setting {
     Setting::toggle(NUM, SETTING, "world", LABEL, false).tip(TIP)
@@ -90,19 +110,79 @@ pub fn add_calm_gate(a: &mut Ainb, seed_prefix: &str) -> Res<usize> {
     a.add_node(&Spec::query(NOT, &format!("{seed_prefix} calm")).linked(BOOL, "Bool", combat, 0).out(BOOL, "Bool"))
 }
 
+fn add_roll_gate(a: &mut Ainb, seed_prefix: &str) -> Res<usize> {
+    let worn: usize = add_mask_worn_check(a, GORON, seed_prefix)?;
+    let stick: usize = a.add_node(&Spec::query(STICK, &format!("{seed_prefix} stick")).constant(F32, "Threshold", STICK_MIN.to_le_bytes().to_vec()).out(BOOL, "Bool"))?;
+    let speed: usize = a.add_node(&Spec::query(SPEED, &format!("{seed_prefix} speed")).out(F32, "SpeedMps"))?;
+    let fast: usize = a.add_node(&Spec::query(LESS, &format!("{seed_prefix} fast")).constant(F32, "F32", SPEED_MIN.to_le_bytes().to_vec()).linked(F32, "F32Base", speed, 0).out(BOOL, "Bool"))?;
+    let wall: usize = a.add_node(
+        &Spec::query(WALL, &format!("{seed_prefix} wall"))
+            .prop(F32, "WallAngleThreshold", WALL_ANGLE.to_le_bytes().to_vec())
+            .out(BOOL, "IsHit")
+            .spare(VEC, "ContactWallNormal")
+            .spare(VEC, "ContactWallPoint"),
+    )?;
+    let open: usize = a.add_node(&Spec::query(NOT, &format!("{seed_prefix} open")).linked(BOOL, "Bool", wall, 0).out(BOOL, "Bool"))?;
+    let running: usize = join(a, BOTH, &format!("{seed_prefix} running"), stick, fast)?;
+    let free: usize = join(a, BOTH, &format!("{seed_prefix} free"), running, open)?;
+    join(a, BOTH, &format!("{seed_prefix} gate"), worn, free)
+}
+
+fn branch(a: &Ainb, top: usize, name: &str, verb: i32) -> Res<(usize, usize)> {
+    let b: usize = a.params[top].pl[2][1] as usize;
+    let at: usize = a.params[top].group(2).iter().position(|p| a.pool.get(p.b) == Some(name)).ok_or_else(|| E::Msg(format!("goron mask: {WALK_SCHEDULER} has no {name} branch")))?;
+    let el: usize = a.params[top].plugs[b + at].a as usize;
+    if a.el_name(el) != SET_VERB || a.in_s32(el, "ActionVerb") != Some(verb) {
+        return Err(E::Msg(format!("goron mask: the {name} branch no longer sets action {verb}")));
+    }
+    Ok((b + at, el))
+}
+
+pub fn roll_graph(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let top: usize = match a.find_els(WALK_SELECTOR).as_slice() {
+        [one] => *one,
+        _ => return Err(E::Msg(format!("goron mask: {WALK_SCHEDULER} does not have exactly one {WALK_SELECTOR}"))),
+    };
+    let (plug, walk): (usize, usize) = branch(&a, top, "Walk", WALK_VERB)?;
+    let (_, manual): (usize, usize) = branch(&a, top, "Rolling", ROLL_VERB)?;
+    let prefix: &str = "ootrr goron mask";
+    let gate: usize = add_roll_gate(&mut a, prefix)?;
+    let roll: usize = clone_leaf(&mut a, manual, &format!("{prefix} roll"))?;
+    let pick: usize = selector(&mut a, &format!("{prefix} pick"), gate, roll, walk)?;
+    a.params[top].plugs[plug].a = pick as u32;
+    let bad: Vec<String> = audit(&a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("goron mask: {}", bad.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params || back.ins != a.ins || back.outs != a.outs || back.qids != a.qids {
+        return Err(E::Format("goron mask: the written graph does not read back"));
+    }
+    Ok(out)
+}
+
+pub fn roll_pack(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
+    let g: Vec<u8> = roll_graph(&sarc::get(&es, WALK_SCHEDULER).ok_or(E::Format("goron mask: the player pack has no walk scheduler"))?.data)?;
+    sarc::set(&mut es, WALK_SCHEDULER, g);
+    sarc::write(&es)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ainb::audit;
     use crate::byml::Byml;
     use crate::difficulty;
     use crate::qol::{self, bunny};
     use crate::romfs::Romfs;
-    use crate::sarc::{self, Entry};
+    use crate::rsizetable::{self, Rst};
+    use crate::sarc::Entry;
     use crate::settings::{Settings, Value};
     use crate::slice::data::Data;
     use crate::slice::generate::{generate_data, GenOpts, Generated};
-    use crate::staging::Out;
+    use crate::staging::{self, Out};
 
     fn with(rows: &[(&str, Value)]) -> Settings {
         let mut s: Settings = Settings::default();
@@ -138,6 +218,7 @@ mod tests {
         let o: qol::Opts = qol::read(&on, &mut bad);
         assert!(o.mask_effects && o.any());
         assert!(o.notes().contains(&NOTE_SPEED.to_string()));
+        assert!(o.notes().contains(&NOTE_ROLL.to_string()));
         let d: difficulty::Opts = difficulty::read(&on, &mut bad);
         assert!(d.battle_bgm && d.packs() && !d.no_bottles);
         assert!(bad.is_empty());
@@ -189,6 +270,71 @@ mod tests {
         let grown: Byml = Byml::parse(&rf.zs.decompress(&info.z).unwrap()).unwrap();
         for (_, actor) in bunny::PACKS {
             assert_eq!(bunny::heap_of(&grown, actor), Some(bunny::heap_of(&table, actor).unwrap() + HEAP_EXTRA), "{actor}");
+        }
+    }
+
+    fn kid(a: &Ainb, node: usize, name: &str) -> usize {
+        a.params[node].group(2).iter().find(|p| a.pool.get(p.b) == Some(name)).unwrap().a as usize
+    }
+
+    fn number(a: &Ainb, node: usize, pin: &str) -> (i16, f32) {
+        let x: crate::ainb::Input = a.input(F32, a.find_in(node, F32, pin).unwrap()).unwrap();
+        (x.src, f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]))
+    }
+
+    #[test]
+    fn the_goron_mask_rolls_while_worn_running_and_clear_of_walls() {
+        let Some(mut rf) = game() else { return };
+        let o: qol::Opts = qol::Opts { mask_effects: true, gear_cycle: true, low_health: true, ..qol::Opts::default() };
+        let outs: Vec<Out> = qol::stage(&mut rf, &o, &|_: &str| None).unwrap();
+        let plain: qol::Opts = qol::Opts { gear_cycle: true, low_health: true, bunny: Mode::Jump, ..qol::Opts::default() };
+        let off: Vec<Out> = qol::stage(&mut rf, &plain, &|_: &str| None).unwrap();
+        for (path, actor) in bunny::PACKS {
+            let hits: Vec<&Out> = outs.iter().filter(|x| x.path == path).collect();
+            assert_eq!(hits.len(), 1, "{path} is staged once");
+            let raw: Vec<u8> = rf.read_zs(path).unwrap();
+            assert_eq!(hits[0].old, raw.len(), "{actor} keeps the game size for the size table");
+            let vanilla: Vec<u8> = sarc::get(&sarc::parse(&raw).unwrap(), WALK_SCHEDULER).unwrap().data.clone();
+            let without: Vec<Entry> = sarc::parse(&rf.zs.decompress(&off.iter().find(|x| x.path == path).unwrap().z).unwrap()).unwrap();
+            assert_eq!(sarc::get(&without, WALK_SCHEDULER).unwrap().data, vanilla, "{actor} without the setting");
+            let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&hits[0].z).unwrap()).unwrap();
+            let data: &[u8] = &sarc::get(&es, WALK_SCHEDULER).unwrap().data;
+            let a: Ainb = Ainb::parse(data).unwrap();
+            let v: Ainb = Ainb::parse(&vanilla).unwrap();
+            assert!(audit(&a).is_empty(), "{actor}");
+            assert_eq!(a.write().unwrap(), data, "{actor} round trip");
+
+            let top: usize = a.find_els(WALK_SELECTOR)[0];
+            let moved: Vec<&str> = a.params[top].group(2).iter().zip(v.params[top].group(2)).filter(|(x, y)| x.a != y.a).map(|(x, _)| a.s(x.b)).collect();
+            assert_eq!(moved, ["Walk"], "{actor} changes one branch");
+            let pick: usize = kid(&a, top, "Walk");
+            assert_eq!(a.el_type(pick), 7);
+            assert!(a.params[pick].group(0).iter().all(|p| p.extra.len() == 8));
+            let (roll, walk): (usize, usize) = (kid(&a, pick, "True"), kid(&a, pick, "False"));
+            assert_eq!((a.el_name(roll), a.in_s32(roll, "ActionVerb"), a.prop_s32(roll, "ActionSlot")), (SET_VERB, Some(ROLL_VERB), Some(0)));
+            assert_eq!((a.el_name(walk), a.in_s32(walk, "ActionVerb")), (SET_VERB, Some(WALK_VERB)));
+            assert_eq!(walk, kid(&v, top, "Walk"), "{actor} keeps the game's walk node");
+            assert_ne!(roll, kid(&a, top, "Rolling"));
+
+            let gate: usize = source(&a, pick, "Input");
+            let (worn, free): (usize, usize) = (source(&a, gate, "ValueA"), source(&a, gate, "ValueB"));
+            assert_eq!([gate, worn, free].map(|i| a.el_name(i)), [BOTH; 3]);
+            assert_eq!(a.in_str(source(&a, worn, "ValueA"), "ActorFileName"), Some(GORON));
+            assert_eq!(a.in_str(source(&a, worn, "ValueB"), "GameDataFullName"), Some(WORN));
+            let (running, open): (usize, usize) = (source(&a, free, "ValueA"), source(&a, free, "ValueB"));
+            let wall: usize = source(&a, open, "Bool");
+            assert_eq!((a.el_name(open), a.el_name(wall), a.prop_f32(wall, "WallAngleThreshold")), (NOT, WALL, Some(WALL_ANGLE)));
+            let (stick, fast): (usize, usize) = (source(&a, running, "ValueA"), source(&a, running, "ValueB"));
+            assert_eq!((a.el_name(stick), number(&a, stick, "Threshold")), (STICK, (-1, STICK_MIN)));
+            assert_eq!((a.el_name(fast), number(&a, fast, "F32")), (LESS, (-1, SPEED_MIN)));
+            assert_eq!(a.el_name(number(&a, fast, "F32Base").0 as usize), SPEED);
+
+            assert!(roll_graph(data).is_err(), "a second patch is refused");
+            let mut t: Rst = rsizetable::load(&mut rf).unwrap();
+            let before: [u32; 2] = [path, WALK_SCHEDULER].map(|p| t.get(p).unwrap());
+            staging::grow_out(&mut rf, &mut t, hits[0]).unwrap();
+            let after: [u32; 2] = [path, WALK_SCHEDULER].map(|p| t.get(p).unwrap());
+            assert!(after[0] > before[0] && after[1] > before[1], "{actor} {before:?} {after:?}");
         }
     }
 

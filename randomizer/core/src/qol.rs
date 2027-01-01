@@ -130,6 +130,9 @@ impl Opts {
             bunny::Mode::Speed => out.push(bunny::NOTE_SPEED.to_string()),
             bunny::Mode::Jump => out.push(bunny::NOTE_JUMP.to_string()),
         }
+        if self.mask_effects {
+            out.push(mask_effects::NOTE_ROLL.to_string());
+        }
         if self.big_chests {
             out.push(chest_anim::NOTE.to_string());
         }
@@ -313,6 +316,11 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
     outs.extend(navi_return::stage_to(rf, o.navi, &o.homes, have)?);
     let hood: bunny::Mode = if o.mask_effects { mask_effects::hood(o.bunny) } else { o.bunny };
     outs.extend(bunny::stage_gated(rf, hood, o.mask_effects, have)?);
+    if o.mask_effects {
+        for (file, _) in bunny::PACKS {
+            stack(rf, &mut outs, have, file, mask_effects::roll_pack)?;
+        }
+    }
     if o.big_chests {
         outs.extend(chest_anim::stage(rf, have)?);
     }
