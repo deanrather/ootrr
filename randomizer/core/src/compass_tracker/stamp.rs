@@ -616,7 +616,9 @@ mod tests {
         assert!(!b.report.contains("cannot be tracked"), "{}", b.report);
         let file: PB = find(&load, LIST_PATH.rsplit('/').next().unwrap()).unwrap();
         let y: Byml = Byml::parse(&rf.zs.decompress(&std::fs::read(&file).unwrap()).unwrap()).unwrap();
+        let [map, pics, menu]: [Vec<u8>; 3] = [crate::compass_tracker::pins::MAP_PARAM, crate::flair::hud::BNTX_PATH, crate::map_tracker::menu::MAP_AINB].map(|p| std::fs::read(find(&load, p.rsplit('/').next().unwrap()).unwrap()).unwrap());
         std::fs::remove_dir_all(&load).unwrap();
+        crate::compass_tracker::pins::tests::built(&mut rf, &y, &map, &pics, &menu);
         let (bools, ints): (BS<u32>, BS<u32>) = (rows(&y, "Bool"), rows(&y, "Int"));
         let loaded: Loaded = seed.settings().unwrap();
         let p: Sp = build_plan(&loaded.settings, &seed).unwrap().0;

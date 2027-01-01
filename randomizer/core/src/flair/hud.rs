@@ -480,10 +480,10 @@ pub fn patch_bntx_raw(raw: &mut [u8]) -> Res<()> {
     Ok(())
 }
 
-fn patch_bntx(rf: &mut Romfs, src_z: &[u8]) -> Res<Option<(Vec<u8>, usize)>> {
+fn patch_bntx(rf: &mut Romfs, src_z: &[u8], f: impl FnOnce(&mut [u8]) -> Res<()>) -> Res<Option<(Vec<u8>, usize)>> {
     let old: Vec<u8> = rf.zs.decompress(src_z)?;
     let mut raw: Vec<u8> = old.clone();
-    patch_bntx_raw(&mut raw)?;
+    f(&mut raw)?;
     if raw == old {
         return Ok(None);
     }
@@ -492,6 +492,10 @@ fn patch_bntx(rf: &mut Romfs, src_z: &[u8]) -> Res<Option<(Vec<u8>, usize)>> {
 }
 
 pub(crate) fn stage_bntx(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>) -> Res<()> {
+    stage_with(rf, work, outs, patch_bntx_raw)
+}
+
+pub(crate) fn stage_with(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, f: impl FnOnce(&mut [u8]) -> Res<()>) -> Res<()> {
     let at: Option<usize> = outs.iter().position(|o| o.path == BNTX_PATH);
     let local: PB = BNTX_PATH.split('/').fold(work.to_path_buf(), |a, s| a.join(s));
     let src_z: Vec<u8> = match at {
@@ -499,7 +503,7 @@ pub(crate) fn stage_bntx(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>) -> Res<(
         None if local.is_file() => fs::read(&local)?,
         None => rf.read(BNTX_PATH)?,
     };
-    let Some((z, len)): Option<(Vec<u8>, usize)> = patch_bntx(rf, &src_z)? else { return Ok(()) };
+    let Some((z, len)): Option<(Vec<u8>, usize)> = patch_bntx(rf, &src_z, f)? else { return Ok(()) };
     let out: Out = Out { path: BNTX_PATH.to_string(), z, old: len, new: len };
     match at {
         Some(i) => outs[i] = out,
@@ -512,7 +516,7 @@ pub fn apply_bntx(mod_root: &P, romfs: &P) -> Res<()> {
     let mut rf: Romfs = Romfs::open(romfs)?;
     let out_path: PB = mod_root.join("romfs").join(BNTX_PATH);
     let src_z: Vec<u8> = if out_path.is_file() { fs::read(&out_path)? } else { rf.read(BNTX_PATH)? };
-    let Some((z, _)): Option<(Vec<u8>, usize)> = patch_bntx(&mut rf, &src_z)? else { return Ok(()) };
+    let Some((z, _)): Option<(Vec<u8>, usize)> = patch_bntx(&mut rf, &src_z, patch_bntx_raw)? else { return Ok(()) };
     if let Some(par) = out_path.parent() {
         fs::create_dir_all(par)?;
     }

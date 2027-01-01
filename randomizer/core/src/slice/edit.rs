@@ -659,7 +659,7 @@ pub fn build_data_held_with(
     };
     crate::slice::stages::run(&mut rf, &c, &mut more)?;
     if let Some(c) = &compass {
-        crate::compass_tracker::stage(&mut rf, &work, &mut more, &d, seed, &c.areas)?;
+        crate::compass_tracker::stage(&mut rf, &work, &mut more, &d, seed, &p, &c.areas)?;
     }
     // Ground spots whose actor kept no saved row get one when another pickup stands there.
     let mut fresh: Vec<u64> = ts.iter().filter(|t| !t.heart_chest && crate::slice::pickups::needs_row(&t.name) && t.new_actor != t.old_actor).map(|t| t.hash).collect();

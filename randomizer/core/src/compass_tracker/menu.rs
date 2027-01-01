@@ -1,9 +1,12 @@
 use std::collections::{BTreeSet as BS, HashMap as HM};
 
 use crate::ainb::build::Spec;
+use crate::ainb::graft::SIMULTANEOUS;
+use crate::ainb::start::SET_FLAG;
 use crate::ainb::{Ainb, Plug};
 use crate::compass_tracker::layout::{CLEARED_ANIM, LOCKED_ANIM, READY_ANIM};
 use crate::compass_tracker::logic::{CompiledLogic as Cl, Expr, ExprId, Leaf, PinLogic};
+use crate::compass_tracker::pins::{hide_flag, Pin};
 use crate::compass_tracker::plan::CheckFlag as Cf;
 use crate::error::{Error as E, Res};
 use crate::flair::gameover::{check_and_write, str_val};
@@ -29,6 +32,7 @@ const F32: usize = 2;
 const STR: usize = 3;
 const STR_LINKS: usize = 4;
 const S32_LINKS: usize = 5;
+const HIDES_PER_NODE: usize = 200;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Sig {
@@ -291,6 +295,33 @@ impl Net {
         self.add(&s.constant(STR, "AnimationName", anim).constant(STR, "ScreenName", screen))
     }
 
+    fn write(&mut self, name: &str, v: bool) -> Res<usize> {
+        let (seed, full): (String, Vec<u8>) = (self.seed(), str_val(&mut self.a, name));
+        self.add(&Spec::node(SET_FLAG, &seed).prop(BOOL, "ExecuteEveryFrame", on(false)).idle(S32, "GameDataIndex", none()).constant(BOOL, "Value", on(v)).constant(STR, "GameDataFullName", full))
+    }
+
+    fn hide(&mut self, pin: &Pin) -> Res<usize> {
+        let got: Sig = self.collected(&pin.flag)?;
+        let mut need: Vec<Sig> = vec![self.flag(&pin.compass)?, self.not(got)?];
+        for s in &pin.souls {
+            need.push(self.flag(s)?);
+        }
+        let (shown, name): (Sig, String) = (self.fold(Op::And, need)?, hide_flag(pin.id));
+        let input: usize = match shown {
+            Sig::Is(v) => return self.write(&name, !v),
+            Sig::At(i) => i,
+        };
+        let (yes, no): (usize, usize) = (self.write(&name, false)?, self.write(&name, true)?);
+        let seed: String = self.seed();
+        add_gate(&mut self.a, &seed, input, yes, no)
+    }
+
+    fn together(&mut self, kids: &[usize]) -> Res<usize> {
+        let seed: String = self.seed();
+        let all: Spec = Spec::composite(SIMULTANEOUS, &seed).prop(S32, "EndPolicy", vec![0; 4]).prop(S32, "ResultPolicy", vec![0; 4]);
+        self.add(&kids.iter().fold(all, |s, k| s.kid(*k, "")))
+    }
+
     fn drive(&mut self, anim: &str, when: Sig) -> Res<usize> {
         let input: usize = match when {
             Sig::Is(v) => return self.stop(anim, v),
@@ -329,7 +360,7 @@ pub fn anim_path(pin: &str, anim: &str) -> String {
     format!("{WORLD_PART}/{pin}/{anim}")
 }
 
-pub fn patch(raw: &[u8], logic: &Cl) -> Res<Vec<u8>> {
+pub fn patch(raw: &[u8], logic: &Cl, hides: &[&Pin]) -> Res<Vec<u8>> {
     let a: Ainb = Ainb::parse(raw)?;
     if a.find_els(STOP_NODE).into_iter().any(|i| a.in_str(i, "ScreenName") == Some(SCREEN) && a.in_str(i, "AnimationName") == Some(ANIMS[0])) {
         return Ok(raw.to_vec());
@@ -356,6 +387,10 @@ pub fn patch(raw: &[u8], logic: &Cl) -> Res<Vec<u8>> {
     for (anim, all) in ANIMS.into_iter().zip(here) {
         let when: Sig = n.fold(Op::Or, all)?;
         gates.push(n.drive(anim, when)?);
+    }
+    for some in hides.chunks(HIDES_PER_NODE) {
+        let kids: Vec<usize> = some.iter().map(|pin| n.hide(pin)).collect::<Res<Vec<usize>>>()?;
+        gates.push(n.together(&kids)?);
     }
     let mut a: Ainb = n.a;
     let b: u32 = a.pool.add("");
@@ -604,13 +639,13 @@ mod tests {
         let mut last: Option<Ainb> = None;
         for (kind, base) in [("with hints", hinted(&raw)), ("alone", raw)] {
             let was: Ainb = Ainb::parse(&base).unwrap();
-            let out: Vec<u8> = patch(&base, l).unwrap();
+            let out: Vec<u8> = patch(&base, l, &[]).unwrap();
             let a: Ainb = Ainb::parse(&out).unwrap();
             assert!(audit(&a).is_empty() && a.write().unwrap() == out);
             let deep: usize = deepest(&a, was.els.len());
             println!("COMPASS {tag} {kind}: {checks} checks, {} -> {} nodes, {} -> {} bytes, {} links, {deep} levels deep, heaps +{} KB", was.els.len(), a.els.len(), base.len(), out.len(), a.qids.len() / 4, crate::compass_tracker::heap_growth_kb(out.len()).unwrap());
             assert!(deep < 500, "the game asks one query inside another {deep} times");
-            assert!(patch(&out, l).unwrap() == out, "a second patch changed the graph");
+            assert!(patch(&out, l, &[]).unwrap() == out, "a second patch changed the graph");
             no_query_is_asked_twice(&a, was.els.len());
             assert!((0..was.els.len()).all(|i| was.el_name(i) == a.el_name(i)));
             let (root, _): (usize, usize) = a.parent_of(a.find_els(OPEN_NODE)[0]).unwrap();
@@ -665,6 +700,52 @@ mod tests {
     }
 
     #[test]
+    fn feat_real_romfs_a_pin_hides_without_its_compass_or_souls_and_once_its_check_is_done() {
+        let Some(mut rf) = romfs() else { return };
+        let r: Real = real(&crate::compass_tracker::pins::tests::full(), "PINSFULL");
+        let plan: crate::compass_tracker::pins::Plan = crate::compass_tracker::pins::Plan::new(&mut rf, &r.d, &r.seed, &r.pr.p, &r.areas).unwrap();
+        let hides: Vec<&Pin> = plan.hides().collect();
+        let raw: Vec<u8> = rf.read(MAP_AINB).unwrap();
+        let (bare, out): (Vec<u8>, Vec<u8>) = (patch(&raw, &r.out, &[]).unwrap(), patch(&raw, &r.out, &hides).unwrap());
+        let a: Ainb = Ainb::parse(&out).unwrap();
+        assert!(audit(&a).is_empty() && a.write().unwrap() == out);
+        no_query_is_asked_twice(&a, Ainb::parse(&raw).unwrap().els.len());
+        let kb = |b: &[u8]| crate::compass_tracker::heap_growth_kb(b.len()).unwrap();
+        println!("PINS graph {} -> {} bytes for {} hide flags, {} with souls, heaps +{} -> +{} KB", bare.len(), out.len(), hides.len(), hides.iter().filter(|p| !p.souls.is_empty()).count(), kb(&bare), kb(&out));
+        assert!(kb(&out) > kb(&bare) && hides.iter().any(|p| !p.souls.is_empty()));
+        let root: usize = a.parent_of(a.find_els(OPEN_NODE)[0]).unwrap().0;
+        let mut gates: BM<String, (usize, usize, usize)> = BM::new();
+        let first: usize = Ainb::parse(&raw).unwrap().els.len();
+        let kids_of = |i: usize| a.params[i].group(2).iter().map(|k| k.a as usize).collect::<Vec<usize>>();
+        let groups: Vec<usize> = kids_of(root).into_iter().filter(|g| *g >= first && a.el_type(*g) == SIMULTANEOUS).collect();
+        assert_eq!(groups.len(), hides.len().div_ceil(HIDES_PER_NODE));
+        for g in groups.into_iter().flat_map(kids_of) {
+            let kids: Vec<(&str, usize)> = a.params[g].group(2).iter().map(|k| (a.s(k.b), k.a as usize)).collect();
+            let [("True", yes), ("False", no)] = kids[..] else { panic!("{kids:?}") };
+            let name: &str = a.in_str(yes, "GameDataFullName").unwrap();
+            assert_eq!((a.el_type(g), a.el_name(yes), a.el_name(no), a.in_str(no, "GameDataFullName")), (BOOL_SELECTOR, SET_FLAG, SET_FLAG, Some(name)));
+            assert!(gates.insert(name.to_string(), (src(&a, g, "Input"), yes, no)).is_none(), "{name} is set twice");
+        }
+        assert_eq!(gates.len(), hides.len());
+        let mut rng: Rng = Rng::from_text("pins");
+        let mut seen: [usize; 2] = [0, 0];
+        for _ in 0..40 {
+            let st: State = roll(&r.out, &mut rng);
+            let mut memo: BM<usize, bool> = BM::new();
+            for p in &hides {
+                let (input, yes, no): (usize, usize, usize) = gates[&hide_flag(p.id)];
+                let set: usize = if value(&a, input, &st, &mut memo) { yes } else { no };
+                let hidden: bool = slot(&a, set, "Value").val[0] == 1;
+                let want: bool = !st.save.on.contains(&p.compass) || st.save.shows(&p.flag) || p.souls.iter().any(|s| !st.save.on.contains(s));
+                assert_eq!(hidden, want, "{}", p.loc);
+                seen[usize::from(hidden)] += 1;
+            }
+        }
+        println!("PINS states compared: {} shown, {} hidden", seen[0], seen[1]);
+        assert!(seen.iter().all(|n| *n > 1000), "{seen:?}");
+    }
+
+    #[test]
     fn feat_real_romfs_the_heaviest_seed_still_fits() {
         fits("heaviest", &real(&heaviest(), "COMPASSHEAVY").out);
     }
@@ -712,7 +793,7 @@ mod tests {
         let Some(rf) = romfs() else { return };
         let raw: Vec<u8> = rf.read(MAP_AINB).unwrap();
         let logic: Cl = small();
-        let a: Ainb = Ainb::parse(&patch(&raw, &logic).unwrap()).unwrap();
+        let a: Ainb = Ainb::parse(&patch(&raw, &logic, &[]).unwrap()).unwrap();
         no_query_is_asked_twice(&a, Ainb::parse(&raw).unwrap().els.len());
         agrees(&a, &logic, "small", 400);
         let shown = |st: &State| -> Vec<String> { frames(&a, st).into_iter().filter(|x| x.1 == 1.0).map(|x| x.0).collect() };
@@ -729,7 +810,7 @@ mod tests {
         assert_eq!(shown(&st), ["IsBlinkOn", "Pa_WorldMap_00/Pa_Well_00/IsBlinkOn"]);
         st.scene = "HyruleField".to_string();
         assert_eq!(shown(&st), ["Pa_WorldMap_00/Pa_Well_00/IsBlinkOn"]);
-        assert!(patch(&raw, &Cl { dag: Dag::new(), pins: BM::new() }).is_err(), "a missing area is not an empty one");
+        assert!(patch(&raw, &Cl { dag: Dag::new(), pins: BM::new() }, &[]).is_err(), "a missing area is not an empty one");
     }
 
     #[test]
@@ -738,7 +819,7 @@ mod tests {
         let Some(rf) = romfs() else { return };
         let raw: Vec<u8> = rf.read(MAP_AINB).unwrap();
         let first: usize = Ainb::parse(&raw).unwrap().els.len();
-        let a: Ainb = Ainb::parse(&patch(&raw, &small()).unwrap()).unwrap();
+        let a: Ainb = Ainb::parse(&patch(&raw, &small(), &[]).unwrap()).unwrap();
         let parts = |g: &Ainb, i: usize| -> (u8, Vec<Part>) { (g.role(i), g.slots(i).iter().enumerate().flat_map(|(k, v)| v.iter().map(move |x| (k, x.k, x.name.to_string(), x.src >= 0, x.flags))).collect()) };
         let links = |g: &Ainb, i: usize| -> Vec<usize> { (0..g.params[i].pl.len()).filter(|k| !g.params[i].group(*k).is_empty()).collect() };
         for (node, file) in [(BOOL_NODE, "ChangeBanc"), (INT_NODE, "ChangeGamePause"), (TEXT_NODE, "Retry"), (HASH_NODE, "Map"), (SAME_NODE, "Map"), (LESS_NODE, "Retry"), (BOTH_NODE, "CloseHUD"), (NOT_NODE, "CloseHUD")] {
@@ -758,14 +839,15 @@ mod tests {
     }
 
     #[test]
-    fn feat_real_romfs_the_stage_edits_four_listed_files_and_leaves_room_for_the_graph() {
+    fn feat_real_romfs_the_stage_edits_six_listed_files_and_leaves_room_for_the_graph() {
         let Some(mut rf) = romfs() else { return };
         let work: PB = PB::from("no work folder");
         let mut outs: Vec<Out> = Vec::new();
         let r: Real = real(&widest(), "COMPASSWIDE");
-        crate::compass_tracker::stage(&mut rf, &work, &mut outs, &r.d, &r.seed, &r.areas).unwrap();
+        let pins: crate::compass_tracker::pins::Plan = crate::compass_tracker::pins::Plan::new(&mut rf, &r.d, &r.seed, &r.pr.p, &r.areas).unwrap();
+        crate::compass_tracker::stage(&mut rf, &work, &mut outs, &r.d, &r.seed, &r.pr.p, &r.areas).unwrap();
         let paths: BS<&str> = outs.iter().map(|o| o.path.as_str()).collect();
-        assert_eq!(paths, BS::from([crate::flair::hud::BNTX_PATH, crate::flair::hud::BLARC_PATH, crate::compass_tracker::HEAP_DEF, MAP_AINB]));
+        assert_eq!(paths, BS::from([crate::flair::hud::BNTX_PATH, crate::flair::hud::BLARC_PATH, crate::compass_tracker::HEAP_DEF, MAP_AINB, crate::compass_tracker::pins::MAP_PARAM, crate::chest_slot::LIST]));
         let listed: Vec<String> = crate::required::list(&crate::slice::data::Data::load().unwrap());
         let read: Vec<String> = paths.iter().map(|p| p.to_string()).chain(crate::compass_gold::sources()).collect();
         assert!(read.iter().all(|p| listed.contains(p)), "{read:?}");
@@ -778,7 +860,7 @@ mod tests {
         let now: u32 = t.get(MAP_AINB).unwrap();
         println!("COMPASS size entry {was} -> {now} for {} bytes", o.new);
         assert!(u64::from(now) >= u64::from(was) + grown + 65536);
-        assert!(o.z == patch(&rf.read(MAP_AINB).unwrap(), &r.out).unwrap(), "the build reads other logic than the seed was made with");
+        assert!(o.z == patch(&rf.read(MAP_AINB).unwrap(), &r.out, &pins.hides().collect::<Vec<&Pin>>()).unwrap(), "the build reads other logic than the seed was made with");
         let heap: &Out = outs.iter().find(|o| o.path == crate::compass_tracker::HEAP_DEF).unwrap();
         let sizes = |raw: &[u8]| -> Vec<i64> {
             let y: Byml = Byml::parse(raw).unwrap();
