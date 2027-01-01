@@ -17,23 +17,12 @@ const fn row(tag: &'static str, data: &'static str, label: &'static str, solved:
     Row { tag, data, label, solved }
 }
 
-const SILVER: [Row; 16] = [
+const SILVER: [Row; 5] = [
     row("Well", "BottomOfTheWell", "Basement", "BottomOfTheWell_Level_Room_09_A_SilverRupee_GetAll"),
-    row("IceScythe", "IceCavern", "Spinning Scythe", "IceCavern_Room05_Unlocked"),
     row("IceBlock", "IceCavern", "Push Block", "IceCavern_Room06_SilverRupeeGet"),
     row("GtgSlopes", "GerudoTrainingGround", "Slopes", "GerudoTrainingGround_Dungeon_Room02_SilverRupee"),
-    row("GtgLava", "GerudoTrainingGround", "Lava", "GerudoTrainingGround_Dungeon_Room06_SilverRupee"),
-    row("GtgWater", "GerudoTrainingGround", "Water", "GerudoTrainingGround_Dungeon_Room09_SilverRupee"),
-    row("Shortcut", "ShadowTemple", "Scythe Shortcut", "ShadowTemple_RoomB2FC_Cleared"),
-    row("ShadowPit", "ShadowTemple", "Huge Pit", "ShadowTemple_Level_Room_09_Clear_B"),
-    row("Spikes", "ShadowTemple", "Invisible Spikes", "ShadowTemple_RoomB3FB4FE_Cleared_01"),
-    row("SpiritNet", "SpiritTemple", "Child Torches", "SpiritTemple_Room05_BoardNet_On"),
-    row("SunBlock", "SpiritTemple", "Sun Block", "SpiritTemple_Room10_Candle_On"),
-    row("SpiritRock", "SpiritTemple", "Adult Boulders", "SpiritTemple_Room16_Unlocked"),
     row("Forest", "InsideGanonCastle", "Forest Trial", "InsideGanonCastle_Dungeon_Room03_SilverRupee"),
-    row("Fire", "InsideGanonCastle", "Fire Trial", "InsideGanonCastle_Dungeon_Room10_SilverRupee"),
     row("Light", "InsideGanonCastle", "Light Trial", "InsideGanonCastle_Dungeon_Room14_SilverRupee"),
-    row("Spirit", "InsideGanonCastle", "Spirit Trial", "InsideGanonCastle_Dungeon_Room16_SilverRupee"),
 ];
 
 fn task(r: &Row) -> Res<Task> {
@@ -79,34 +68,16 @@ mod tests {
     type Room = (&'static str, &'static str, &'static str);
 
     const WELL: [Room; 1] = [("Well", "Basement", "BottomOfTheWell_Level_Room_09_A_SilverRupee_GetAll")];
-    const ICE: [Room; 2] = [("IceScythe", "Spinning Scythe", "IceCavern_Room05_Unlocked"), ("IceBlock", "Push Block", "IceCavern_Room06_SilverRupeeGet")];
-    const GERUDO: [Room; 3] = [
-        ("GtgSlopes", "Slopes", "GerudoTrainingGround_Dungeon_Room02_SilverRupee"),
-        ("GtgLava", "Lava", "GerudoTrainingGround_Dungeon_Room06_SilverRupee"),
-        ("GtgWater", "Water", "GerudoTrainingGround_Dungeon_Room09_SilverRupee"),
-    ];
-    const SHADOW: [Room; 3] = [
-        ("Shortcut", "Scythe Shortcut", "ShadowTemple_RoomB2FC_Cleared"),
-        ("ShadowPit", "Huge Pit", "ShadowTemple_Level_Room_09_Clear_B"),
-        ("Spikes", "Invisible Spikes", "ShadowTemple_RoomB3FB4FE_Cleared_01"),
-    ];
-    const SPIRIT: [Room; 3] = [
-        ("SpiritNet", "Child Torches", "SpiritTemple_Room05_BoardNet_On"),
-        ("SunBlock", "Sun Block", "SpiritTemple_Room10_Candle_On"),
-        ("SpiritRock", "Adult Boulders", "SpiritTemple_Room16_Unlocked"),
-    ];
-    const CASTLE: [Room; 4] = [
+    const ICE: [Room; 1] = [("IceBlock", "Push Block", "IceCavern_Room06_SilverRupeeGet")];
+    const GERUDO: [Room; 1] = [("GtgSlopes", "Slopes", "GerudoTrainingGround_Dungeon_Room02_SilverRupee")];
+    const CASTLE: [Room; 2] = [
         ("Forest", "Forest Trial", "InsideGanonCastle_Dungeon_Room03_SilverRupee"),
-        ("Fire", "Fire Trial", "InsideGanonCastle_Dungeon_Room10_SilverRupee"),
         ("Light", "Light Trial", "InsideGanonCastle_Dungeon_Room14_SilverRupee"),
-        ("Spirit", "Spirit Trial", "InsideGanonCastle_Dungeon_Room16_SilverRupee"),
     ];
-    const WANT: [(&str, &str, &[Room]); 6] = [
+    const WANT: [(&str, &str, &[Room]); 4] = [
         ("OOTRR_Silver_BottomOfTheWell", "Bottom of the Well", &WELL),
         ("OOTRR_Silver_IceCavern", "Ice Cavern", &ICE),
         ("OOTRR_Silver_GerudoTrainingGround", "Gerudo Proving Grounds", &GERUDO),
-        ("OOTRR_Silver_ShadowTemple", "Shadow Temple", &SHADOW),
-        ("OOTRR_Silver_SpiritTemple", "Spirit Temple", &SPIRIT),
         ("OOTRR_Silver_InsideGanonCastle", "Ganon's Castle", &CASTLE),
     ];
 
@@ -121,7 +92,7 @@ mod tests {
     #[test]
     fn feat_each_silver_room_count_is_a_line_in_the_box_of_its_dungeon_card() {
         let v: Vec<Card> = made();
-        assert_eq!(v.len(), 7);
+        assert_eq!(v.len(), 5);
         assert!(v.iter().all(|c| !c.intro && c.body == "Silver Rupees open the way in certain dungeon rooms.\nFind every one that belongs to a room."));
         assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), (ID, Kind::Header, "Silver Rupees", "Select an objective below."));
         assert!(v[0].lines.is_empty());
@@ -139,10 +110,10 @@ mod tests {
     }
 
     #[test]
-    fn feat_solved_rooms_complete_their_dungeon_and_all_sixteen_complete_silver_rupees() {
+    fn feat_solved_rooms_complete_their_dungeon_and_all_five_complete_silver_rupees() {
         let dones: Vec<Option<Rule>> = made().into_iter().map(|c| c.done).collect();
         let all: Vec<Room> = WANT.iter().flat_map(|w| w.2).copied().collect();
-        assert_eq!(all.len(), 16);
+        assert_eq!(all.len(), 5);
         let mut want: Vec<Option<Rule>> = vec![rule(&all)];
         want.extend(WANT.iter().map(|w| rule(w.2)));
         assert_eq!(dones, want);
