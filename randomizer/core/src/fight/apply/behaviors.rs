@@ -13,6 +13,8 @@ mod donor_selector;
 mod feints;
 mod flight;
 mod flying_aggression;
+#[cfg(test)]
+mod gohma_larva;
 mod ground_field;
 #[cfg(test)]
 mod guay;
@@ -923,7 +925,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     BehaviorCardDef {
         id: "attack_permission_limit",
         name: "Attack Permission Limit",
-        summary: "Set AttackPermissionLimit on LandBattle RangeKeepMove action sequences so nearby packmates take turns attacking.",
+        summary: "Set AttackPermissionLimit on LandBattle RangeKeepMove and MoveToAndAttack action sequences so nearby packmates take turns or attack together.",
         params: combat::ATTACK_PERMISSION_LIMIT_PARAMS,
         heap_extra: 0,
     },
