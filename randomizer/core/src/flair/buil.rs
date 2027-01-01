@@ -26,7 +26,12 @@ const NONE_IDX: u16 = 0xffff;
 const TARGET_MARK: u8 = 0x7f;
 const PANE_TARGET: u8 = 0x60;
 pub const MOVE_Y_TARGET: u8 = 0x01;
+pub const MOVE_X_TARGET: u8 = MOVE_Y_TARGET;
 pub const VIS_TARGET: u8 = 0x02;
+const TARGET_PROP: usize = 0x0e;
+const PROP_TRANSLATE: u16 = 0x0e;
+const MODE_X: u8 = 0x00;
+const STEP_KEYS: [(f32, f32); 3] = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)];
 const ANIM_TARGET_SZ: usize = 0x20;
 const TARGET_CURVES: usize = 0x0c;
 const ORIGIN_X: u8 = 0x18;
@@ -280,7 +285,6 @@ pub(crate) fn material_flags(d: &[u8], name: &str) -> Res<u64> {
     let mat_idx: usize = rd_u32(d, vis + 0x14)? as usize;
     rd_u64(d, rd_addr(d, rd_addr(d, MAT)? + mat_idx * 8)? + MAT_FLAGS)
 }
-
 fn obj_size(objs: &Dict, i: usize, bound: usize) -> Res<usize> {
     let start: usize = objs.obj(i)?;
     let end: usize = if i + 1 < objs.cnt() { objs.obj(i + 1)? } else { bound };
@@ -825,7 +829,10 @@ pub fn visibility_keys(d: &[u8], name: &str) -> Res<Vec<(f32, f32)>> {
     if rd_u32(d, hdr + 0x20)? != 1 {
         return Err(E::Msg(format!("flair buil: animation {name} has more than one curve")));
     }
-    let curve: usize = rd_addr(d, rd_addr(d, hdr + 0x18)?)?;
+    curve_keys(d, rd_addr(d, rd_addr(d, hdr + 0x18)?)?)
+}
+
+fn curve_keys(d: &[u8], curve: usize) -> Res<Vec<(f32, f32)>> {
     let keys: usize = rd_addr(d, curve)?;
     let vals: usize = rd_addr(d, curve + 8)?;
     let k_ptr: usize = rd_addr(d, keys + 0x08)?;
@@ -833,7 +840,7 @@ pub fn visibility_keys(d: &[u8], name: &str) -> Res<Vec<(f32, f32)>> {
     let v_ptr: usize = rd_addr(d, vals + 0x08)?;
     let v_cnt: usize = rd_u32(d, vals + 0x10)? as usize;
     if v_cnt != k_cnt * 2 {
-        return Err(E::Msg(format!("flair buil: animation {name} is not a (value, slope) curve")));
+        return Err(E::Format("flair buil: an animation curve is not a (value, slope) curve"));
     }
     (0..k_cnt).map(|k| Ok((rd_f32(d, k_ptr + k * 4)?, rd_f32(d, v_ptr + k * 8)?))).collect()
 }
@@ -989,6 +996,86 @@ pub fn append_anim_target(raw: &[u8], anim: &str, like: &str, kind: u8, pane_idx
         return Err(E::Format("flair buil: new animation target mismatch"));
     }
     Ok(out)
+}
+
+pub fn append_move_x_target(raw: &[u8], anim: &str, like: &str, pane_idx: usize, dx: f32) -> Res<Vec<u8>> {
+    let target: [u8; 4] = pane_anim_target(pane_idx, MOVE_X_TARGET)?;
+    if anim_targets(raw, anim)?.iter().any(|t| t.as_slice() == target.as_slice()) {
+        return Err(E::Msg(format!("flair buil: animation {anim} already moves pane {pane_idx}")));
+    }
+    let mut out: Vec<u8> = append_anim_target(raw, anim, like, VIS_TARGET, pane_idx)?;
+    let da: Dict = read_dict(&out, ANIM)?;
+    let hdr: usize = anim_header(&out, &da, need(&out, &da, anim, "animation")?)?;
+    let tgt: usize = *anim_target_ptrs(&out, hdr)?.last().ok_or_else(cut)?;
+    let own: usize = usize::from(rd_u16(&out, tgt + 8)?);
+    let curve: usize = rd_addr(&out, rd_addr(&out, hdr + 0x18)? + own * 8)?;
+    if curve_keys(&out, curve)? != STEP_KEYS {
+        return Err(E::Msg(format!("flair buil: animation {anim} does not show {like} in one step")));
+    }
+    let name: usize = rd_addr(&out, tgt)?;
+    let mode: usize = rd_addr(&out, hdr + 0x28)? + own;
+    let vals: usize = rd_addr(&out, curve + 8)?;
+    let shown: usize = rd_addr(&out, vals + 0x08)? + 0x10;
+    wr(&mut out, name, &target)?;
+    wr_u16(&mut out, tgt + TARGET_PROP, PROP_TRANSLATE)?;
+    wr(&mut out, mode, &[MODE_X])?;
+    wr_f32(&mut out, vals, dx)?;
+    wr_f32(&mut out, shown, dx)?;
+    verify_buil(&out)?;
+    Ok(out)
+}
+
+#[cfg(test)]
+#[derive(Debug, PartialEq)]
+pub(crate) struct TargetView {
+    pub target: Vec<u8>,
+    pub prop: u16,
+    pub curves: u16,
+    pub mode: u8,
+    pub span: f32,
+    pub frames: Vec<f32>,
+    pub values: Vec<f32>,
+}
+
+#[cfg(test)]
+pub(crate) fn target_views(d: &[u8], anim: &str) -> Res<Vec<TargetView>> {
+    let da: Dict = read_dict(d, ANIM)?;
+    let hdr: usize = anim_header(d, &da, need(d, &da, anim, "animation")?)?;
+    let floats = |list: usize| -> Res<Vec<f32>> {
+        let at: usize = rd_addr(d, list + 0x08)?;
+        (0..rd_u32(d, list + 0x10)? as usize).map(|k| rd_f32(d, at + k * 4)).collect()
+    };
+    anim_target_ptrs(d, hdr)?
+        .into_iter()
+        .map(|t| {
+            let own: usize = usize::from(rd_u16(d, t + 8)?);
+            let curve: usize = rd_addr(d, rd_addr(d, hdr + 0x18)? + own * 8)?;
+            let (keys, vals): (usize, usize) = (rd_addr(d, curve)?, rd_addr(d, curve + 8)?);
+            Ok(TargetView {
+                target: cbytes(d, rd_addr(d, t)?)?.to_vec(),
+                prop: rd_u16(d, t + TARGET_PROP)?,
+                curves: rd_u16(d, t + 0x0c)?,
+                mode: rd::<1>(d, rd_addr(d, hdr + 0x28)? + own)?[0],
+                span: rd_f32(d, vals)?,
+                frames: floats(keys)?,
+                values: floats(vals)?,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+pub(crate) fn pane_bytes(d: &[u8], name: &str) -> Res<Vec<u8>> {
+    let d0: Dict = read_dict(d, D0)?;
+    let at: usize = d0.obj(need(d, &d0, name, "pane")?)?;
+    Ok(rd::<PANE_SZ>(d, at)?.to_vec())
+}
+
+#[cfg(test)]
+pub(crate) fn material_words(d: &[u8]) -> Res<Vec<(usize, u64)>> {
+    let mut at: Vec<usize> = material_flag_offs(d)?.into_iter().collect();
+    at.sort_unstable();
+    at.into_iter().map(|o| Ok((o, rd_u64(d, o)?))).collect()
 }
 
 fn check_last(d: &[u8], dicts: &[usize], name: &str) -> Res<()> {
@@ -1458,6 +1545,65 @@ mod tests {
             assert!(append_anim_target(src, anim, "N_ScaleR_00", MOVE_Y_TARGET, agony).is_err());
             assert!(append_anim_target(src, anim, like, MOVE_Y_TARGET, 0x1ff).is_err());
         }
+    }
+
+    #[test]
+    fn feat_real_romfs_a_step_animation_moves_one_more_pane_sideways() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(BLARC).unwrap()).unwrap();
+        let (anim, like): (&str, &str) = ("IsCollectItem", "W_CollectBG_00");
+        let game: TargetView = target_views(by_name(&es, "PaMapIconFacility_00.buil"), "Type").unwrap().swap_remove(0);
+        let up: TargetView = target_views(by_name(&es, "PaMapLocationBtn_00.buil"), "Variation").unwrap().swap_remove(0);
+        assert_eq!((game.target[3], game.prop, game.mode), (MOVE_X_TARGET, PROP_TRANSLATE, MODE_X));
+        assert_eq!((up.target[3], up.prop, up.mode, up.span), (MOVE_Y_TARGET, PROP_TRANSLATE, 4, 182.0));
+        assert_eq!(up.values, [-92.0, 0.0, -92.0, 0.0, 90.0, 0.0]);
+        let mut copies: usize = 0;
+        for e in es.iter().filter(|e| e.name == "PaMapLocationBtn_00.buil") {
+            let src: &[u8] = &e.data;
+            let pane: usize = pane_view(src, "T_LocationName_00").unwrap().idx;
+            let out: Vec<u8> = append_move_x_target(src, anim, like, pane, 215.0).unwrap();
+            verify_buil(&out).unwrap();
+            let want: TargetView = TargetView {
+                target: pane_anim_target(pane, MOVE_X_TARGET).unwrap().to_vec(),
+                prop: PROP_TRANSLATE,
+                curves: 1,
+                mode: MODE_X,
+                span: 215.0,
+                frames: vec![0.0, 1.0, 1.0],
+                values: vec![0.0, 0.0, 0.0, 0.0, 215.0, 0.0],
+            };
+            let mut now: Vec<TargetView> = target_views(&out, anim).unwrap();
+            assert_eq!(now.pop(), Some(want));
+            assert_eq!(now, target_views(src, anim).unwrap());
+            let curves: Vec<u64> = anim_curves(&out, anim).unwrap();
+            assert_eq!(curves.iter().collect::<HS<&u64>>().len(), 2, "a curve is used twice");
+            for other in anim_names(src).unwrap().iter().filter(|n| n.as_str() != anim) {
+                assert_eq!(target_views(&out, other).unwrap(), target_views(src, other).unwrap(), "{other}");
+            }
+            assert_eq!(pane_names(&out).unwrap(), pane_names(src).unwrap());
+            for p in pane_names(src).unwrap() {
+                assert_eq!(pane_bytes(&out, &p).unwrap(), pane_bytes(src, &p).unwrap(), "{p}");
+            }
+            assert_eq!(material_words(&out).unwrap(), material_words(src).unwrap());
+            assert!(append_move_x_target(&out, anim, like, pane, 215.0).is_err());
+            assert!(append_move_x_target(src, anim, "N_All_00", pane, 215.0).is_err());
+            assert!(append_move_x_target(src, anim, like, 0x1ff, 215.0).is_err());
+            copies += 1;
+        }
+        assert_eq!(copies, 4);
+    }
+
+    #[test]
+    fn feat_real_romfs_a_material_option_word_is_never_moved_as_a_string() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(BLARC).unwrap()).unwrap();
+        let mut src: Vec<u8> = by_name(&es, "PaMapLocationBtn_00.buil").to_vec();
+        let at: usize = material_words(&src).unwrap()[0].0;
+        let start: u64 = read_dict(&src, D0).unwrap().names[0];
+        wr_u64(&mut src, at, start).unwrap();
+        let out: Vec<u8> = append_move_x_target(&src, "IsCollectItem", "W_CollectBG_00", 1, 215.0).unwrap();
+        assert_ne!(read_dict(&out, D0).unwrap().names[0], start);
+        assert_eq!(rd_u64(&out, at).unwrap(), start);
     }
 
     fn drawing(d: &[u8], name: &str) -> (Vec<u8>, Vec<u8>) {

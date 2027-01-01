@@ -15,6 +15,9 @@ const ALL_IDX: usize = 1;
 const ICON_TEMPLATE: &str = "P_TMelodyIconBG_00";
 const ANIM_TEMPLATE: &str = "IsPlayer";
 const GROUP_POS: (f32, f32) = (0.0, -92.0);
+const COLLECT_ANIM: &str = "IsCollectItem";
+const COLLECT_PANE: &str = "W_CollectBG_00";
+const COLLECT_SHIFT_X: f32 = 215.0;
 const ICON_POS: (f32, f32) = (195.0, 0.0);
 const ICON_WH: (f32, f32) = (135.0, 135.0);
 const COPIES: usize = 4;
@@ -34,8 +37,10 @@ pub fn region_group(raw: &[u8]) -> Res<(Vec<u8>, usize)> {
     if let Some(group) = names.iter().position(|n| n == GROUP_PANE.0) {
         return Ok((raw.to_vec(), group));
     }
+    let group: usize = names.len();
     let spec: Nps = Nps { template: ALL_PANE, name: GROUP_PANE.0, hash: GROUP_PANE.1, parent: ALL_IDX as u32, ancestors: &[0, ALL_IDX], pos: GROUP_POS };
-    Ok((buil::append_null_pane(raw, &spec)?, names.len()))
+    let out: Vec<u8> = buil::append_null_pane(raw, &spec)?;
+    Ok((buil::append_move_x_target(&out, COLLECT_ANIM, COLLECT_PANE, group, COLLECT_SHIFT_X)?, group))
 }
 
 pub fn patch_location(raw: &[u8]) -> Res<Vec<u8>> {
@@ -88,4 +93,58 @@ pub fn patch_blarc(raw: &[u8]) -> Res<Vec<u8>> {
         }
     }
     buil::write_sarc_aligned(&es, key, 16, 16)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::flair::buil::TargetView;
+    use crate::map_tracker::tests::romfs;
+
+    #[test]
+    fn feat_real_romfs_the_badges_move_right_while_the_region_shows_a_counter() {
+        let Some(mut rf) = romfs() else { return };
+        let old: Vec<Entry> = sarc::parse(&rf.read_zs(hud::BLARC_PATH).unwrap()).unwrap();
+        let mut copies: usize = 0;
+        for e in old.iter().filter(|e| e.name == LOCATION_BUIL) {
+            let src: &[u8] = &e.data;
+            let (grouped, group): (Vec<u8>, usize) = region_group(src).unwrap();
+            let want: TargetView = TargetView {
+                target: buil::pane_anim_target(group, buil::MOVE_X_TARGET).unwrap().to_vec(),
+                prop: 0x0e,
+                curves: 1,
+                mode: 0,
+                span: 215.0,
+                frames: vec![0.0, 1.0, 1.0],
+                values: vec![0.0, 0.0, 0.0, 0.0, 215.0, 0.0],
+            };
+            assert_eq!(buil::pane_view(&grouped, GROUP_PANE.0).unwrap().pos, (0.0, -92.0));
+            assert_eq!(region_group(&grouped).unwrap(), (grouped.clone(), group));
+            let out: Vec<u8> = patch_location(src).unwrap();
+            assert_eq!(patch_location(&grouped).unwrap(), out);
+            assert_eq!(region_group(&out).unwrap(), (out.clone(), group));
+            assert!(patch_location(&out).is_err());
+            for d in [&grouped, &out] {
+                buil::verify_buil(d).unwrap();
+                let mut now: Vec<TargetView> = buil::target_views(d, COLLECT_ANIM).unwrap();
+                assert_eq!(now.pop().as_ref(), Some(&want));
+                assert_eq!(now, buil::target_views(src, COLLECT_ANIM).unwrap());
+                for a in buil::anim_names(src).unwrap().iter().filter(|a| a.as_str() != COLLECT_ANIM) {
+                    assert_eq!(buil::target_views(d, a).unwrap(), buil::target_views(src, a).unwrap(), "{a}");
+                }
+                assert_eq!(buil::material_words(src).unwrap()[..], buil::material_words(d).unwrap()[..buil::material_words(src).unwrap().len()]);
+                let names: Vec<String> = buil::pane_names(src).unwrap();
+                assert_eq!(buil::pane_names(d).unwrap()[..names.len()], names[..]);
+                for (i, p) in names.iter().enumerate() {
+                    let (mut was, now): (Vec<u8>, Vec<u8>) = (buil::pane_bytes(src, p).unwrap(), buil::pane_bytes(d, p).unwrap());
+                    if i <= ALL_IDX {
+                        was[0x34..0x38].copy_from_slice(&now[0x34..0x38]);
+                    }
+                    assert_eq!(now, was, "{p}");
+                }
+            }
+            copies += 1;
+        }
+        assert_eq!(copies, COPIES);
+    }
 }
