@@ -750,7 +750,7 @@ mod tests {
         let mut seen: Vec<(String, String)> = Vec::new();
         for i in 0..7 {
             let a: usize = SLOT + ACTION * i;
-            let g: usize = SLOT + 7 * ACTION +TRIGGER * at(t, a + 8).unwrap();
+            let g: usize = SLOT + 7 * ACTION + TRIGGER * at(t, a + 8).unwrap();
             seen.push((l.name(at(t, a).unwrap()).unwrap().to_string(), l.key(u, at(t, g + 8).unwrap() / 48).unwrap().to_string()));
         }
         assert_eq!(seen.iter().map(|s| s.1.as_str()).collect::<Vec<&str>>(), ["Ootrr_FarGold", "Ootrr_FarSilver", "Ootrr_NearGold", "Ootrr_NearSilver", "ON_far", "ON_near", "Ootrr_RoomDim"]);

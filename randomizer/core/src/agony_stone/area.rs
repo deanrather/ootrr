@@ -94,9 +94,9 @@ pub const SIZES: [Size; 12] = [
 
 fn reach(density: De) -> [f32; 2] {
     match density {
-        De::Isolated => [15.0, 7.5],
-        De::Medium => [11.25, 5.625],
-        De::Dense => [7.5, 3.75],
+        De::Isolated => [8.7, 3.2],
+        De::Medium => [6.5, 2.4],
+        De::Dense => [4.4, 1.6],
     }
 }
 
@@ -146,7 +146,7 @@ pub fn night_only(source: &Nd) -> bool {
 }
 
 pub fn size_of(key: bool, density: De, night: bool) -> Res<&'static Size> {
-    SIZES.iter().find(|s| s.key == key &&s.density == density && s.night == night).ok_or_else(|| bad(format!("no area is made for {density:?}")))
+    SIZES.iter().find(|s| s.key == key && s.density == density && s.night == night).ok_or_else(|| bad(format!("no area is made for {density:?}")))
 }
 
 pub fn sources() -> Vec<String> {
@@ -511,18 +511,18 @@ mod tests {
     fn agony_stone_areas_have_the_ring_sizes_of_the_spec() {
         let got: Vec<(&str, Vec<f32>)> = SIZES.iter().map(|s| (s.name.strip_prefix(HEAD).unwrap(), s.rings().iter().map(|r| r.0).collect())).collect();
         let want: Vec<(&str, Vec<f32>)> = vec![
-            ("Dense", vec![100.0, 7.5, 3.75]),
-            ("Medium", vec![100.0, 11.25, 5.625]),
-            ("Isolated", vec![100.0, 15.0, 7.5]),
-            ("KeyDense", vec![100.0, 7.5, 3.75, 7.5, 3.75]),
-            ("KeyMedium", vec![100.0, 11.25, 5.625, 11.25, 5.625]),
-            ("KeyIsolated", vec![100.0, 15.0, 7.5, 15.0, 7.5]),
-            ("NightDense", vec![100.0, 7.5, 3.75]),
-            ("NightMedium", vec![100.0, 11.25, 5.625]),
-            ("NightIsolated", vec![100.0, 15.0, 7.5]),
-            ("NightKeyDense", vec![100.0, 7.5, 3.75, 7.5, 3.75]),
-            ("NightKeyMedium", vec![100.0, 11.25, 5.625, 11.25, 5.625]),
-            ("NightKeyIsolated", vec![100.0, 15.0, 7.5, 15.0, 7.5]),
+            ("Dense", vec![100.0, 4.4, 1.6]),
+            ("Medium", vec![100.0, 6.5, 2.4]),
+            ("Isolated", vec![100.0, 8.7, 3.2]),
+            ("KeyDense", vec![100.0, 4.4, 1.6, 4.4, 1.6]),
+            ("KeyMedium", vec![100.0, 6.5, 2.4, 6.5, 2.4]),
+            ("KeyIsolated", vec![100.0, 8.7, 3.2, 8.7, 3.2]),
+            ("NightDense", vec![100.0, 4.4, 1.6]),
+            ("NightMedium", vec![100.0, 6.5, 2.4]),
+            ("NightIsolated", vec![100.0, 8.7, 3.2]),
+            ("NightKeyDense", vec![100.0, 4.4, 1.6, 4.4, 1.6]),
+            ("NightKeyMedium", vec![100.0, 6.5, 2.4, 6.5, 2.4]),
+            ("NightKeyIsolated", vec![100.0, 8.7, 3.2, 8.7, 3.2]),
         ];
         assert_eq!(got, want);
         for s in &SIZES {
