@@ -164,7 +164,7 @@ fn feat_gohma_larva_glob_has_its_slot_tell_and_range_gate() {
     assert_eq!(a.in_str(shots[0], "ActorName"), Some("Octorok_Bullet"));
     let prepares: Vec<usize> = named(PREPARE);
     assert_eq!(prepares.len(), 1);
-    assert_eq!(a.in_str(prepares[0], "TrackBoneName"), Some("Eyeball"));
+    assert_eq!(a.in_str(prepares[0], "TrackBoneName"), Some("Root"));
     assert!(named(fx::EMIT).iter().any(|&i| a.in_str(i, "XLinkKeyName") == Some("Attack_PointLight")));
     assert!(named(fx::FADE).iter().any(|&i| a.in_str(i, "KeyName") == Some("Attack_PointLight")));
     let frames: Vec<f32> = named(COUNTER).into_iter().filter_map(|i| a.prop_f32(i, "BaseFrameTime")).collect();
