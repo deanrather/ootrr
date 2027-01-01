@@ -165,6 +165,31 @@ mod tests {
     }
 
     #[test]
+    fn the_list_names_every_pack_the_enhanced_bubbles_read() {
+        let d: Data = Data::load().unwrap();
+        let l: Vec<String> = list(&d);
+        let lacking: Vec<&str> = [
+            "Pack/AI.Global.Product.111.pack.zs",
+            "Pack/Actor/Enemy_Bubble_Blue.pack.zs",
+            "Pack/Actor/Enemy_Bubble_Green.pack.zs",
+            "Pack/Actor/Enemy_Bubble_Red.pack.zs",
+            "Pack/Actor/Enemy_Bubble_White.pack.zs",
+            "Pack/Actor/Enemy_DungeonBoss_PhantomGanon.pack.zs",
+            "Pack/Actor/Enemy_Poe_Hyrule.pack.zs",
+            "Pack/Actor/PhantomGanon_Bullet_Thunder.pack.zs",
+            "Pack/Actor/PhantomGanon_Bullet_Thunder_Shockwave.pack.zs",
+            "Pack/Actor/PoeHyrule_Bullet_FireBall.pack.zs",
+            "Pack/Actor/Twinrova_Bullet_IceBeam.pack.zs",
+            "Pack/Actor/Twinrova_Bullet_IceField.pack.zs",
+            crate::difficulty::elink::FILE,
+        ]
+        .into_iter()
+        .filter(|p| !l.iter().any(|x| x == p))
+        .collect();
+        assert!(lacking.is_empty(), "missing {lacking:?}");
+    }
+
+    #[test]
     fn the_list_names_every_bottle_flow() {
         let d: Data = Data::load().unwrap();
         let l: Vec<String> = list(&d);

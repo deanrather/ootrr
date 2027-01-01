@@ -1,0 +1,47 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Bubble_White",
+  "base": "Enemy_Bubble_White",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "phantom_bolt",
+      "card": "overhead_strike",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "PhantomBolt",
+        "chance": 15,
+        "donor_actor": "Enemy_DungeonBoss_PhantomGanon",
+        "donor_projectile": "PhantomGanon_Bullet_Thunder",
+        "slot": "PhantomBolt",
+        "tell_as": "Find",
+        "tell_frames": 120,
+        "fire_at": 100,
+        "height": 2.5,
+        "drop_speed": 3.5,
+        "charge_fx": "攻撃（予兆）",
+        "damage": 4,
+        "recovery": 60,
+        "recover_as": "Wait",
+        "spare_enemies": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "twin_rush",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "TwinRush",
+        "chance": 30,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "cut": 95,
+        "gap": 24,
+        "gap_as": "Attack_St",
+        "recovery": 60,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}

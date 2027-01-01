@@ -94,9 +94,11 @@ mod tests {
     const WANDER_VERB: i64 = 696_969_026;
     const PATROL_VERB: i64 = 318_599_566;
     const RETURN_HOME_VERB: i64 = 3_340_390_354;
-    const WHITE_WANDER_AIN: &str = "AI/Enemy_Bubble_White_Wander.actionseq.root.ainb";
+    const BLUE_WANDER_AIN: &str = "AI/Enemy_Bubble_Blue_Wander.actionseq.root.ainb";
+    const SRC_WHITE_WANDER_AIN: &str = "Work/AI/Root/Enemy/Enemy_Bubble_White_Wander.actionseq.root.ain";
+    const SRC_BLUE_WANDER_AIN: &str = "Work/AI/Root/Enemy/Enemy_Bubble_Blue_Wander.actionseq.root.ain";
     const BLUE_BOMB_COND: &str = "BSA/ConditionContainer/Enemy_Bubble_LandBattle_MoveToBombAndAction.game__bsa__ConditionContainer.bgyml";
-    const WHITE_WANDER_FILES: [&str; 2] = [WHITE_WANDER_AIN, BLUE_BOMB_COND];
+    const BLUE_WANDER_FILES: [&str; 2] = [BLUE_WANDER_AIN, BLUE_BOMB_COND];
     const BASIC_ATTACK_MOD: &str = "AI/Bubble.action.basicattack.module.ainb";
     const FLY_MOD: &str = "AI/Bubble.action.fly.module.ainb";
     const REPELLED_MOD: &str = "AI/Bubble.action.interruptrepelled.module.ainb";
@@ -284,7 +286,7 @@ mod tests {
         assert!(!g_fly.find_els(AS_QUERY).into_iter().any(|i| g_fly.in_str(i, AS_CMD) == Some("Attack")));
         assert!(g_fly.find_els(AS_QUERY).into_iter().any(|i| g_fly.in_str(i, AS_CMD) == Some("Run")));
         let g_base: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(GREEN_BIG_BASE)).unwrap()).unwrap();
-        for b in &g_base {
+        for b in g_base.iter().filter(|b| !b.name.ends_with(ACTOR_EXT)) {
             let got: &Entry = g_es.iter().find(|e| e.name == b.name).unwrap();
             assert_eq!(got.data, b.data, "vanilla shared path mutated: {}", b.name);
         }
@@ -314,9 +316,10 @@ mod tests {
         assert_eq!(g_wander.and_then(|n| n.get("ActionSeqContainer")), Some(&Nd::Str(w_work.clone())));
         assert_eq!(g_patrol.and_then(|n| n.get("ActionSeqContainer")), Some(&Nd::Str(w_work)));
         assert_eq!(g_home.and_then(|n| n.get("ActionSeqContainer")), Some(&Nd::Str(rh_work)));
-        assert!(WHITE_WANDER_FILES.iter().all(|p| g_es.iter().any(|e| e.name == *p)));
-        let ww_ain: Ainb = Ainb::parse(&g_es.iter().find(|e| e.name == WHITE_WANDER_AIN).unwrap().data).unwrap();
-        assert!(audit(&ww_ain).is_empty());
+        assert!(BLUE_WANDER_FILES.iter().all(|p| g_es.iter().any(|e| e.name == *p)));
+        assert!(g_wseqs.iter().any(|s| s.get("AinPath").and_then(Nd::as_str) == Some(SRC_BLUE_WANDER_AIN)));
+        let bw_ain: Ainb = Ainb::parse(&g_es.iter().find(|e| e.name == BLUE_WANDER_AIN).unwrap().data).unwrap();
+        assert!(audit(&bw_ain).is_empty());
         assert!(m.sizes.iter().any(|(k, _)| k == GREEN_BIG_HOP_MOVE_MOD));
         assert!(m.sizes.iter().any(|(k, _)| k == GREEN_BIG_HOVER_WAIT_MOD));
         assert_eq!(g_bub.root.get("FloatingMoveTargetPosChaseSpeed"), Some(&Nd::F32(FLOATING_CHASE_SPEED)));
@@ -345,6 +348,265 @@ mod tests {
         assert!(pk::sized(&mut rf, &mut rst, &m).unwrap() >= m.sizes.len());
         for (p, sz) in &m.sizes {
             assert_eq!(rst.get(p), Some(*sz), "missing rsize for {p}");
+        }
+    }
+
+    const ACTOR_EXT: &str = ".engine__actor__ActorParam.bgyml";
+    const RED_BASE: &str = "Enemy_Bubble_Red";
+    const GREEN_BASE: &str = "Enemy_Bubble_Green";
+    const GLOBAL_PACK: &str = "Pack/AI.Global.Product.111.pack.zs";
+    const SHARED_ACTION: &str = "AI/Enemy_BubbleBase.action.root.ainb";
+    const SHARED_LAND: &str = "AI/Enemy_Bubble_Blue_LandBattle.actionseq.root.ainb";
+    const INVOKES: [&str; 2] = ["ExecuteBSAInvokeActionVerbWithArgs", "ExecuteBSASetActionVerb"];
+    const BLUE_MOVES: &[&str] = &["FrostfireSpit", "FrostfireNova"];
+    const WHITE_MOVES: &[&str] = &["PhantomBolt", "TwinRush"];
+    const FAMILY: [(&str, &str, i32, &[&str]); 6] = [
+        (RED_BASE, "JumpAttack", 114, &["MagmaSpit"]),
+        (BLUE_BASE, "BasicAttack", 112, BLUE_MOVES),
+        (GREEN_BASE, "BasicAttack", 112, &["TwinRush"]),
+        (WHITE_BASE, "BasicAttack", 112, WHITE_MOVES),
+        (BLUE, "BasicAttack", 112, BLUE_MOVES),
+        (WHITE, "BasicAttack", 112, WHITE_MOVES),
+    ];
+
+    fn shipped(enemy: &str) -> Recipe {
+        match crate::custom_enemies::IN_PLACE_RECIPES.iter().find(|(e, _)| *e == enemy) {
+            Some((_, raw)) => parse(raw).unwrap(),
+            None => recipe_for(enemy).unwrap(),
+        }
+    }
+
+    fn entry<'a>(es: &'a [Entry], name: &str) -> &'a Entry {
+        es.iter().find(|e| e.name == name).unwrap_or_else(|| panic!("no {name}"))
+    }
+
+    fn graph_of(ain: &str) -> String {
+        format!("AI/{}b", ain.rsplit('/').next().unwrap())
+    }
+
+    fn file_of(r: &str) -> String {
+        match r.strip_prefix('?') {
+            Some(path) => path.to_string(),
+            None => format!("{}.bgyml", r.strip_prefix("Work/").and_then(|p| p.strip_suffix(".gyml")).unwrap()),
+        }
+    }
+
+    fn live_graphs(es: &[Entry], enemy: &str) -> (String, Vec<String>) {
+        let actor: By = By::parse(&entry(es, &pk::actor_file(enemy)).data).unwrap();
+        let bsa: String = file_of(actor.root.get("Components").and_then(|c| c.get("BSARef")).and_then(Nd::as_str).unwrap());
+        let bsa_by: By = By::parse(&entry(es, &bsa).data).unwrap();
+        let action: String = graph_of(bsa_by.root.get("ActionSlotMainAin").and_then(Nd::as_str).unwrap());
+        let sched: String = file_of(bsa_by.root.get("SchedulerParamPath").and_then(Nd::as_str).unwrap());
+        let sched_by: By = By::parse(&entry(es, &sched).data).unwrap();
+        let mut lands: Vec<String> = Vec::new();
+        for verb in sched_by.root.get("BrainVerbs").and_then(Nd::as_arr).unwrap() {
+            let asc: String = file_of(verb.get("ActionSeqContainer").and_then(Nd::as_str).unwrap());
+            if !asc.contains("_LandBattle.") {
+                continue;
+            }
+            let asc_by: By = By::parse(&entry(es, &asc).data).unwrap();
+            for seq in asc_by.root.get("ActionSeqs").and_then(Nd::as_arr).unwrap() {
+                if let Some(ain) = seq.get("AinPath").and_then(Nd::as_str).filter(|a| a.contains("_LandBattle")) {
+                    lands.push(graph_of(ain));
+                }
+            }
+        }
+        (action, lands)
+    }
+
+    fn runs_from(a: &Ainb, top: usize, el: usize) -> bool {
+        let mut open: Vec<usize> = vec![el];
+        let mut seen: Vec<usize> = Vec::new();
+        while let Some(cur) = open.pop() {
+            if cur == top {
+                return true;
+            }
+            if !seen.contains(&cur) {
+                seen.push(cur);
+                open.extend(a.parents_of(cur).into_iter().map(|(p, _)| p));
+            }
+        }
+        false
+    }
+
+    fn live_variations(a: &Ainb, verb: i32) -> Vec<String> {
+        let top: usize = a.cmd_root("Root").unwrap();
+        let mut out: Vec<String> = INVOKES
+            .iter()
+            .flat_map(|c| a.find_els(c))
+            .filter(|&i| a.in_s32(i, "ActionVerb") == Some(verb) && runs_from(a, top, i))
+            .filter_map(|i| a.in_str(i, "ActionVerbVariation").map(str::to_string))
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    #[test]
+    fn feat_enhanced_bubbles_change_nothing_when_enhanced_is_off() {
+        let off: Layers = Layers::enhanced(false);
+        for (enemy, _, _, _) in FAMILY {
+            let r: Recipe = shipped(enemy);
+            assert_eq!(off.resolve(&r).unwrap().changes, r.changes, "{enemy}");
+            assert_eq!(r.changes.is_empty(), r.enemy == r.base, "{enemy}");
+        }
+        let Some(mut rf) = game() else { return };
+        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let plain: Vec<Recipe> = [WHITE, GREEN_BIG, BLUE].iter().map(|c| recipe_for(c).unwrap()).collect();
+        let refs: Vec<&Recipe> = plain.iter().collect();
+        let (want, _): (Made, Vec<fa::Note>) = fa::stage_many_layers(&mut rf, &|_| None, &rst, &refs, &Layers::default()).unwrap();
+        let got: Made = stage_with(&mut rf, &|_| None, &rst, &[WHITE, GREEN_BIG, BLUE], &off).unwrap();
+        assert_eq!(got.sizes, want.sizes);
+        assert_eq!(got.outs.len(), want.outs.len());
+        for (g, w) in got.outs.iter().zip(&want.outs) {
+            assert_eq!((&g.path, &g.z), (&w.path, &w.z));
+        }
+    }
+
+    #[test]
+    fn feat_enhanced_bubbles_own_private_graphs_and_clones_inherit_the_base_moves() {
+        let Some(mut rf) = game() else { return };
+        let on: Layers = Layers::enhanced(true);
+        let mut owned: Vec<String> = Vec::new();
+        for (enemy, trigger, verb, moves) in FAMILY {
+            let own: Recipe = shipped(enemy);
+            let r: Recipe = on.resolve(&own).unwrap();
+            assert_eq!(&r.changes[..own.changes.len()], own.changes.as_slice(), "{enemy} lost a baseline change");
+            assert_eq!(r.changes.len(), own.changes.len() + shipped(&r.base).enhanced.len(), "{enemy}");
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&r.base)).unwrap()).unwrap();
+            let ap: fa::Applied = fa::apply(&es, &r, &mut rf).unwrap();
+            for path in ap.own.iter().filter(|p| p.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&entry(&ap.entries, path).data).unwrap();
+                assert!(audit(&a).is_empty(), "{enemy} {path}: {:?}", audit(&a));
+            }
+            for b in es.iter().filter(|b| !b.name.ends_with(ACTOR_EXT)) {
+                assert_eq!(entry(&ap.entries, &b.name).data, b.data, "{enemy} mutated {}", b.name);
+            }
+            let (action, lands): (String, Vec<String>) = live_graphs(&ap.entries, enemy);
+            let [land] = lands.as_slice() else { panic!("{enemy} runs {lands:?}") };
+            for path in [&action, land] {
+                assert!(ap.own.contains(path), "{enemy} does not own {path}");
+                assert!(path != SHARED_ACTION && path != SHARED_LAND, "{enemy} still runs {path}");
+                assert!(!owned.contains(path), "{enemy} shares {path}");
+                owned.push(path.clone());
+            }
+            let aa: Ainb = Ainb::parse(&entry(&ap.entries, &action).data).unwrap();
+            let la: Ainb = Ainb::parse(&entry(&ap.entries, land).data).unwrap();
+            assert!(aa.cmd_root(trigger).is_some(), "{enemy} lost {trigger}");
+            for m in moves {
+                assert!(aa.cmd_root(&format!("{trigger}:{m}")).is_some(), "{enemy} missing {trigger}:{m}");
+            }
+            let mut want: Vec<String> = moves.iter().map(|m| m.to_string()).collect();
+            want.push(String::new());
+            want.sort();
+            assert_eq!(live_variations(&la, verb), want, "{enemy}");
+        }
+        assert_eq!(owned.len(), 2 * FAMILY.len());
+    }
+
+    #[test]
+    fn feat_enhanced_bubbles_stage_together_without_touching_the_global_ai_pack() {
+        let Some(mut rf) = game() else { return };
+        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let on: Layers = Layers::enhanced(true);
+        let recipes: Vec<Recipe> = FAMILY.iter().map(|(e, _, _, _)| on.resolve(&shipped(e)).unwrap()).collect();
+        let refs: Vec<&Recipe> = recipes.iter().collect();
+        let (m, _): (Made, Vec<fa::Note>) = fa::stage_many_layers(&mut rf, &|_| None, &rst, &refs, &on).unwrap();
+        assert!(!m.outs.iter().any(|o| o.path == GLOBAL_PACK));
+        for (enemy, _, _, _) in FAMILY {
+            assert_eq!(m.outs.iter().filter(|o| o.path == pk::pack_of(enemy)).count(), 1, "{enemy}");
+        }
+        let global: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL_PACK).unwrap()).unwrap();
+        for path in [SHARED_ACTION, SHARED_LAND] {
+            assert!(global.iter().any(|e| e.name == path), "{path} is not in the global pack");
+            assert!(!m.sizes.iter().any(|(p, _)| p == path), "{path} was resized");
+        }
+    }
+
+    #[test]
+    fn bug_enhanced_bubbles_hold_no_copy_of_the_blue_bubble_actor_file() {
+        let Some(mut rf) = game() else { return };
+        let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let blue_path: String = pk::actor_file(BLUE_BASE);
+        let blue_es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(BLUE_BASE)).unwrap()).unwrap();
+        let blue_raw: &[u8] = &entry(&blue_es, &blue_path).data;
+        let blue: By = By::parse(blue_raw).unwrap();
+        let over: u32 = rst.get(&blue_path).unwrap() - blue_raw.len() as u32;
+        let on: Layers = Layers::enhanced(true);
+        let recipes: Vec<Recipe> = FAMILY.iter().map(|(e, _, _, _)| on.resolve(&shipped(e)).unwrap()).collect();
+        let refs: Vec<&Recipe> = recipes.iter().collect();
+        let (m, _): (Made, Vec<fa::Note>) = fa::stage_many_layers(&mut rf, &|_| None, &rst, &refs, &on).unwrap();
+        pk::sized(&mut rf, &mut rst, &m).unwrap();
+        for enemy in [GREEN_BASE, WHITE_BASE, BLUE, WHITE] {
+            let own: String = pk::actor_file(enemy);
+            let out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(enemy)).unwrap();
+            let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+            let actors: Vec<&str> = es.iter().map(|e| e.name.as_str()).filter(|n| n.ends_with(ACTOR_EXT)).collect();
+            assert_eq!(actors, [own.as_str()], "{enemy}");
+            let raw: &[u8] = &entry(&es, &own).data;
+            let actor: By = By::parse(raw).unwrap();
+            assert_eq!(actor.root.get("$parent"), None, "{enemy}");
+            let comps: &Nd = actor.root.get("Components").unwrap();
+            let Some(Nd::Map(rows)) = blue.root.get("Components") else { panic!("no Components in {blue_path}") };
+            for (k, _) in rows {
+                assert!(comps.get(k).is_some(), "{enemy} lost {k}");
+            }
+            for k in ["ASRef", "AnimationRef", "PhysicsRef"] {
+                assert!(comps.get(k).is_some(), "{enemy} has no {k}");
+            }
+            let size: u32 = rst.get(&own).unwrap();
+            println!("{enemy}: file {} size {size} blue overhead {over}", raw.len());
+            assert!(size >= raw.len() as u32 + over, "{enemy}: {size} for {} bytes", raw.len());
+        }
+    }
+
+    #[test]
+    fn bug_custom_bubbles_use_blue_wander_instead_of_white_hover_spin() {
+        let Some(mut rf) = game() else { return };
+        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        for layers in [Layers::default(), Layers::enhanced(true)] {
+            let m: Made = stage_with(&mut rf, &|_| None, &rst, &[WHITE, GREEN_BIG], &layers).unwrap();
+            assert!(m.grown.is_empty(), "unexpected grown vanilla files: {:?}", m.grown);
+            for (base, enemy) in [(WHITE_BASE, WHITE), (GREEN_BIG_BASE, GREEN_BIG)] {
+                let out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(enemy)).unwrap();
+                let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+                let asc: String = wander_asc_file(enemy);
+                let sched: By = By::parse(&entry(&es, &sched_file(enemy)).data).unwrap();
+                let verbs: &[Nd] = sched.root.get("BrainVerbs").and_then(Nd::as_arr).unwrap();
+                let wander: &Nd = verbs.iter().find(|v| verb_id(v) == Some(WANDER_VERB)).unwrap();
+                assert_eq!(wander.get("ActionSeqContainer").and_then(Nd::as_str), Some(pk::work(&asc).as_str()), "{enemy}");
+                let asc_by: By = By::parse(&entry(&es, &asc).data).unwrap();
+                let seqs: &[Nd] = asc_by.root.get("ActionSeqs").and_then(Nd::as_arr).unwrap();
+                let ains: Vec<&str> = seqs.iter().filter_map(|s| s.get("AinPath").and_then(Nd::as_str)).collect();
+                assert!(ains.contains(&SRC_BLUE_WANDER_AIN), "{enemy} runs {ains:?}");
+                assert!(!ains.contains(&SRC_WHITE_WANDER_AIN), "{enemy} runs {ains:?}");
+                let a: Ainb = Ainb::parse(&entry(&es, BLUE_WANDER_AIN).data).unwrap();
+                assert!(audit(&a).is_empty(), "{enemy}: {:?}", audit(&a));
+                assert!(m.sizes.iter().any(|(p, _)| p == &asc), "{enemy} has no size for {asc}");
+                let vanilla: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(base)).unwrap()).unwrap();
+                for b in vanilla.iter().filter(|b| !b.name.ends_with(ACTOR_EXT)) {
+                    assert_eq!(entry(&es, &b.name).data, b.data, "{enemy} mutated {}", b.name);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn feat_enhanced_bubbles_only_name_animations_the_bubbles_have() {
+        let Some(mut rf) = game() else { return };
+        for asb in ["AS/Enemy_BubbleBase.root.asb.zs", "AS/Enemy_Bubble_Green.root.asb.zs"] {
+            let raw: Vec<u8> = rf.read_zs(asb).unwrap();
+            for enemy in [RED_BASE, BLUE_BASE, GREEN_BASE, WHITE_BASE] {
+                for card in &shipped(enemy).enhanced {
+                    for key in ["charge_as", "tell_as", "gap_as", "recover_as"] {
+                        let Some(clip) = card.get("values").and_then(|v| v.get(key)).and_then(crate::json::Json::as_str) else {
+                            continue;
+                        };
+                        let name: Vec<u8> = format!("\0{clip}\0").into_bytes();
+                        assert!(raw.windows(name.len()).any(|w| w == name.as_slice()), "{enemy} {key} {clip} is not in {asb}");
+                    }
+                }
+            }
         }
     }
 }
