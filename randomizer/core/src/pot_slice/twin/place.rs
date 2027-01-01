@@ -203,7 +203,7 @@ pub fn group(y: &mut Byml, hash: u64, module: &str, members: &[(String, u64)]) -
     Ok(())
 }
 
-fn ref_hash(n: &Node) -> Option<u64> {
+pub(crate) fn ref_hash(n: &Node) -> Option<u64> {
     match n {
         Node::U64(v) => Some(*v),
         Node::I64(v) => Some(*v as u64),

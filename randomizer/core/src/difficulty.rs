@@ -1,5 +1,6 @@
 pub mod ambush;
 pub mod armos_statues;
+pub(crate) mod arrival_twins;
 pub mod banc_rails;
 pub mod boulders;
 pub mod child_dmt;
@@ -975,6 +976,9 @@ pub(crate) fn stage_planned_holders(rf: &mut Romfs, o: &Opts, have: Have, seed: 
     if o.mix.on() || !plando.is_empty() {
         step(rf, &mut outs, have, crate::custom_enemies::mad_scrub::stage)?;
     }
+    if o.mix.on() || !plando.is_empty() || matches!(o.respawn, respawn::Mode::Never | respawn::Mode::OnDefeat) || !holders.is_empty() {
+        step(rf, &mut outs, have, arrival_twins::stage)?;
+    }
     if o.mix.on() && armos_statues::allowed(o.groups.as_deref()) {
         step(rf, &mut outs, have, |rf, have| armos_statues::stage(rf, have, seed, soul_mode))?;
     }
@@ -1087,7 +1091,7 @@ pub fn worked_mode(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &s
 pub(crate) fn worked_holders(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], soul_mode: crate::enemy_souls::Mode, holders: &BM<String, bool>, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
     let mut notes: Vec<String> = Vec::new();
     let mut gates: bool = false;
-    if !o.any() && plando.is_empty() && !soul_mode.on() {
+    if !o.any() && plando.is_empty() && !soul_mode.on() && holders.is_empty() {
         return Ok((notes, gates));
     }
     let root: std::path::PathBuf = pk.work.join("romfs");
@@ -2185,7 +2189,7 @@ mod tests {
         assert_eq!(only.len(), respawn::TABLES.len());
         assert!(only.iter().all(|x| x.path.starts_with(respawn::DIR) && x.new > x.old && x.z == respawn::always(&rf.read(&x.path).unwrap()).unwrap()));
         let never: Vec<Out> = stage(&mut rf, &Opts { respawn: respawn::Mode::Never, ..Opts::default() }, &none, "seed").unwrap();
-        assert_eq!(never.len(), respawn::ALWAYS_TABLES.len() + 1);
+        assert_eq!(never.len(), respawn::ALWAYS_TABLES.len() + 1 + arrival_twins::stage(&mut rf, &none).unwrap().len());
         assert!(never.iter().any(|x| x.path == crate::chest_slot::LIST));
         for m in ambush::MAPS {
             at(&ambush::file(m, "Static"));
