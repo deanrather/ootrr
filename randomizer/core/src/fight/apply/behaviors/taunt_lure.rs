@@ -193,7 +193,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     };
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing action root graph"))?;
     let body: usize = match prompt {
-        Some(module) => private_module_step(a, root, &format!("{seed} prompt"), &module)?,
+        Some(module) => private_module_step(a, root, &[], &format!("{seed} prompt"), &module)?,
         None => root,
     };
     capped_command(a, &taunt, body, lure.frames, &seed)?;

@@ -1,6 +1,7 @@
 mod action_cap;
 mod advanced;
 mod anubis;
+mod armos;
 mod arrow_dodge;
 mod attack_ward;
 mod back_walk;
@@ -395,6 +396,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     anubis::RITES,
     retreat::CARD,
     creep::CARD,
+    armos::CARD,
     BehaviorCardDef {
         id: "gohma_claw_windup",
         name: "Gohma Claw Windup",
@@ -928,6 +930,10 @@ pub const CARDS: &[BehaviorCardDef] = &[
     tailpasaran::CARD,
 ];
 
+pub(crate) fn card_donor(card: &str) -> Option<String> {
+    (card == armos::CARD.id).then(armos::donor_pack)
+}
+
 pub fn catalog() -> &'static [BehaviorCardDef] {
     CARDS
 }
@@ -960,7 +966,7 @@ pub fn category_of(id: &str) -> &'static str {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
         "Movement & Terrain"
-    } else if id == "feint" || id == "selector_row" || id == "taunt_lure" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id == "weapon_vfx" || id == "retreat_on_hit" || id == "spike_arsenal" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
+    } else if id == "feint" || id == "selector_row" || id == "taunt_lure" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id == "weapon_vfx" || id == "retreat_on_hit" || id == "spike_arsenal" || id == "armos_tactics" || id == "no_reaction_actions" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
     } else if id.contains("boss") || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
         "Boss & Miniboss"
@@ -1130,6 +1136,7 @@ pub(super) fn apply(
         "anubis_rites" => anubis::apply_rites(base_pack, rf, n, st, at, values),
         "retreat_on_hit" => retreat::apply(base_pack, rf, n, st, at, values),
         "creep_attack" => creep::apply(base_pack, rf, n, st, at, values),
+        "armos_tactics" => armos::apply(base_pack, rf, n, st, at, values),
         "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
             let refuse = |why: &str| Refusal::new(Kind::BadValue, why.to_string()).at_change(at).at_card(card);
             if n.base != gohma::BASE {
@@ -4152,7 +4159,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 97);
+        assert_eq!(all.len(), 98);
         assert_eq!(find("attack_ward").unwrap().params.len(), 6);
         assert_eq!(category_of("attack_ward"), "Combat & Attacks");
         assert_eq!(find("spike_arsenal").unwrap().params.len(), 18);
@@ -4167,6 +4174,7 @@ mod tests {
         assert_eq!(category_of("ground_field"), "Combat & Attacks");
         assert_eq!(find("overhead_strike").unwrap().params.len(), 21);
         assert_eq!(category_of("overhead_strike"), "Combat & Attacks");
+        assert_eq!(find("armos_tactics").unwrap().params.len(), 12);
         assert_eq!(find("arrow_dodge").unwrap().params.len(), 3);
         assert_eq!(find("selector_row").unwrap().params.len(), 9);
         assert_eq!(find("taunt_lure").unwrap().params.len(), 9);

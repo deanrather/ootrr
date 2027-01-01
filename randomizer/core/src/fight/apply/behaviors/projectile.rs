@@ -767,6 +767,28 @@ mod tests {
         assert!(apply_recipe(&es, &recipe_v2("Enemy_Keese_Fire", "Enemy_Keese_Fire", vec![first, second]), &mut rf).is_err());
     }
 
+    const WALK: &str = "AI/Amos.action.walk.module.ainb";
+    const JUMP: &str = "Amos.action.walk.module";
+    const FACE: &str = "ExecutePhysicsSetForwardDir";
+    const ARMOS: &[(&str, &str)] = &[
+        ("Enemy_Amos", include_str!("../../../../../../data/behaviors/Enemy_Amos.json")),
+        ("Enemy_Amos_AlwaysRespawn", include_str!("../../../../../../data/behaviors/Enemy_Amos_AlwaysRespawn.json")),
+    ];
+
+    fn armos_root(ap: &Applied) -> Ainb {
+        let mut found: Option<Ainb> = None;
+        for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            let errs: Vec<String> = audit(&a);
+            assert!(errs.is_empty(), "{}: {errs:?}", e.name);
+            if a.cmd_root("BasicAttack:QuakeSlam").is_some() {
+                assert!(found.is_none(), "{}", e.name);
+                found = Some(a);
+            }
+        }
+        found.unwrap()
+    }
+
     fn armos_card(rf: &mut Romfs, card: &str, extra: &[(&str, J)]) -> Result<Applied, Fail> {
         let es: Vec<Entry> = pack_of(rf, "Enemy_Amos");
         let mut values: Vec<(String, J)> = vec![("trigger".to_string(), J::from("BasicAttack")), ("variation".to_string(), J::from("Test"))];
@@ -783,6 +805,200 @@ mod tests {
 
     fn move_distances(a: &Ainb) -> Vec<f32> {
         (0..a.els.len()).filter_map(|i| a.prop_f32(i, "MoveDistance")).collect()
+    }
+
+    #[test]
+    fn feat_armos_recipes_build_quake_recoil_and_sky_moves_without_a_slide() {
+        let Some(mut rf) = romfs() else { return };
+        for &(enemy, text) in ARMOS {
+            let raw: Recipe = crate::fight::recipe::parse(text).unwrap();
+            assert_eq!((raw.enemy.as_str(), raw.base.as_str()), (enemy, enemy));
+            let r: Recipe = raw.resolve_layers(None, true, false, &[]).unwrap();
+            let es: Vec<Entry> = pack_of(&mut rf, enemy);
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            assert!(ap.notes.is_empty(), "{enemy}: {:?}", ap.notes);
+            let packs: Vec<&str> = ap.extra_packs.iter().map(|p| p.actor.as_str()).collect();
+            assert_eq!(packs, vec![format!("Enemy_MoblinClub_ShockWave_{enemy}_Ootrr")]);
+            let a: Ainb = armos_root(&ap);
+            for cmd in ["SkyCombo", "RecoilSlam", "QuakeSlam"] {
+                assert!(a.cmd_root(&format!("BasicAttack:{cmd}")).is_some(), "{enemy} {cmd}");
+            }
+            assert!(a.find_els(FACE).is_empty(), "{enemy}");
+
+            let state: usize = a.cmd_root("BasicAttack:QuakeSlam").unwrap();
+            let steps: Vec<usize> = kids(&a, kids(&a, state)[1]);
+            assert_eq!(steps.len(), 3, "{enemy}");
+            assert_wake_cue(&a, steps[0]);
+            let hop: Vec<usize> = kids(&a, steps[1]);
+            assert_eq!(hop.len(), 2, "{enemy}");
+            let slam: usize = module_call(&a, hop[0]);
+            assert_eq!(a.el_name(slam), JUMP, "the hop must be the plain slam and not the dispatch gate");
+            assert_eq!(a.prop_f32(slam, "CurvePlayFrame"), Some(42.0));
+            assert_eq!(a.prop_f32(slam, "JumpBaseHeight"), Some(1.7));
+            let fire: Vec<usize> = kids(&a, hop[1]);
+            assert_eq!(fire.len(), 4, "{enemy}");
+            assert_landing(&a, fire[0], 10.0);
+            assert_eq!(a.el_name(fire[1]), PREPARE);
+            assert_eq!(a.prop_bool(fire[1], "IsSuccessOnPrepare"), Some(true));
+            assert_eq!(a.el_name(fire[2]), SHOOT);
+            assert_eq!(a.find_els(SHOOT), vec![fire[2]]);
+            assert_eq!(a.el_name(fire[3]), IDLE, "the fire branch must stay busy or it ends the hop early");
+
+            let sky: Vec<usize> = kids(&a, a.cmd_root("BasicAttack:SkyCombo").unwrap());
+            assert_eq!(sky.len(), 5, "{enemy}");
+            assert_wake_cue(&a, sky[0]);
+            let recoil: Vec<usize> = kids(&a, a.cmd_root("BasicAttack:RecoilSlam").unwrap());
+            assert_eq!(recoil.len(), 5, "{enemy}");
+            assert_wake_cue(&a, recoil[0]);
+            assert_eq!(a.find_els("OneShotASPlay").into_iter().filter(|&i| a.prop_str(i, "ASCommand") == Some("MaterialAnim_Awake")).count(), 4, "{enemy}");
+            let clone: String = format!("{AI_DIR}{}.ainb", a.el_name(module_call(&a, recoil[1])));
+            assert_ne!(clone, WALK);
+            assert!(files(&a).contains(&file(&clone)), "{enemy}");
+            let reversed: &Entry = ap.entries.iter().find(|e| e.name == clone).unwrap();
+            assert_eq!(move_distances(&Ainb::parse(&reversed.data).unwrap()), vec![-0.7]);
+            assert_eq!(a.el_name(module_call(&a, recoil[3])), JUMP);
+            let vanilla: &Entry = es.iter().find(|e| e.name == WALK).unwrap();
+            let kept: &Entry = ap.entries.iter().find(|e| e.name == WALK).unwrap();
+            assert_eq!(kept.data, vanilla.data, "{enemy}");
+            let flee: String = format!("{AI_DIR}{}.ainb", a.el_name(module_call(&a, kids(&a, a.cmd_root("BasicAttack:BombFlee").unwrap())[0])));
+            for e in ap.entries.iter().filter(|e| e.name != clone && e.name != flee && e.name.ends_with(".ainb")) {
+                assert!(move_distances(&Ainb::parse(&e.data).unwrap()).iter().all(|d| *d >= 0.0), "{}", e.name);
+            }
+        }
+    }
+
+    fn assert_wake_cue(a: &Ainb, step: usize) {
+        let parts: Vec<usize> = kids(a, step);
+        assert_eq!(parts.len(), 2);
+        let body: Vec<usize> = kids(a, parts[0]);
+        assert_eq!(a.prop_f32(body[0], "BaseFrameTime"), Some(14.0));
+        assert_eq!(a.prop_str(body[1], "ASCommand"), Some("Wait"));
+        assert_cue_play(a, parts[1]);
+    }
+
+    fn source(a: &Ainb, el: usize, k: usize, name: &str) -> usize {
+        usize::try_from(a.input(k, a.find_in(el, k, name).unwrap()).unwrap().src).unwrap()
+    }
+
+    fn number(a: &Ainb, el: usize, name: &str) -> f32 {
+        let v: Vec<u8> = a.input(2, a.find_in(el, 2, name).unwrap()).unwrap().val;
+        f32::from_le_bytes([v[0], v[1], v[2], v[3]])
+    }
+
+    fn gate(a: &Ainb, el: usize) -> (usize, usize, usize) {
+        assert_eq!(a.el_type(el), hook::SWITCH);
+        assert_eq!(a.prop_bool(el, "IsNoSelectWhenChildBusy"), Some(true), "a gate must not change its mind during a move");
+        let branches: Vec<usize> = kids(a, el);
+        assert_eq!(branches.len(), 2);
+        (source(a, el, BOOL, "Input"), branches[0], branches[1])
+    }
+
+    #[test]
+    fn feat_armos_tactics_gates_bomb_flee_then_long_jump_then_the_random_pool() {
+        let Some(mut rf) = romfs() else { return };
+        for &(enemy, text) in ARMOS {
+            let r: Recipe = crate::fight::recipe::parse(text).unwrap().resolve_layers(None, true, false, &[]).unwrap();
+            let es: Vec<Entry> = pack_of(&mut rf, enemy);
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            let a: Ainb = armos_root(&ap);
+            let root = |cmd: &str| -> usize { a.cmd_root(&format!("BasicAttack:{cmd}")).unwrap() };
+            let own = |call: usize| -> Ainb {
+                let path: String = format!("{AI_DIR}{}.ainb", a.el_name(call));
+                assert!(files(&a).contains(&file(&path)), "{path}");
+                assert!(ap.own.contains(&path), "{path}");
+                Ainb::parse(&find_entry(&ap.entries, &path).unwrap().data).unwrap()
+            };
+
+            let (scared, flee, rest): (usize, usize, usize) = gate(&a, a.cmd_root("BasicAttack").unwrap());
+            assert_eq!(flee, root("BombFlee"), "{enemy}: the bomb check comes first");
+            let (far, jump, mut pool): (usize, usize, usize) = gate(&a, rest);
+            assert_eq!(jump, root("LongJump"), "{enemy}: the distance check comes second");
+            for (cmd, chance) in [("QuakeSlam", 0.3), ("RecoilSlam", 0.3), ("SkyCombo", 0.4)] {
+                let (roll, hit, miss): (usize, usize, usize) = gate(&a, pool);
+                assert_eq!(hit, root(cmd), "{enemy} {cmd}");
+                assert!((number(&a, roll, "TrueProbability") - chance).abs() < 1e-6, "{enemy} {cmd}");
+                pool = miss;
+            }
+            let vanilla: Ainb = Ainb::parse(&find_entry(&es, "AI/Enemy_Amos.action.root.ainb").unwrap().data).unwrap();
+            assert_eq!(pool, vanilla.cmd_root("BasicAttack").unwrap(), "{enemy}: the plain hop is what is left");
+
+            let bomb: usize = source(&a, scared, BOOL, "ValueA");
+            let roll: usize = source(&a, scared, BOOL, "ValueB");
+            assert_eq!(a.prop_bool(roll, "OutputOnlyOnEnter"), Some(true));
+            assert_eq!(number(&a, roll, "TrueProbability"), 0.5);
+            let sight: Ainb = own(bomb);
+            let angle: usize = sight.find_els("QueryPerceptionFilterConditionAngle")[0];
+            assert_eq!(number(&sight, angle, "AngleDeg"), 180.0);
+            assert_eq!(sight.in_s32(sight.find_els("QueryPerceptionMakePerceiveDataList")[0], "PerceptionSenseType"), Some(1));
+            assert_eq!(sight.in_str(sight.find_els("QueryPerceptionFilterConditionIActorTag")[0], "Tag"), Some("Bomb"));
+            let report: usize = (0..sight.els.len()).find(|&i| sight.prop_str(i, "Name") == Some("IsPercepted")).unwrap();
+            let threat: usize = source(&sight, report, BOOL, "IsValid");
+            assert_eq!(sight.el_name(source(&sight, threat, BOOL, "ValueA")), "QueryPerceptionFilter");
+            let near: usize = source(&sight, threat, BOOL, "ValueB");
+            assert_eq!(number(&sight, near, "F32Base"), 4.5);
+            let range: usize = source(&sight, near, 2, "F32");
+            assert_eq!(sight.el_name(source(&sight, range, VEC3, "TargetPosition")), "QueryGetPositionFromPerceptionData");
+            let output: usize = (0..sight.els.len()).find(|&i| sight.prop_str(i, "Name") == Some("BombDirection")).unwrap();
+            let pick: usize = source(&sight, output, VEC3, "Vector");
+            assert_eq!(source(&sight, pick, VEC3, "A"), range);
+
+            assert_eq!(number(&a, far, "F32"), 3.5);
+            let reach: usize = source(&a, far, 2, "F32Base");
+            assert_eq!(a.el_name(source(&a, reach, VEC3, "TargetPosition")), "QueryTargetGetTargetInfoActor");
+
+            let steps: Vec<usize> = kids(&a, jump);
+            assert_eq!(steps.len(), 3, "{enemy}");
+            assert_wake_cue(&a, steps[0]);
+            let leap: usize = module_call(&a, steps[1]);
+            assert_eq!((a.prop_f32(leap, "CurvePlayFrame"), a.prop_f32(leap, "JumpBaseHeight")), (Some(34.0), Some(1.1)));
+            assert_eq!(move_distances(&own(leap)), vec![4.0]);
+            assert_eq!(a.prop_f32(kids(&a, steps[2])[0], "BaseFrameTime"), Some(48.0));
+
+            let steps: Vec<usize> = kids(&a, flee);
+            assert_eq!(steps.len(), 2, "{enemy}");
+            let back: usize = module_call(&a, steps[0]);
+            assert_eq!((a.prop_f32(back, "CurvePlayFrame"), a.prop_f32(back, "JumpBaseHeight")), (Some(24.0), Some(0.7)));
+            assert_eq!(a.prop_f32(kids(&a, steps[1])[0], "BaseFrameTime"), Some(12.0));
+            let hop: Ainb = own(back);
+            assert_eq!(move_distances(&hop), vec![-2.2]);
+            let drive: usize = hop.find_els("ExecuteAmosJumpAction.module")[0];
+            assert_eq!(hop.input(BOOL, hop.find_in(drive, BOOL, "IsOverwriteTargetDir").unwrap()).unwrap().val, hook::flag(true));
+            let steer: usize = source(&hop, drive, VEC3, "OverwriteTargetDir");
+            assert_eq!(hop.el_name(steer), a.el_name(bomb), "the hop and the gate must watch the same bomb");
+            assert!(files(&hop).contains(&format!("{}.ainb", a.el_name(bomb)).as_str()));
+        }
+        assert!(crate::custom_enemies::donor_sources().contains(&pk::pack_of("Enemy_MiddleBoss_DarkLink")));
+    }
+
+    #[test]
+    fn feat_armos_tactics_refuses_bad_values_and_a_second_card() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Amos");
+        let named = |id: &str, values: Vec<(String, J)>| -> Change { Change::Behavior { id: id.to_string(), card: "armos_tactics".to_string(), values } };
+        let card = |values: Vec<(String, J)>| -> Change { named("tactics", values) };
+        for (key, v, why) in [
+            ("long_jump_dist", J::Num(0.5), "long_jump_dist"),
+            ("long_jump_frames", J::Int(91), "long_jump_frames"),
+            ("bomb_flee_chance", J::Int(101), "bomb_flee_chance"),
+            ("bomb_flee_dist", J::Num(-2.2), "bomb_flee_dist"),
+            ("lead_frames", J::Int(61), "0 to 60"),
+            ("trigger", J::from("Missing"), "no Missing action"),
+            ("trigger", J::from("Wait"), "hop"),
+        ] {
+            match apply_recipe(&es, &recipe_v2("Enemy_Amos", "Enemy_Amos", vec![card(vec![(key.to_string(), v)])]), &mut rf) {
+                Err(Fail::Refused(e)) => assert!(e.text.contains(why), "{key}: {}", e.text),
+                Err(_) => panic!("{key} failed without a refusal"),
+                Ok(_) => panic!("{key} was accepted"),
+            }
+        }
+        let twice: String = apply_recipe(&es, &recipe_v2("Enemy_Amos", "Enemy_Amos", vec![card(Vec::new()), named("again", Vec::new())]), &mut rf).err().unwrap().to_string();
+        assert!(twice.contains("already exists"), "{twice}");
+    }
+
+    #[test]
+    fn feat_both_armos_recipes_hold_the_same_values() {
+        let plain: String = ARMOS[1].1.replace("Enemy_Amos_AlwaysRespawn", "Enemy_Amos");
+        assert_eq!(ARMOS[0].1, plain);
     }
 
     #[test]
@@ -1052,7 +1268,6 @@ mod tests {
             assert!(why.contains(donor) && why.contains("on request"), "{why}");
         }
     }
-
     #[test]
     fn feat_flight_retreat_and_orbit_chain_steps_audit_clean() {
         let Some(mut rf) = romfs() else { return };

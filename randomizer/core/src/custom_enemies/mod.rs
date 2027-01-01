@@ -300,6 +300,7 @@ pub fn donor_sources() -> Vec<String> {
                 }
                 out.push(crate::difficulty::elink::FILE.to_string());
             }
+            out.extend(c.get("card").and_then(|v| v.as_str()).and_then(crate::fight::apply::behaviors::card_donor));
             let Some(values) = c.get("values") else { continue };
             for key in ["donor_actor", "donor_projectile"] {
                 out.extend(values.get(key).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(pack::pack_of));
