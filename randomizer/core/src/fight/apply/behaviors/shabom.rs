@@ -25,10 +25,8 @@ const APPEAR: &str = "Appear";
 const MOVING: &str = "Move";
 const RESTING: &str = "Wait";
 const SPIT_SLOT: &str = "BubbleSpit";
-const DART_SLOT: &str = "PressureDart";
 const SPIT_DONOR: (&str, &str) = ("Enemy_Octorok", "Octorok_Bullet");
-const DART_DONOR: (&str, &str) = ("Enemy_SkullKid", "SkullKid_Bullet");
-pub(crate) const DONORS: [&str; 4] = [SPIT_DONOR.0, SPIT_DONOR.1, DART_DONOR.0, DART_DONOR.1];
+pub(crate) const DONORS: [&str; 2] = [SPIT_DONOR.0, SPIT_DONOR.1];
 const BOOL_IN: usize = 1;
 const F32_IN: usize = 2;
 const CHILDREN: usize = 2;
@@ -58,17 +56,15 @@ const fn speed(key: &'static str, title: &'static str, v: f32, note: &'static st
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     id: "shabom_antics",
     name: "Shabom Antics",
-    summary: "Give a Shabom a swelling dash, two shots, a counter-shot after it bounces off a shield, and a faster rebound off walls and floors.",
+    summary: "Give a Shabom a swelling dash, a reflectable spit shot, a counter-shot after it bounces off a shield, and a faster rebound off walls and floors.",
     params: &[
         frames("base_frames", "Attack delay", 150.0, "30 to 1200 frames between attacks."),
         frames("random_frames", "Extra random delay", 90.0, "0 to 600 random frames added to each attack delay."),
-        chance("surge_chance", "Surge chance", 40, "0 to 100 chance to dash when the delay ends. 0 turns it off. Up close, the chance of each shot that is out of range is added to it."),
-        chance("spit_chance", "Spit chance", 35, "0 to 100 chance to shoot the slow pellet when the delay ends."),
-        chance("dart_chance", "Dart chance", 25, "0 to 100 chance to shoot the fast dart when the delay ends. The three chances add up to 100 at most."),
+        chance("surge_chance", "Surge chance", 50, "0 to 100 chance to dash when the delay ends. 0 turns it off. Up close, the spit chance is added to it."),
+        chance("spit_chance", "Spit chance", 50, "0 to 100 chance to shoot the pellet when the delay ends. Surge and spit chances add up to 100 at most."),
         chance("rebound_chance", "Counter-shot chance", 75, "0 to 100 chance to shoot the pellet after bouncing off a shield."),
         metres("min_spit_distance", "Nearest spit", 4.0, "0 or more metres to the player."),
-        metres("min_dart_distance", "Nearest dart", 4.5, "0 or more metres to the player."),
-        metres("max_ranged_distance", "Farthest shot", 16.0, "More than both nearest distances, up to 60 metres."),
+        metres("max_ranged_distance", "Farthest shot", 16.0, "More than the nearest spit distance, up to 60 metres."),
         frames("swell_frames", "Swell length", 36.0, "22 to 120 frames of swelling before the dash or a shot."),
         speed("swell_speed", "Swell speed", 0.5, "0 to 10 metres a second while swelling."),
         frames("surge_frames", "Surge length", 90.0, "1 to 300 frames of dashing."),
@@ -79,7 +75,6 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         frames("shot_recovery_frames", "Opening after a shot", 45.0, "1 to 240 frames."),
         speed("shot_recovery_speed", "Speed after a shot", 0.7, "0 to 10 metres a second."),
         speed("spit_speed", "Spit speed", 14.0, "1 to 40 metres a second."),
-        speed("dart_speed", "Dart speed", 18.0, "1 to 40 metres a second."),
         ParamDef { key: "damage", title: "Shot damage", unit: Unit::None, ty: Type::S32, default: ParamDefault::S32(2), tried: Tried::No, choices: &[], note: "1 to 80. 4 is one heart." },
         metres("muzzle_y", "Muzzle height offset", 0.3, "0 to 1 metres above the middle of the bubble, so a shot clears the floor. A shot flies level with its own height above the player's feet."),
         frames("rebound_tell_frames", "Counter-shot swell length", 30.0, "22 to 120 frames of swelling before the counter-shot."),
@@ -88,7 +83,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         speed("ricochet_speed", "Ricochet speed", 2.6, "0 to 10 metres a second."),
         metres("ricochet_jump", "Ricochet bounce height", 2.5, "0 to 6 metres."),
     ],
-    heap_extra: 0x30000,
+    heap_extra: 0x20000,
 };
 
 struct Flags {
@@ -274,18 +269,14 @@ fn phase(a: &mut Ainb, seed: &str, p: &Phase, extra: &[usize]) -> Res<usize> {
 
 fn drop_held(a: &mut Ainb, seed: &str) -> Res<usize> {
     let held: usize = a.add_node(&Spec::query(HAS_PREPARED, &format!("{seed} held")).out(BOOL_IN, "HasPreparedActor").spare_ptr("ActorNameHash", U32_PTR))?;
-    let mut sleeps: Vec<usize> = Vec::new();
-    for slot in [SPIT_SLOT, DART_SLOT] {
-        let name: Vec<u8> = a.pool.add(slot).to_le_bytes().to_vec();
-        sleeps.push(a.add_node(
-            &Spec::node(REQUEST_SLEEP, &format!("{seed} {slot}"))
-                .prop(1, "ExecuteEveryFrame", hook::flag(false))
-                .idle(0, "Index", s32_le(0))
-                .constant(3, "ActorName", name)
-                .idle_ptr("ActorNameHash", U32_PTR),
-        )?);
-    }
-    let sleep: usize = all(a, &format!("{seed} sleep"), &sleeps)?;
+    let name: Vec<u8> = a.pool.add(SPIT_SLOT).to_le_bytes().to_vec();
+    let sleep: usize = a.add_node(
+        &Spec::node(REQUEST_SLEEP, &format!("{seed} {SPIT_SLOT}"))
+            .prop(1, "ExecuteEveryFrame", hook::flag(false))
+            .idle(0, "Index", s32_le(0))
+            .constant(3, "ActorName", name)
+            .idle_ptr("ActorNameHash", U32_PTR),
+    )?;
     let none: usize = leaf(a, &format!("{seed} none"), IDLE)?;
     a.add_node(&hook::switch(seed, held, sleep, none))
 }
@@ -382,7 +373,7 @@ fn when_bounced(a: &mut Ainb, seed: &str, mover: usize, shielded: bool) -> Res<u
 
 struct Ranges {
     surge: (i32, usize),
-    shots: [(i32, f32, usize); 2],
+    spit: (i32, f32, usize),
     far: f32,
 }
 
@@ -391,18 +382,17 @@ fn choose(a: &mut Ainb, seed: &str, r: &Ranges) -> Res<usize> {
     let gap: usize = to_player(a, &format!("{seed} gap"))?;
     let zone = |a: &mut Ainb, from: f32| -> Res<usize> {
         let mut picks: Vec<(i32, usize)> = vec![r.surge];
-        for &(weight, near, node) in &r.shots {
-            if near <= from && from < r.far {
-                picks.push((weight, node));
-            } else if from < r.far && r.surge.0 > 0 {
-                picks[0].0 += weight;
-            }
+        let (weight, near, node): (i32, f32, usize) = r.spit;
+        if near <= from && from < r.far {
+            picks.push((weight, node));
+        } else if from < r.far && r.surge.0 > 0 {
+            picks[0].0 += weight;
         }
         roll(a, &format!("{seed} from {from}"), &picks, pass)
     };
-    let (near, mid): (f32, f32) = (r.shots[0].1.min(r.shots[1].1), r.shots[0].1.max(r.shots[1].1));
+    let near: f32 = r.spit.1;
     let mut next: usize = zone(a, r.far)?;
-    for (from, to) in [(mid, r.far), (near, mid), (0.0, near)] {
+    for (from, to) in [(near, r.far), (0.0, near)] {
         if from >= to {
             continue;
         }
@@ -476,15 +466,15 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     };
     let delay: f32 = num("base_frames", 30.0, 1200.0)?;
     let jitter: f32 = num("random_frames", 0.0, 600.0)?;
-    let [surge_w, spit_w, dart_w, rebound_w]: [i32; 4] =
-        [int("surge_chance", 0, 100)?, int("spit_chance", 0, 100)?, int("dart_chance", 0, 100)?, int("rebound_chance", 0, 100)?];
-    if surge_w + spit_w + dart_w > 100 {
-        return Err(refuse("surge_chance, spit_chance and dart_chance add up to more than 100".to_string()));
+    let [surge_w, spit_w, rebound_w]: [i32; 3] =
+        [int("surge_chance", 0, 100)?, int("spit_chance", 0, 100)?, int("rebound_chance", 0, 100)?];
+    if surge_w + spit_w > 100 {
+        return Err(refuse("surge_chance and spit_chance add up to more than 100".to_string()));
     }
     let far: f32 = num("max_ranged_distance", 0.0, 60.0)?;
-    let [spit_near, dart_near]: [f32; 2] = [num("min_spit_distance", 0.0, 60.0)?, num("min_dart_distance", 0.0, 60.0)?];
-    if spit_near >= far || dart_near >= far {
-        return Err(refuse("max_ranged_distance must be more than both nearest distances".to_string()));
+    let spit_near: f32 = num("min_spit_distance", 0.0, 60.0)?;
+    if spit_near >= far {
+        return Err(refuse("max_ranged_distance must be more than min_spit_distance".to_string()));
     }
     let tune: Tune = Tune {
         base: base_pace(es)?,
@@ -498,7 +488,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         lift: num("muzzle_y", 0.0, 1.0)?,
     };
     let shot_rest: f32 = num("shot_recovery_frames", 1.0, 240.0)?;
-    let [spit_speed, dart_speed]: [f32; 2] = [num("spit_speed", 1.0, 40.0)?, num("dart_speed", 1.0, 40.0)?];
+    let spit_speed: f32 = num("spit_speed", 1.0, 40.0)?;
     let damage: i32 = int("damage", 1, 80)?;
     let counter_tell: f32 = num("rebound_tell_frames", MIN_TELL, 120.0)?;
     let counter_rest: f32 = num("rebound_recovery_frames", 1.0, 240.0)?;
@@ -506,11 +496,9 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let kick_pace: Pace = Pace { speed: num("ricochet_speed", 0.0, 10.0)?, jump: num("ricochet_jump", 0.0, 6.0)? };
 
     let brain: String = own_brain(&CARD, es, n, st, at)?;
-    for ((donor, projectile), slot, spare_enemies) in [(SPIT_DONOR, SPIT_SLOT, false), (DART_DONOR, DART_SLOT, true)] {
-        let convert: Conversion = Conversion { damage, spare_enemies, ..Conversion::default() };
-        let name: String = derived_projectile_name(projectile, &n.enemy, "");
-        attach_shooter_pack(&CARD, es, rf, n, st, at, donor, projectile, &name, 1.0, 1.0, 1.0, 0, &convert, true, Some(slot))?;
-    }
+    let convert: Conversion = Conversion { damage, spare_enemies: false, ..Conversion::default() };
+    let name: String = derived_projectile_name(SPIT_DONOR.1, &n.enemy, "");
+    attach_shooter_pack(&CARD, es, rf, n, st, at, SPIT_DONOR.0, SPIT_DONOR.1, &name, 1.0, 1.0, 1.0, 0, &convert, true, Some(SPIT_SLOT))?;
 
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&brain).ok_or(E::Format("shabom_antics: brain missing"))?;
     let b: Brain = find_brain(a)?;
@@ -521,11 +509,10 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let idle: usize = leaf(a, &format!("{seed} idle"), IDLE)?;
     let mut live: Vec<usize> = Vec::new();
 
-    if surge_w + spit_w + dart_w > 0 {
+    if surge_w + spit_w > 0 {
         let dash: usize = surge(a, &format!("{seed} surge"), &tune)?;
         let spit: usize = shoot(a, &format!("{seed} spit"), &tune, &Shot { slot: SPIT_SLOT, speed: spit_speed, tell: tune.swell, recovery: shot_rest, rebound: false })?;
-        let dart: usize = shoot(a, &format!("{seed} dart"), &tune, &Shot { slot: DART_SLOT, speed: dart_speed, tell: tune.swell, recovery: shot_rest, rebound: false })?;
-        let ranges: Ranges = Ranges { surge: (surge_w, dash), shots: [(spit_w, spit_near, spit), (dart_w, dart_near, dart)], far };
+        let ranges: Ranges = Ranges { surge: (surge_w, dash), spit: (spit_w, spit_near, spit), far };
         let pick: usize = choose(a, &format!("{seed} choice"), &ranges)?;
         let timer_seed: String = format!("{seed} delay");
         let mut timer: Spec = counter(&timer_seed, delay);
@@ -661,7 +648,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_shabom_antics_ships_both_kinds_with_clean_private_brains_a_reflectable_pellet_and_a_dart_that_spares_enemies() {
+    fn feat_shabom_antics_ships_both_kinds_with_clean_private_brains_and_a_reflectable_pellet() {
         let Some(mut rf) = romfs() else { return };
         let mut names: Vec<String> = Vec::new();
         for enemy in KINDS {
@@ -674,8 +661,8 @@ mod tests {
             assert_ne!(path, BRAIN);
             names.push(path.clone());
             let a: Ainb = brain(&ap);
-            assert_eq!(slots(&a, "OneShotShooterShoot"), [SPIT_SLOT, DART_SLOT, SPIT_SLOT]);
-            assert_eq!(slots(&a, "ExecuteShooterPrepare"), [SPIT_SLOT, DART_SLOT, SPIT_SLOT]);
+            assert_eq!(slots(&a, "OneShotShooterShoot"), [SPIT_SLOT, SPIT_SLOT]);
+            assert_eq!(slots(&a, "ExecuteShooterPrepare"), [SPIT_SLOT, SPIT_SLOT]);
             assert_eq!(a.find_els(super::super::steer::LIVE_TARGET).len(), 0);
             assert_eq!(writes(&a, SPEED), [0.5, 0.6, 0.7, 1.5, 2.6, 3.8]);
             assert_eq!(writes(&a, JUMP), [2.0, 2.5, 2.6]);
@@ -685,34 +672,28 @@ mod tests {
             let rows: Vec<(u32, String)> = y.root.get("ShootableActorSettings").and_then(Nd::as_arr).unwrap().iter().map(|r| {
                 (super::super::combat::slot_hash(r).unwrap(), r.get("Actor").and_then(Nd::as_str).unwrap().to_string())
             }).collect();
-            let want: Vec<(u32, String)> = [(SPIT_SLOT, SPIT_DONOR.1), (DART_SLOT, DART_DONOR.1)]
-                .iter()
-                .map(|(slot, p)| (murmur3_32(slot.as_bytes(), 0), pk::work(&pk::actor_file(&format!("{}_Ootrr", derived_projectile_name(p, enemy, ""))))))
-                .collect();
+            let want: Vec<(u32, String)> = vec![(murmur3_32(SPIT_SLOT.as_bytes(), 0), pk::work(&pk::actor_file(&format!("{}_Ootrr", derived_projectile_name(SPIT_DONOR.1, enemy, "")))))];
             assert_eq!(rows, want);
 
-            assert_eq!(ap.extra_packs.len(), 2);
-            for p in &ap.extra_packs {
-                let p: &ExtraPack = p;
-                let table: String = refd_opt(&p.entries, &pk::actor_file(&p.actor), "Components/GameParameterTableRef").unwrap();
-                let attack: String = refd_opt(&p.entries, &table, "Components/gamebalance_AttackParam").unwrap();
-                let y: By = By::parse(&find_entry(&p.entries, &attack).unwrap().data).unwrap();
-                assert!(matches!(y.root.get("BaseAttackPower"), Some(Nd::I32(2))), "{}", p.actor);
-                let physics: String = refd_opt(&p.entries, &pk::actor_file(&p.actor), "Components/PhysicsRef").unwrap();
-                let set: String = refd_opt(&p.entries, &physics, "ControllerSetPath").unwrap();
-                let layers: Vec<String> = By::parse(&find_entry(&p.entries, &set).unwrap().data)
-                    .unwrap()
-                    .root
-                    .get("RigidBodySensorNamePathAry")
-                    .and_then(Nd::as_arr)
-                    .unwrap()
-                    .iter()
-                    .map(|r| r.get("FilePath").and_then(Nd::as_str).and_then(resolve_ref).unwrap())
-                    .map(|f| By::parse(&find_entry(&p.entries, &f).unwrap().data).unwrap().root.get("LayerSensor").and_then(Nd::as_str).unwrap().to_string())
-                    .collect();
-                let want: &[&str] = if p.actor.starts_with(DART_DONOR.1) { &["EnemyAttack"] } else { &["Object", "AttackAll"] };
-                assert_eq!(layers, want, "{}", p.actor);
-            }
+            assert_eq!(ap.extra_packs.len(), 1);
+            let p: &ExtraPack = &ap.extra_packs[0];
+            let table: String = refd_opt(&p.entries, &pk::actor_file(&p.actor), "Components/GameParameterTableRef").unwrap();
+            let attack: String = refd_opt(&p.entries, &table, "Components/gamebalance_AttackParam").unwrap();
+            let y: By = By::parse(&find_entry(&p.entries, &attack).unwrap().data).unwrap();
+            assert!(matches!(y.root.get("BaseAttackPower"), Some(Nd::I32(2))), "{}", p.actor);
+            let physics: String = refd_opt(&p.entries, &pk::actor_file(&p.actor), "Components/PhysicsRef").unwrap();
+            let set: String = refd_opt(&p.entries, &physics, "ControllerSetPath").unwrap();
+            let layers: Vec<String> = By::parse(&find_entry(&p.entries, &set).unwrap().data)
+                .unwrap()
+                .root
+                .get("RigidBodySensorNamePathAry")
+                .and_then(Nd::as_arr)
+                .unwrap()
+                .iter()
+                .map(|r| r.get("FilePath").and_then(Nd::as_str).and_then(resolve_ref).unwrap())
+                .map(|f| By::parse(&find_entry(&p.entries, &f).unwrap().data).unwrap().root.get("LayerSensor").and_then(Nd::as_str).unwrap().to_string())
+                .collect();
+            assert_eq!(layers, &["Object", "AttackAll"], "{}", p.actor);
         }
         assert_ne!(names[0], names[1]);
     }
@@ -723,10 +704,9 @@ mod tests {
         for enemy in KINDS {
             let a: Ainb = brain(&run(&mut rf, enemy, "").unwrap());
             let (_, popping): (usize, usize) = child(&a, a.parent_of(a.parent_of(a.find_els(DIE)[0]).unwrap().0).unwrap().0, "True").unwrap();
-            assert_eq!((under(&a, popping, DIE), under(&a, popping, REQUEST_SLEEP)), (1, 2));
+            assert_eq!((under(&a, popping, DIE), under(&a, popping, REQUEST_SLEEP)), (1, 1));
             let sleeps: Vec<String> = slots(&a, REQUEST_SLEEP);
-            assert_eq!(sleeps.len(), 8);
-            assert!(sleeps.chunks(2).all(|c| c == [SPIT_SLOT, DART_SLOT]));
+            assert_eq!(sleeps, [SPIT_SLOT, SPIT_SLOT, SPIT_SLOT]);
         }
     }
 
@@ -755,12 +735,11 @@ mod tests {
     fn feat_shabom_antics_runs_one_move_alone_and_never_shoots_point_blank() {
         let Some(mut rf) = romfs() else { return };
         for (values, draws) in [
-            (r#""surge_chance":100,"spit_chance":0,"dart_chance":0,"rebound_chance":0,"ricochet_frames":0"#, 0),
-            (r#""surge_chance":0,"spit_chance":100,"dart_chance":0,"rebound_chance":0,"ricochet_frames":0"#, 0),
-            (r#""surge_chance":0,"spit_chance":0,"dart_chance":100,"rebound_chance":0,"ricochet_frames":0"#, 0),
-            (r#""surge_chance":0,"spit_chance":0,"dart_chance":0,"rebound_chance":100,"ricochet_frames":0"#, 0),
-            (r#""surge_chance":0,"spit_chance":0,"dart_chance":0,"rebound_chance":0"#, 0),
-            ("", 5),
+            (r#""surge_chance":100,"spit_chance":0,"rebound_chance":0,"ricochet_frames":0"#, 0),
+            (r#""surge_chance":0,"spit_chance":100,"rebound_chance":0,"ricochet_frames":0"#, 0),
+            (r#""surge_chance":0,"spit_chance":0,"rebound_chance":100,"ricochet_frames":0"#, 0),
+            (r#""surge_chance":0,"spit_chance":0,"rebound_chance":0"#, 0),
+            ("", 3),
         ] {
             let a: Ainb = brain(&run(&mut rf, KINDS[0], values).unwrap());
             assert_eq!(audit(&a), Vec::<String>::new());
@@ -776,9 +755,9 @@ mod tests {
     fn feat_shabom_antics_refuses_bad_values_and_other_enemies() {
         let Some(mut rf) = romfs() else { return };
         for (values, why) in [
-            (r#""surge_chance":41"#, "add up to more than 100"),
+            (r#""surge_chance":51"#, "add up to more than 100"),
             (r#""swell_frames":21"#, "swell_frames must be"),
-            (r#""max_ranged_distance":4.5"#, "more than both nearest"),
+            (r#""max_ranged_distance":4.0"#, "more than min_spit_distance"),
             (r#""damage":0"#, "damage must be"),
         ] {
             match run(&mut rf, KINDS[0], values) {
