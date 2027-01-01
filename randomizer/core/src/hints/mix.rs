@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
-use super::{area_in, candidates, item_text, sentence, Hint, LABEL, MINOR, SKIP};
+use super::{area_in, candidates, check, item_text, pages, red, sentence, Hint, LABEL, MINOR, SKIP};
 use crate::error::Res;
 use crate::rng::Rng;
 use crate::settings::seed::SeedFile;
@@ -59,13 +59,22 @@ pub enum Said {
 }
 
 impl Said {
-    pub fn text(&self) -> String {
+    fn line(&self, name: fn(&str) -> String) -> String {
         match self {
-            Said::Item(h) => sentence(h),
-            Said::Hero(p) => format!("They say that {p} is on the way of the hero."),
-            Said::Fool(p) => format!("They say that clearing {p} is a foolish choice."),
+            Said::Item(h) => sentence(&Hint { item: name(&h.item), place: name(&h.place) }),
+            Said::Hero(p) => format!("They say that {} is on the way of the hero.", name(p)),
+            Said::Fool(p) => format!("They say that clearing {} is a foolish choice.", name(p)),
             Said::Joke(t) => t.to_string(),
         }
+    }
+
+    pub fn text(&self) -> String {
+        self.line(str::to_string)
+    }
+
+    pub fn markup(&self) -> Res<String> {
+        check(&self.text())?;
+        pages(&self.line(red))
     }
 }
 
@@ -451,7 +460,7 @@ pub fn spread(labels: &[String], hints: &[Said]) -> Vec<Said> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hints::{area_of, markup};
+    use crate::hints::area_of;
 
     fn hint(item: &str, place: &str) -> Hint {
         Hint { item: item.to_string(), place: place.to_string() }
@@ -520,7 +529,7 @@ mod tests {
     fn hero_and_foolish_lines_read_well_and_fit() {
         assert_eq!(Said::Hero("the Lost Woods".to_string()).text(), "They say that the Lost Woods is on the way of the hero.");
         assert_eq!(Said::Fool("Kokiri Forest".to_string()).text(), "They say that clearing Kokiri Forest is a foolish choice.");
-        assert!(markup(&Said::Fool("the area outside Ganon's Castle".to_string()).text()).is_ok());
+        assert!(Said::Fool("the area outside Ganon's Castle".to_string()).markup().is_ok());
     }
 
     #[test]
@@ -1085,7 +1094,7 @@ mod tests {
         assert_eq!(v.len(), 40);
         assert!(most(&v) <= COPIES);
         for s in &v {
-            assert!(markup(&s.text()).is_ok(), "{}", s.text());
+            assert!(s.markup().is_ok(), "{}", s.text());
         }
         let shown: Vec<String> = v.iter().map(Said::text).collect();
         eprintln!("{}", shown.join("\n"));

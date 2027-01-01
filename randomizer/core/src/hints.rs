@@ -3,6 +3,7 @@ use std::collections::BTreeSet as BS;
 use crate::bfevfl::{Bf, Kind};
 use crate::error::{Error, Res};
 use crate::msbt;
+use crate::npc_hints::{visible, HI as RED, LO as OFF};
 use crate::romfs::Romfs;
 use crate::sarc;
 use crate::settings::seed::SeedFile;
@@ -106,7 +107,7 @@ pub fn wrap(text: &str) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut cur: String = String::new();
     for w in text.split_whitespace() {
-        if !cur.is_empty() && cur.len() + 1 + w.len() > WIDTH {
+        if !cur.is_empty() && visible(&cur) + 1 + visible(w) > WIDTH {
             lines.push(std::mem::take(&mut cur));
         }
         if !cur.is_empty() {
@@ -120,19 +121,44 @@ pub fn wrap(text: &str) -> Vec<String> {
     lines
 }
 
-pub fn markup(text: &str) -> Res<String> {
+pub fn check(text: &str) -> Res<()> {
     if text.contains(['{', '}', '\\']) {
         return Err(Error::Format("hints: a hint holds a markup character"));
     }
+    Ok(())
+}
+
+pub fn markup(text: &str) -> Res<String> {
+    check(text)?;
+    pages(text)
+}
+
+pub fn red(s: &str) -> String {
+    let t: &str = s.trim();
+    if t.is_empty() {
+        return String::new();
+    }
+    format!("{RED}{t}{OFF}")
+}
+
+pub fn pages(text: &str) -> Res<String> {
     let lines: Vec<String> = wrap(text);
     let pages: Vec<String> = lines.chunks(LINES).map(|c| c.join("\n")).collect();
     if pages.len() > PAGES {
         return Err(Error::Format("hints: a hint needs more pages than the message box allows"));
     }
     let mut out: String = String::new();
+    let mut open: bool = false;
     for (i, p) in pages.iter().enumerate() {
         out.push_str(if i == 0 { FIRST } else { NEXT });
+        if open {
+            out.push_str(RED);
+        }
         out.push_str(p);
+        open = match (p.rfind(RED), p.rfind(OFF)) {
+            (None, None) => open,
+            (r, s) => r > s,
+        };
         if i + 1 < pages.len() {
             out.push_str(PAGE);
         }
@@ -160,7 +186,7 @@ pub fn apply(raw: &[u8], hints: &[Said]) -> Res<Vec<u8>> {
         return Err(Error::Format("hints: no gossip stone labels found"));
     }
     for (l, h) in ls.iter().zip(spread(&ls, hints).iter()) {
-        m.set_markup(l, &markup(&h.text())?)?;
+        m.set_markup(l, &h.markup()?)?;
     }
     sarc::set(&mut es, FILE, m.write()?);
     sarc::write(&es)
@@ -275,6 +301,78 @@ mod tests {
         assert!(markup("a {0.4} b").is_err());
         let long: String = "word ".repeat(120);
         assert!(markup(&long).is_err());
+    }
+
+    fn item(item: &str, place: &str) -> Said {
+        Said::Item(Hint { item: item.to_string(), place: place.to_string() })
+    }
+
+    fn flat(s: &str) -> String {
+        s.replace('\n', " ")
+    }
+
+    #[test]
+    fn feat_items_and_places_are_red_and_jokes_are_not() {
+        let hook: Said = item("the Hookshot", "Goron City");
+        let hero: Said = Said::Hero("the Lost Woods".to_string());
+        let fool: Said = Said::Fool("Kokiri Forest".to_string());
+        for (s, want) in [
+            (&hook, "They say that {0.3:0000}the Hookshot{0.3:ffff} lies in {0.3:0000}Goron City{0.3:ffff}."),
+            (&hero, "They say that {0.3:0000}the Lost Woods{0.3:ffff} is on the way of the hero."),
+            (&fool, "They say that clearing {0.3:0000}Kokiri Forest{0.3:ffff} is a foolish choice."),
+            (&Said::Joke("Behind you."), "Behind you."),
+        ] {
+            let m: String = s.markup().unwrap();
+            assert_eq!(flat(&m), format!("{FIRST}{want}"));
+            assert_eq!(msbt::to_markup(&msbt::from_markup(&m).unwrap()), m);
+            assert!(!s.text().contains(['{', '}']), "{}", s.text());
+        }
+    }
+
+    #[test]
+    fn feat_color_tags_do_not_change_where_lines_and_pages_break() {
+        for n in 1..40 {
+            let s: Said = item(&vec!["Key"; n].join(" "), &vec!["Far"; 40 - n].join(" "));
+            let m: String = s.markup().unwrap();
+            let bare: String = m.replace(&format!("{NEXT}{RED}"), NEXT).replace(FIRST, "<1>").replace(NEXT, "<2>").replace(RED, "").replace(OFF, "");
+            let plain: String = markup(&s.text()).unwrap().replace(FIRST, "<1>").replace(NEXT, "<2>");
+            assert_eq!(bare, plain);
+        }
+        assert_eq!(item(" the Hookshot ", "Goron City ").markup().unwrap(), item("the Hookshot", "Goron City").markup().unwrap());
+        assert_eq!(red(""), "");
+        assert_eq!(red("   "), "");
+        assert_eq!(item("", "Goron City").markup().unwrap(), format!("{FIRST}They say that lies in {{0.3:0000}}Goron City{{0.3:ffff}}."));
+    }
+
+    #[test]
+    fn feat_a_red_name_across_a_page_break_stays_red() {
+        let name: String = vec!["Hookshot"; 20].join(" ");
+        let m: String = item(&name, "Goron City").markup().unwrap();
+        let ps: Vec<&str> = m.split(PAGE).collect();
+        assert_eq!(ps.len(), 2, "{m}");
+        assert!(ps[1].starts_with(&format!("{NEXT}{RED}Hookshot")), "{m}");
+        assert!(flat(ps[1]).ends_with("Hookshot{0.3:ffff} lies in {0.3:0000}Goron City{0.3:ffff}."), "{m}");
+        assert_eq!(msbt::to_markup(&msbt::from_markup(&m).unwrap()), m);
+        let long: String = vec!["Hookshot"; 30].join(" ");
+        let m: String = item(&long, "Goron City").markup().unwrap();
+        let ps: Vec<&str> = m.split(PAGE).collect();
+        assert_eq!(ps.len(), PAGES, "{m}");
+        assert!(ps[1..].iter().all(|p| p.starts_with(&format!("{NEXT}{RED}Hookshot"))), "{m}");
+        let m: String = item("the Hookshot", &name).markup().unwrap();
+        assert!(m.contains(&format!("{PAGE}{NEXT}{RED}Hookshot")), "{m}");
+        let m: String = pages(&format!("{} {}", red("Bow"), "word ".repeat(30))).unwrap();
+        assert!(m.contains(&format!("{PAGE}{NEXT}word")), "{m}");
+    }
+
+    #[test]
+    fn feat_markup_characters_in_a_name_are_refused() {
+        for c in ["{", "}", "\\", "{0.3:0000}"] {
+            let n: String = format!("a {c} b");
+            for s in [item(&n, "Goron City"), item("the Hookshot", &n), Said::Hero(n.clone()), Said::Fool(n.clone())] {
+                assert!(s.markup().is_err(), "{s:?}");
+            }
+        }
+        assert!(Said::Joke("a {0.4} b").markup().is_err());
     }
 
     #[test]

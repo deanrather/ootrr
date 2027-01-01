@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path as P;
 
 use ootrr_core::error::{Error, Res};
-use ootrr_core::hints::{labels, markup, pick, spread, Said, FILE};
+use ootrr_core::hints::{labels, pick, spread, Said, FILE};
 use ootrr_core::msbt;
 use ootrr_core::romfs::Romfs;
 use ootrr_core::sarc;
@@ -22,7 +22,7 @@ pub fn show(a: &[String]) -> Res<()> {
     let ls: Vec<String> = labels(&m);
     let hs: Vec<Said> = spread(&ls, &pick(&d, &s, ls.len())?);
     for (l, h) in ls.iter().zip(hs.iter()) {
-        let _ = markup(&h.text())?;
+        h.markup()?;
         println!("{l}: {}", h.text());
     }
     if a.iter().any(|x| x == "--npc") {
