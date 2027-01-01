@@ -23,7 +23,7 @@ fn dungeon(p: &Plan, pl: &Place) -> Res<Objective> {
     let cap: u32 = p.caps.get(pl.data).copied().unwrap_or(0);
     let held: String = number_tag(&flag(pl.data, "SmallKeyNum"))?;
     let found: String = number_tag(&flag(pl.data, "SmallKeyTotalNum"))?;
-    let mut tasks: Vec<Task> = vec![count(format!("Small Keys: {held} ({found}/{cap} Found)"))];
+    let mut tasks: Vec<Task> = vec![count(format!("Found {found} of {cap} keys, holding {held}."))];
     if pl.boss_key {
         tasks.push(Task::Bool { flag: flag(pl.data, "IsGetBossKey"), yes: "Boss Key: 1/1".to_string(), no: "Boss Key: 0/1".to_string() });
     }
@@ -46,7 +46,7 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
     Ok(vec![Quest {
         id: ID.to_string(),
         name: "Keys".to_string(),
-        description: "Keep track of the keys you hold and the keys you have found.".to_string(),
+        description: "Collect keys to unlock the doors of Hyrule's dungeons.".to_string(),
         intro: true,
         unlock: None,
         done_override: None,
@@ -93,11 +93,11 @@ mod tests {
         assert_eq!(v.len(), 9);
         assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), ("OOTRR_Keys", Kind::Header, "Keys", "Select an objective below."));
         assert_eq!(v.iter().map(|c| c.intro).collect::<Vec<bool>>(), [true, false, false, false, false, false, false, false, false]);
-        assert!(v.iter().all(|c| c.done.is_none() && c.body == "Keep track of the keys you hold and the keys you have found."));
+        assert!(v.iter().all(|c| c.done.is_none() && c.body == "Collect keys to unlock the doors of Hyrule's dungeons."));
         for ((c, (name, d, boss)), cap) in v[1..].iter().zip(WANT).zip(3..) {
             assert_eq!((c.kind, c.title.as_str(), c.heading.as_str()), (Kind::Child, name, name));
             let (held, found): (String, String) = (num(&format!("DungeonInfo.{d}.SmallKeyNum")), num(&format!("DungeonInfo.{d}.SmallKeyTotalNum")));
-            let mut texts: Vec<String> = vec![format!("Small Keys: {held} ({found}/{cap} Found)")];
+            let mut texts: Vec<String> = vec![format!("Found {found} of {cap} keys, holding {held}.")];
             let mut gates: Vec<String> = vec![ALWAYS.to_string()];
             if boss {
                 texts.extend(["Boss Key: 1/1", "Boss Key: 0/1"].map(str::to_string));
