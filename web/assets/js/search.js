@@ -17,14 +17,19 @@ const ALIASES = {
   shuffle_enemy_souls: "soul souls soulsanity enemy enemies kill kinds navi",
   enemy_souls_mode: "soul souls soulsanity enemy enemies region regional area group",
   starting_enemy_souls: "soul souls soulsanity enemy enemies start starting count random",
+  enemy_health_bars: "hp hearts life navi z-target health sight bar item shuffle junk key start",
   shuffle_gold_skulltula_souls: "soul souls soulsanity gs gold skulltula skulltulas tokens spiders one",
   skip_cutscenes: "cutscene",
   skip_intro: "cutscene",
   skip_story_scenes: "cutscene",
   faster_chests: "fast chest animation",
   faster_blocks: "push pull slide block puzzle",
+  kaepora_hint: "owl kaepora gaebora next item progression hint",
+  owl_warps: "owl kaepora ride warp travel flight circuit kakariko zora fountain hylia market death mountain",
   enemy_randomizer: "enemy rando randomizer mix shuffle swap even very easy easy hard very hard easier harder nightmare kinds",
   enemy_groups: "enemy kinds souls filter categories pool list exclude include",
+  extra_darkness: "dark darkness very dark night storm thunderstorm lighting fog",
+  enemy_enhancements: "feint fake delay hold enhance behavior hyper moveset friendly fire",
 };
 
 function hay(label, tip, choices, extra) {
@@ -33,6 +38,10 @@ function hay(label, tip, choices, extra) {
     opts: (choices || []).map((c) => c.label).join(" | ").toLowerCase(),
     rest: `${tip || ""} ${(choices || []).map((c) => c.tip || "").join(" ")} ${extra}`.toLowerCase(),
   };
+}
+
+export function note_of(sec, id) {
+  return (sec.notes && sec.notes[id]) || "";
 }
 
 export function build_index(schema, pages, fields) {
@@ -51,7 +60,7 @@ export function build_index(schema, pages, fields) {
         if (!s) return;
         const v = it.view;
         const choices = v ? v.opts.map((o) => ({ label: o.label })) : (s.choices || []).filter((c) => !c.hidden);
-        out.push({ kind: "setting", id: it.id, s, view: v, choices, page: p, section: sec.label, h: hay(v ? v.label : s.label, v ? v.tip : s.tip, choices, `${ALIASES[it.id] || ""} ${it.id} ${sec.label} ${p.label}`) });
+        out.push({ kind: "setting", id: it.id, s, view: v, choices, page: p, section: sec.label, always: note_of(sec, it.id), h: hay(v ? v.label : s.label, v ? v.tip : s.tip, choices, `${ALIASES[it.id] || ""} ${it.id} ${sec.label} ${p.label}`) });
       });
     }
   }

@@ -111,6 +111,9 @@ impl<'a> Flags<'a> {
         if let Some(f) = crate::flow_extra::cows::flag_of(loc) {
             return Ok((CheckFlag::Bool(f), StampKind::Existing));
         }
+        if let Some(s) = crate::scrubs_b::book()?.by_location(loc) {
+            return Ok((CheckFlag::Bool(s.flag.clone()), StampKind::Existing));
+        }
         if ec::is_check(loc) {
             return Ok((any(ec::flags(loc)?.into_iter().map(CheckFlag::Bool).collect(), loc)?, StampKind::Existing));
         }
@@ -445,6 +448,9 @@ pub(crate) mod tests {
         for loc in crate::flow_extra::cows::LOCS.iter().chain(&crate::flow_extra::cows::OTHER) {
             assert_eq!(f.of(loc).unwrap(), (CheckFlag::Bool(crate::flow_extra::cows::flag_of(loc).unwrap()), StampKind::Existing));
         }
+        let sold: &str = "Bottom of the Well Business Scrub";
+        let scrub: &crate::scrubs_b::Scrub = crate::scrubs_b::book().unwrap().by_location(sold).unwrap();
+        assert_eq!(f.of(sold).unwrap(), (CheckFlag::Bool(scrub.flag.clone()), StampKind::Existing));
         let slot: &str = crate::shops::table().unwrap().names.iter().min().unwrap();
         let shop: (CheckFlag, StampKind) = f.of(slot).unwrap();
         assert!(matches!(&shop.0, CheckFlag::IntPositive(_) | CheckFlag::Any(_)), "{shop:?}");

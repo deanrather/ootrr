@@ -107,7 +107,8 @@ pub fn own_identity(name: &str) -> bool {
 pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
     let i: &Item = d.item(item)?;
     let area: Option<&'static str> = crate::progressive_compasses::area_of_item(item).map(|a| a.tag);
-    let soul: Option<&'static str> = crate::boss_souls::of_item(item).map(|b| b.tag);
+    let boss: Option<&'static crate::boss_souls::Boss> = crate::boss_souls::of_item(item);
+    let soul: Option<&'static str> = boss.map(|b| b.tag);
     let silver: Option<&'static str> = crate::slice::silver::room_of_item(item).map(|r| r.tag);
     let dungeon: &str = match area.or(soul).or(silver) {
         Some(t) => t,
@@ -121,7 +122,7 @@ pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
             "BossKey" | "GanonBossKey" => "BossKey",
             "Map" => "Map",
             "Compass" => "Compass",
-            crate::boss_souls::KIND | crate::enemy_souls::KIND => crate::dungeon_packs::Kind::Soul.tag(),
+            crate::boss_souls::KIND | crate::enemy_souls::KIND | crate::enemy_health_bars::item::KIND => crate::dungeon_packs::Kind::Soul.tag(),
             crate::slice::silver::KIND => crate::dungeon_packs::Kind::Silver.tag(),
             _ => return None,
         }
@@ -130,9 +131,9 @@ pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
         Some(_) => crate::dungeon_packs::Kind::Soul.template().to_string(),
         None => i.actor.clone()?,
     };
-    let name: String = format!("{DUNGEON_PREFIX}{tag}_{dungeon}");
+    let name: String = if boss.is_some_and(crate::boss_souls::Boss::is_bar) { crate::enemy_health_bars::item::PICKUP.to_string() } else { format!("{DUNGEON_PREFIX}{tag}_{dungeon}") };
     let mut args: Vec<String> = vec!["--name".to_string(), name.clone(), "--heap".to_string(), "199928".to_string(), "--press".to_string()];
-    if let Some(m) = area.map(|_| crate::compass_gold::ACTOR).or_else(|| soul.map(|_| crate::soul_model::TOKEN)).or_else(|| silver.map(|_| crate::slice::silver::TOKEN)) {
+    if let Some(m) = area.map(|_| crate::compass_gold::ACTOR).or(boss.map(crate::boss_souls::Boss::look)).or(silver.map(|_| crate::slice::silver::TOKEN)) {
         args.extend(["--model-from".to_string(), m.to_string()]);
     }
     Some(Pick { content: actor, pack: name, args })
@@ -186,8 +187,16 @@ pub fn contents(d: &Data, item: &str) -> Vec<String> {
     match family(i) {
         Some(f) if TOP_ONLY.contains(&f) => i.tiers.last().cloned().into_iter().collect(),
         Some(_) => i.tiers.clone(),
-        None => i.actor.clone().into_iter().collect(),
+        None => plain(i).map(str::to_string).into_iter().collect(),
     }
+}
+
+pub(crate) fn plain(i: &Item) -> Option<&str> {
+    i.actor.as_deref().map(|a| if a == "Item_Bomb" { "Item_BombBundle_Small" } else { a })
+}
+
+pub(crate) fn identity(content: &str) -> Option<&'static str> {
+    entries().iter().find(|e| e.item == content)?.identity.as_deref()
 }
 
 pub fn placeable(d: &Data, item: &str, at: Spot) -> bool {
@@ -246,7 +255,7 @@ pub fn resolve(d: &Data, item: &str, tier: Option<&str>) -> Res<Pick> {
         (Some(t), _) => t.to_string(),
         (None, Some(f)) if TOP_ONLY.contains(&f) => i.tiers.last().cloned().unwrap_or_default(),
         (None, Some(_)) => return Err(E::Msg(format!("{item} is an upgrade, the tier order names no tier for its spot"))),
-        (None, None) => i.actor.clone().unwrap_or_default(),
+        (None, None) => plain(i).unwrap_or_default().to_string(),
     };
     if !contents(d, item).contains(&content) {
         return Err(E::Msg(format!("{item} as {content} has no pickup pack this build can place yet")));
@@ -276,12 +285,14 @@ pub fn top(f: &str) -> Option<&'static str> {
     tiers(f).ok().and_then(|t| t.last().copied())
 }
 
+const NARROW: [&str; 8] = ["Bomb (1)", "Deku Seeds (30)", "Bombs (5)", "Bombs (10)", "Bombs (20)", "Arrows (5)", "Arrows (10)", "Arrows (30)"];
+
 pub fn widened(d: &Data, name: &str, item: &str) -> bool {
     if crate::slice::skulls::is_skull(d, name) {
-        return !crate::slice::skulls::shared().is_some_and(|t| crate::slice::skulls::pickup(t, d, item).is_some());
+        return !NARROW[..2].contains(&item) && !crate::slice::skulls::shared().is_some_and(|t| crate::slice::skulls::pickup(t, d, item).is_some());
     }
     if crate::pot_slice::targets::is_loc(d, name) {
-        return crate::pot_slice::pickup::of(item).is_none();
+        return !NARROW.contains(&item) && crate::pot_slice::pickup::of(item).is_none();
     }
     d.cat.by_name(name).is_some_and(crate::slice::pickups::is_world) && crate::slice::pickups::world_actor(item).is_none()
 }
@@ -509,5 +520,6 @@ mod tests {
         let d: Data = d();
         assert!(widened(&d, "Hyrule Field Enemy 4", "Progressive Hookshot"));
         assert!(!widened(&d, "Hyrule Field Enemy 4", "Rupees (5)"));
+        assert!(NARROW.iter().all(|i| !widened(&d, "Hyrule Field Enemy 4", i)));
     }
 }

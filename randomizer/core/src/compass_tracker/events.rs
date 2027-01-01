@@ -1,12 +1,12 @@
 use crate::compass_tracker::atoms::Atom;
-use crate::entr::story::KING_MOVED;
+use crate::open_world::king_zora::MOVED_FLAG;
 
 const TRIALS: [&str; 6] = ["Forest", "Fire", "Water", "Shadow", "Spirit", "Light"];
 const ANY_TRIAL: &str = "Ganon Trial Clear";
 
 const FLAGS: [(&str, &[&str]); 12] = [
     ("Bonooru", &["HavePlayedGetEvent.Item_Melody_ScarecrowSong"]),
-    ("Deliver Letter", &[KING_MOVED]),
+    ("Deliver Letter", &[MOVED_FLAG]),
     ("Drain Well", &["HavePlayedEvent.PlayStormSong_InWindmill"]),
     ("Forest Temple Amy and Meg", &["ForestTemple_DefeatAmy", "ForestTemple_DefeatMeg"]),
     ("Forest Temple Jo and Beth", &["ForestTemple_DefeatJoe", "ForestTemple_DefeatBeth"]),

@@ -19,6 +19,7 @@ const EXPONENTS: [(&str, f64); 6] = [
     ("attack_interval_mult", 0.45),
     ("sight_mult", 0.30),
 ];
+const HP_UP_EXP: f64 = 0.35;
 const SCALE_MIN: f64 = 0.05;
 const SCALE_MAX: f64 = 5.0;
 const SAVE_MAX: f64 = 20.0;
@@ -32,7 +33,10 @@ fn r3(x: f64) -> f64 {
 }
 
 fn stat_mults(scale: f64) -> [(&'static str, f64); 6] {
-    EXPONENTS.map(|(k, e)| (k, r3(scale.powf(e))))
+    EXPONENTS.map(|(k, e)| {
+        let p: f64 = if k == "hp_mult" && scale > 1.0 { HP_UP_EXP } else { e };
+        (k, r3(scale.powf(p)))
+    })
 }
 
 fn body_size(kind: &Json) -> Option<f64> {
@@ -199,8 +203,11 @@ fn write_synced(tmp: &P, text: &str) -> std::io::Result<()> {
     f.sync_all()
 }
 
+static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 fn write_rename(path: &P, text: &str) -> Hr<()> {
-    let tmp: PB = path.with_extension("json.tmp");
+    let seq: u64 = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp: PB = path.with_extension(format!("json.{}.{seq}.tmp", std::process::id()));
     let done: std::io::Result<()> = write_synced(&tmp, text).and_then(|()| fs::rename(&tmp, path));
     if let Err(e) = done {
         let _ = fs::remove_file(&tmp);
@@ -214,6 +221,7 @@ pub fn save(data_dir: Option<&P>, body: &Json) -> Hr<Json> {
     let edits: Vec<(&'static str, f64)> = parse_edits(body)?;
     let d: &P = data_dir.ok_or_else(|| Fail::new(404, "no Data path is set"))?;
     let path: PB = d.join(SIZES_FILE);
+    let _g: crate::data_lock::FileLock = crate::data_lock::hold_for(&path)?;
     let shown: String = gs::shown(&path);
     let mut doc: Json = read_opt(&path)?.ok_or_else(|| Fail::new(404, &format!("{shown} was not found")))?;
     let mut all: Json = doc.get("kinds").filter(|k| k.as_obj().is_some()).cloned().ok_or_else(|| Fail::new(422, &format!("{shown} has no kinds object")))?;
@@ -243,13 +251,13 @@ mod tests {
         (0.4, [0.4, 0.577, 1.51, 1.51, 0.662, 0.76]),
         (0.632, [0.632, 0.759, 1.229, 1.229, 0.813, 0.871]),
         (0.949, [0.949, 0.969, 1.024, 1.024, 0.977, 0.984]),
-        (1.001, [1.001, 1.001, 1.0, 1.0, 1.0, 1.0]),
-        (1.234, [1.234, 1.134, 0.91, 0.91, 1.099, 1.065]),
-        (1.581, [1.581, 1.316, 0.814, 0.814, 1.229, 1.147]),
-        (2.5, [2.5, 1.733, 0.662, 0.662, 1.51, 1.316]),
-        (3.333, [3.333, 2.059, 0.582, 0.582, 1.719, 1.435]),
-        (7.777, [7.777, 3.424, 0.397, 0.397, 2.517, 1.85]),
-        (20.0, [20.0, 6.034, 0.26, 0.26, 3.85, 2.456]),
+        (1.001, [1.0, 1.001, 1.0, 1.0, 1.0, 1.0]),
+        (1.234, [1.076, 1.134, 0.91, 0.91, 1.099, 1.065]),
+        (1.581, [1.174, 1.316, 0.814, 0.814, 1.229, 1.147]),
+        (2.5, [1.378, 1.733, 0.662, 0.662, 1.51, 1.316]),
+        (3.333, [1.524, 2.059, 0.582, 0.582, 1.719, 1.435]),
+        (7.777, [2.05, 3.424, 0.397, 0.397, 2.517, 1.85]),
+        (20.0, [2.853, 6.034, 0.26, 0.26, 3.85, 2.456]),
     ];
     const KEYS: [&str; 6] = ["hp_mult", "damage_mult", "speed_mult", "turn_speed_mult", "attack_interval_mult", "sight_mult"];
 
@@ -409,7 +417,7 @@ mod tests {
         assert_eq!(club.get("tiers").and_then(|t| t.get("XS")).and_then(|e| e.get("scale")).and_then(Json::as_f64), Some(0.1));
         save(Some(&d), &json::parse(r#"{"kind":"Enemy_C_MoblinClub","tiers":{"XL":{"scale":20.0}}}"#).unwrap()).unwrap();
         let disk: Json = json::parse(&fs::read_to_string(d.join(SIZES_FILE)).unwrap()).unwrap();
-        assert_eq!(disk.get("kinds").and_then(|k| k.get("Enemy_C_MoblinClub")).and_then(|c| c.get("XL")).and_then(|e| e.get("hp_mult")), Some(&Json::Num(20.0)));
+        assert_eq!(disk.get("kinds").and_then(|k| k.get("Enemy_C_MoblinClub")).and_then(|c| c.get("XL")).and_then(|e| e.get("hp_mult")), Some(&Json::Num(2.853)));
         let _ = fs::remove_dir_all(&d);
     }
 

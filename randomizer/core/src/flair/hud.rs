@@ -16,7 +16,7 @@ use crate::sarc::{self, Entry};
 use crate::staging::Out;
 
 pub const BLARC_PATH: &str = "UI/Layout2Archive/Common.Product.100.Nin_Ounce_NVN2.blarc.zs";
-pub const BNTX_PATH: &str = "UI/Layout2Archive/Common.Product.100.Nin_Ounce_NVN2.bntx.zs";
+pub const BNTX_PATH: &str = crate::world_map_fog::FILE;
 pub const BUIL_NAME: &str = "PaItemBtn_00.buil";
 pub const PLAYER_STATUS_BUIL: &str = "PlayerStatus_00.buil";
 pub const MENU_OVERLAY_BUIL: &str = "MenuOverlay_00.buil";
@@ -443,12 +443,7 @@ fn encode_block(img: &Img, bx: usize, by: usize, srgb: bool, shape: &Shape, tb: 
     if all_clear {
         return encode::solid([0, 0, 0, 0]);
     }
-    let first: [u8; 4] = want[0];
-    if want.iter().all(|p| *p == first) {
-        return encode::solid(first);
-    }
-    let seed: [u8; 16] = encode::solid(first);
-    encode::encode(&want, &seed, &seed, srgb, shape, tb)
+    encode::fresh(&want, srgb, shape, tb)
 }
 
 pub fn patch_bntx_raw(raw: &mut [u8]) -> Res<()> {
@@ -492,10 +487,7 @@ fn patch_bntx(rf: &mut Romfs, src_z: &[u8]) -> Res<Option<(Vec<u8>, usize)>> {
     if raw == old {
         return Ok(None);
     }
-    let z: Vec<u8> = match title_logo::splice(src_z, &raw)? {
-        Some(z) => z,
-        None => title_logo::compress(&raw)?,
-    };
+    let z: Vec<u8> = title_logo::repack(src_z, &raw)?;
     Ok(Some((z, raw.len())))
 }
 
@@ -723,7 +715,8 @@ mod tests {
             let l: Layout = Layout { play: Screen { play_time, ..shipped.play }, ..shipped };
             let screens: Vec<Entry> = sarc::parse(&patch_blarc(&raw, &l).unwrap()).unwrap();
             let mut outs: Vec<Out> = Vec::new();
-            crate::flair::gameover::stage(&mut rf, &mut outs, P::new("no work folder"), &l).unwrap();
+            crate::flair::gameover::stage_tracking(&mut rf, &mut outs, P::new("no work folder")).unwrap();
+            crate::flair::gameover::stage_ui(&mut rf, &mut outs, P::new("no work folder"), &l).unwrap();
             let mut writes: usize = 0;
             for o in outs.iter().filter(|o| o.path.ends_with(".ainb")) {
                 let a: Ainb = Ainb::parse(&o.z).unwrap();

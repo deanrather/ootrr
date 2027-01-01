@@ -2,6 +2,7 @@
   "use strict";
   const byId = id => document.getElementById(id);
   const mk = (tag, props, ...kids) => {
+    if (typeof window !== "undefined" && window.DtDom && window.DtDom.mk) return window.DtDom.mk(tag, props, ...kids);
     const e = document.createElement(tag);
     if (props) {
       for (const [k, v] of Object.entries(props)) {
@@ -20,12 +21,14 @@
   };
 
   function btn(text, cls, fn, title) {
+    if (typeof window !== "undefined" && window.DtDom && window.DtDom.btn) return window.DtDom.btn(text, cls || "", fn, title);
     const b = mk("button", { className: cls || "", textContent: text, title: title || "" });
     b.addEventListener("click", e => { e.stopPropagation(); fn(); });
     return b;
   }
 
   function cmp(a, b) {
+    if (typeof window !== "undefined" && window.DtTable && window.DtTable.cmp) return window.DtTable.cmp(a, b);
     if (typeof a === "number" && typeof b === "number") return a - b;
     return String(a || "").localeCompare(String(b || ""));
   }
@@ -564,12 +567,12 @@
         const s = [r.bn ? "Name: " + r.bn : "", r.in ? "Inst: " + r.in : ""].filter(Boolean).join(" | ");
         return s ? s : mk("span", { className: "soft", textContent: "-" });
       } },
-      { k: "map", l: "Map", val: r => r._map || "" },
+      { k: "map", l: "Map", val: r => (typeof window !== "undefined" && window.HumanNames && window.HumanNames.map(r._map)) || r._map || "", fmt: r => mk("span", { textContent: (typeof window !== "undefined" && window.HumanNames && window.HumanNames.map(r._map)) || r._map || "", title: r._map || "" }) },
       { k: "f", l: "File", val: r => r.f === "S" ? "Static" : "Dynamic" },
       { k: "drop", l: "Drop / Vanilla", val: r => [r.dr, r.v].filter(Boolean).join(" / "), fmt: r => {
         const parts = [];
         if (r.v) parts.push(mk("span", { className: "dt-pill ok", textContent: r.v }));
-        if (r.dr) parts.push(mk("span", { className: "dt-pill mk", textContent: r.dr }));
+        if (r.dr) parts.push(mk("span", { className: "dt-pill mk", textContent: (typeof window !== "undefined" && window.HumanNames && window.HumanNames.actorFallback(r.dr)) || r.dr, title: r.dr }));
         return parts.length ? mk("div", { className: "dt-acts" }, ...parts) : mk("span", { className: "soft", textContent: "-" });
       } },
       { k: "pos", l: "Pos", nosort: true, fmt: r => mk("span", { className: "soft", textContent: fmtPos(r.p) }) },
@@ -629,7 +632,7 @@
       mapSel.title = vCount > 0 ? vCount + " flag-switched variant maps share their base map's actors and are omitted" : "";
       mapSel.replaceChildren(
         mk("option", { value: "", textContent: allLabel }),
-        ...R.maps.slice().sort().map(m => mk("option", { value: m, textContent: m }))
+        ...R.maps.slice().sort().map(m => mk("option", { value: m, textContent: (typeof window !== "undefined" && window.HumanNames && window.HumanNames.map(m)) || m, title: m }))
       );
       mapSel.value = R.map;
     }

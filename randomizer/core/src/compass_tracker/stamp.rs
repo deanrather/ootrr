@@ -17,6 +17,7 @@ use crate::error::{Error as E, Res};
 use crate::flags_build::LIST_PATH;
 use crate::murmur::murmur3_32;
 use crate::placement::{banc_files, hash_of};
+use crate::pot_slice::swapped::Pot;
 use crate::pot_slice::twin::logic::{ACTOR, BOOL, CHUNK, CREATE, DEAD, DRIVE, FLAG, GRAPH, NAME, SET, STR};
 use crate::pot_slice::twin::place::{extend, group, GROUPS};
 use crate::pot_slice::twin::steer::file_of;
@@ -79,9 +80,10 @@ pub fn names(tag: u16) -> (String, String) {
     (format!("Logic/Module/{BASE}/{n}.logic.module.ain"), format!("Logic/{n}.logic.module.ainb"))
 }
 
-pub fn untwinned(d: &Data, seed: &Sf, twins: &Tw) -> BS<String> {
+pub fn untwinned(d: &Data, seed: &Sf, twins: &Tw, swapped: &[Pot]) -> BS<String> {
     let have: BS<(&str, u64)> = twins.spots.iter().map(|s| (s.file.as_str(), s.hash)).collect();
-    let part = |n: &str| d.pots.get(n).is_some_and(|l| l.refs.iter().any(|r| r.files.iter().any(|f| !have.contains(&(f.as_str(), r.hash)))));
+    let foes: BS<u64> = swapped.iter().map(|s| s.give.hash).collect();
+    let part = |n: &str| d.pots.get(n).is_some_and(|l| l.refs.iter().any(|r| !foes.contains(&r.hash) && r.files.iter().any(|f| !have.contains(&(f.as_str(), r.hash)))));
     seed.placements.keys().filter(|n| part(n.as_str())).cloned().collect()
 }
 
@@ -101,14 +103,14 @@ fn hashes(d: &Data, c: &Tc) -> Option<(u64, BS<u64>)> {
 }
 
 impl Plan {
-    pub fn new(d: &Data, p: &Sp, seed: &Sf, twins: &Tw) -> Res<Plan> {
+    pub fn new(d: &Data, p: &Sp, seed: &Sf, twins: &Tw, swapped: &[Pot]) -> Res<Plan> {
         let lay: Option<Ly> = crate::shops::seed::layout(seed)?;
         let owned: Option<Data> = lay.as_ref().map(|l| crate::shops::logic::data_with(d, l)).transpose()?;
         let w: World = starts::rebuild(d, seed)?.0;
         let d: &Data = owned.as_ref().unwrap_or(d);
         let foes: Vec<Foe> = parse_all(&seed.enemies)?;
         let picks: Vec<Pk> = plan_picks(p, &seed.seed, &foes)?;
-        let bare: BS<String> = untwinned(d, seed, twins);
+        let bare: BS<String> = untwinned(d, seed, twins, swapped);
         let areas: BM<&'static str, Vec<Tc>> = plan_areas(&Input { d, p, w: &w, seed, picks: &picks, untwinned: &bare })?;
         Ok(Plan::of(d, areas, twins))
     }
@@ -364,6 +366,8 @@ mod tests {
     use crate::compass_tracker::plan::STAMP_HEAD;
     use crate::compass_tracker::CheckFlag as Cf;
     use crate::difficulty::ambush::link;
+    use crate::pot_slice::data::Kind as Bk;
+    use crate::pot_slice::targets::{targets, Give};
     use crate::settings::model::Value as V;
     use crate::settings::{Loaded, Settings as St};
     use crate::slice::edit::{build, build_plan, Built};
@@ -512,6 +516,20 @@ mod tests {
     }
 
     #[test]
+    fn a_flying_pot_swapped_to_an_enemy_is_tracked_by_the_flag_its_pickup_already_saves() {
+        let d: Data = Data::load().unwrap();
+        let name: String = d.pots.locs.iter().find(|l| Bk::of(&l.kind) == Some(Bk::Flying)).unwrap().name.clone();
+        let seed: Sf = Sf::new("s", &St::default(), "g", BM::from([(name.clone(), "Rupees (20)".to_string())])).unwrap();
+        let ts: Vec<Give> = targets(&d, &seed).unwrap();
+        let saved: BM<&str, String> = crate::pot_slice::apply::flags(&ts);
+        let pots: Vec<Pot> = ts.iter().map(|t| Pot { give: t.clone(), flag: saved[t.name.as_str()].clone() }).collect();
+        let low: u64 = d.pots.get(&name).unwrap().refs.iter().map(|r| r.hash).min().unwrap();
+        assert_eq!(saved.get(name.as_str()), crate::pot_slice::twin::flag_of([low].into_iter()).as_ref());
+        assert_eq!(untwinned(&d, &seed, &Tw::default(), &[]), BS::from([name]));
+        assert!(untwinned(&d, &seed, &Tw::default(), &pots).is_empty());
+    }
+
+    #[test]
     fn every_tracked_check_of_a_built_mod_has_its_flag_in_the_flag_list() {
         let Some(mut rf) = real() else { return };
         let d: Data = Data::load().unwrap();
@@ -532,7 +550,7 @@ mod tests {
         let loaded: Loaded = seed.settings().unwrap();
         let p: Sp = build_plan(&loaded.settings, &seed).unwrap().0;
         let d: Data = crate::child_wallet::with(crate::bombchu_bag::pool::with(d, p.bag), p.child_wallet);
-        let plan: Plan = Plan::new(&d, &p, &seed, &Tw::default()).unwrap();
+        let plan: Plan = Plan::new(&d, &p, &seed, &Tw::default(), &[]).unwrap();
         let (mut n, mut old): (usize, usize) = (0, 0);
         for c in plan.areas.values().flatten() {
             n += 1;

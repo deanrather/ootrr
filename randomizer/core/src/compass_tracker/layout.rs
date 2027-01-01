@@ -36,7 +36,7 @@ pub(crate) const DUNGEON_CHAIN: [(&str, Named); 7] = [
 
 const BADGE_WH: (f32, f32) = (135.0, 135.0);
 const REGION_POS: (f32, f32) = (60.0, 0.0);
-const DUNGEON_POS: (f32, f32) = (1755.0, 15.0);
+const DUNGEON_POS: (f32, f32) = (-1780.0, 695.0);
 const COPIES: usize = 4;
 
 struct Host<'a> {
@@ -163,6 +163,19 @@ mod tests {
     use crate::flair::buil::PictureView as Picv;
     use crate::map_tracker::layout as hints;
     use crate::romfs::Romfs;
+
+    type Spot = (f32, f32);
+
+    fn on_screen(d: &[u8], name: &str) -> Spot {
+        let names: Vec<String> = buil::pane_names(d).unwrap();
+        let mut v: Pv = buil::pane_view(d, name).unwrap();
+        let mut at: Spot = v.pos;
+        while v.idx != 0 {
+            v = buil::pane_view(d, &names[v.parent as usize]).unwrap();
+            at = (at.0 + v.pos.0, at.1 + v.pos.1);
+        }
+        at
+    }
 
     fn blarc() -> Option<Vec<u8>> {
         let p: PB = ootrr_game::test_romfs::path();
@@ -350,8 +363,12 @@ mod tests {
             assert!(has("MapType", DUNGEON_PANE, buil::VIS_TARGET), "the badge would stay on field maps");
             assert!(has("ChangeToWorld", "N_LocalMapContents_00", 4), "the badge would stay over the world map");
             assert!(has("MapIn", "N_InOut_00", 4) && has("MenuIn", "N_MenuIn_00", 4));
-            badges_are_hidden_until_their_animation(&out, first + DUNGEON_CHAIN.len() - 1, (1755.0, 15.0));
+            badges_are_hidden_until_their_animation(&out, first + DUNGEON_CHAIN.len() - 1, (-1780.0, 695.0));
             cuts_apart(&out, &BADGES.map(|b| b.0 .0));
+            let (title, line, badge): (Spot, Spot, Spot) = (on_screen(&out, "T_MapTitle_00"), on_screen(&out, "P_MapTitleLine"), on_screen(&out, READY_PANE.0));
+            assert_eq!(badge, (-1780.0, 695.0));
+            assert_eq!(title, (-1702.0, 640.0));
+            assert_eq!(line, (-1782.0, 592.0));
         }
     }
 }

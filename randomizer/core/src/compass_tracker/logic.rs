@@ -915,7 +915,7 @@ pub(crate) mod tests {
     fn feat_no_logic_seeds_show_the_real_logic_as_either_age() {
         let r: Real = real(&[(no_logic::SETTING, V::s(no_logic::ON))], "COMPASSNOLOGIC");
         assert!(r.w.locs.iter().filter(|l| !l.rule.always).count() > 100, "the rules are still open");
-        let twin: World = no_logic::real_world(&r.d, &r.pr.p, r.pr.lay.as_ref(), "COMPASSNOLOGIC", r.pr.gates.as_ref(), r.pr.spawn.as_ref()).unwrap();
+        let twin: World = no_logic::real_world(&r.d, &r.pr.p, r.pr.lay.as_ref(), "COMPASSNOLOGIC", &[], r.pr.gates.as_ref(), r.pr.spawn.as_ref()).unwrap();
         let rules = |w: &World| -> BM<String, String> {
             let exits = w.exits.iter().map(|x| (format!("{} > {}", w.regions[x.from].name, w.regions[x.to].name), format!("{:?}", x.rule.node)));
             w.locs.iter().map(|l| (format!("{} @ {}", l.name, w.regions[l.region].name), format!("{:?}", l.rule.node))).chain(exits).collect()
