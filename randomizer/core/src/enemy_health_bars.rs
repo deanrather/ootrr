@@ -207,7 +207,7 @@ fn par(a: &mut Ainb, seed: &str, kids: &[usize]) -> Res<usize> {
     a.add_node(&s)
 }
 
-pub(crate) fn move_int_plug_to_group5(a: &mut Ainb, el: usize, from: usize, name: &str) -> Res<()> {
+fn move_int_plug_to_group5(a: &mut Ainb, el: usize, from: usize, name: &str) -> Res<()> {
     let want: u32 = a.pool.add(name);
     let p: &mut crate::ainb::Param = a.params.get_mut(el).ok_or(E::Format("enemy health bars: missing selector"))?;
     let at: usize = p.group(0).iter().position(|pl| pl.a as usize == from && pl.b == want).ok_or(E::Format("enemy health bars: missing S32 input plug"))?;

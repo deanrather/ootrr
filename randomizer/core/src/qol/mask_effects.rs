@@ -3,11 +3,9 @@ use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::graft::clone_leaf;
 use crate::ainb::{audit, root, Ainb, Plug};
 use crate::difficulty::battle_bgm::THEME;
-use crate::difficulty::enhance_enemies::get_int;
 use crate::difficulty::flows::{BOSS_FLAG, MINIBOSS_BGM};
 use crate::difficulty::regen::{counter, IDLE};
-use crate::difficulty::spawn::{ADD_S32, LESS_S32, PARALLEL, PICK_S32, ROOT as SCHEDULER};
-use crate::enemy_health_bars::move_int_plug_to_group5 as int_link;
+use crate::difficulty::spawn::{PARALLEL, ROOT as SCHEDULER};
 use crate::error::{Error as E, Res};
 use crate::qol::bunny::{Mode, ADULT_SCALE, IS_CHILD, OPEN, WORN};
 use crate::sarc;
@@ -16,12 +14,12 @@ use crate::settings::Setting;
 pub const NUM: u16 = 774;
 pub const SETTING: &str = "mask_effects";
 pub const LABEL: &str = "Mask effects";
-pub const TIP: &str = "Wearing a mask grants a unique ability. Bunny Hood: run faster out of combat. Goron Mask: keep rolling while you run. Zora Mask: swim faster. Mask of Truth: refill your magic.";
+pub const TIP: &str = "Wearing a mask grants a unique ability. Bunny Hood: run faster out of combat. Goron Mask: keep rolling while you run. Zora Mask: swim faster. Mask of Truth: refill your magic meter every few seconds.";
 pub const NOTE_SPEED: &str = "Wearing the Bunny Hood out of combat makes Link run 1.5 times as fast. Leevers and Moblins now start the battle music.";
 pub const NOTE_JUMP: &str = "Wearing the Bunny Hood out of combat makes Link run 1.5 times as fast and jump 1.5 times as far. Leevers and Moblins now start the battle music.";
 pub const NOTE_ROLL: &str = "Wearing the Goron Mask makes Link keep rolling while he runs.";
 pub const NOTE_SWIM: &str = "Wearing the Zora Mask makes Link swim and dive up to 1.75 times as fast.";
-pub const NOTE_MAGIC: &str = "Wearing the Mask of Truth refills Link's magic over time, once he has the magic meter.";
+pub const NOTE_MAGIC: &str = "Wearing the Mask of Truth refills Link's magic meter every few seconds.";
 pub const HEAP_EXTRA: i32 = 0x40000;
 
 pub const GORON: &str = "Armor_Child_Mask_Goron";
@@ -48,11 +46,8 @@ pub const MIN: &str = "QueryMathF32Min2";
 pub const SELECT: &str = "QuerySelectF32ByBool";
 
 pub const TRUTH: &str = "Armor_Child_Mask_Truth";
-pub const MAGIC: &str = "PlayerStatus.MP";
-pub const MAGIC_MAX: &str = "PlayerStatus.MPMax";
-pub const MAGIC_STEP: i32 = 8;
-pub const MAGIC_FRAMES: f32 = 10.0;
-pub const SET_INT: &str = "OneShotSetNonStructGameDataInt";
+pub const MAGIC_FRAMES: f32 = 180.0;
+pub const FILL_MAGIC: &str = "OneShotPlayerHealMPMax";
 
 pub const HEAD: &str = "QueryEquipmentUserGetStaticEquipmentGameActorLink";
 pub const IS_ACTOR: &str = "QueryCheckActorFileName";
@@ -258,49 +253,19 @@ pub fn swim_pack(raw: &[u8]) -> Res<Vec<u8>> {
     sarc::write(&es)
 }
 
-fn less(a: &mut Ainb, seed: &str, x: usize, y: usize) -> Res<usize> {
-    let n: usize = a.add_node(&Spec::query(LESS_S32, seed).linked(S32, "S32", x, 0).linked(S32, "S32Base", y, 0).out(BOOL, "Bool"))?;
-    int_link(a, n, x, "S32")?;
-    int_link(a, n, y, "S32Base")?;
-    Ok(n)
-}
-
-fn add_refill(a: &mut Ainb, prefix: &str, now: usize, max: usize) -> Res<usize> {
-    let more: usize = a.add_node(&Spec::query(ADD_S32, &format!("{prefix} more")).linked(S32, "InputA", now, 0).constant(S32, "InputB", MAGIC_STEP.to_le_bytes().to_vec()).out(S32, "Result"))?;
-    int_link(a, more, now, "InputA")?;
-    let inside: usize = less(a, &format!("{prefix} inside"), more, max)?;
-    let capped: usize = a.add_node(&Spec::query(PICK_S32, &format!("{prefix} capped")).linked(S32, "FalseValue", max, 0).linked(S32, "TrueValue", more, 0).linked(BOOL, "Bool", inside, 0).out(S32, "S32"))?;
-    int_link(a, capped, max, "FalseValue")?;
-    int_link(a, capped, more, "TrueValue")?;
-    let key: Vec<u8> = text(a, MAGIC);
-    let set: usize = a.add_node(
-        &Spec::node(SET_INT, &format!("{prefix} set"))
-            .prop(BOOL, "ExecuteEveryFrame", vec![0; 4])
-            .idle(S32, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
-            .linked(S32, "Value", capped, 0)
-            .constant(STR, "GameDataFullName", key),
-    )?;
-    int_link(a, set, capped, "Value")?;
-    Ok(set)
-}
-
 pub fn magic_graph(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
-    if !a.find_els(SET_INT).is_empty() {
-        return Err(E::Format("mask of truth: the graph already sets a number"));
+    if !a.find_els(FILL_MAGIC).is_empty() {
+        return Err(E::Format("mask of truth: the graph already refills the magic"));
     }
     let top: usize = root(&a).filter(|i| a.el_type(*i) == PARALLEL).ok_or_else(|| E::Msg(format!("mask of truth: {SCHEDULER} does not start with a parallel")))?;
     let prefix: &str = "ootrr mask of truth";
     let worn: usize = add_mask_worn_check(&mut a, TRUTH, prefix)?;
-    let now: usize = get_int(&mut a, &format!("{prefix} now"), MAGIC)?;
-    let max: usize = get_int(&mut a, &format!("{prefix} max"), MAGIC_MAX)?;
-    let room: usize = less(&mut a, &format!("{prefix} room"), now, max)?;
-    let gate: usize = join(&mut a, BOTH, &format!("{prefix} gate"), worn, room)?;
-    let set: usize = add_refill(&mut a, prefix, now, max)?;
+    let fill: usize = a.add_node(&Spec::node(FILL_MAGIC, &format!("{prefix} fill")).prop(BOOL, "ExecuteEveryFrame", vec![0; 4]))?;
     let wait: usize = a.add_node(&Spec::node(IDLE, &format!("{prefix} wait")))?;
-    let tick: usize = a.add_node(&counter(&format!("{prefix} tick"), MAGIC_FRAMES, true, wait, set))?;
+    let tick: usize = a.add_node(&counter(&format!("{prefix} tick"), MAGIC_FRAMES, true, wait, fill))?;
     let rest: usize = a.add_node(&Spec::node(IDLE, &format!("{prefix} rest")))?;
-    let pick: usize = selector(&mut a, &format!("{prefix} pick"), gate, tick, rest)?;
+    let pick: usize = selector(&mut a, &format!("{prefix} pick"), worn, tick, rest)?;
     let name: u32 = a.pool.add("");
     let end: usize = a.params[top].group(2).len();
     a.params[top].add_plug(2, end, Plug { a: pick as u32, b: name, extra: Vec::new() })?;
@@ -317,10 +282,8 @@ pub fn magic_pack(raw: &[u8]) -> Res<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::byml::{Byml, Node};
-    use crate::chest_slot::LIST;
+    use crate::byml::Byml;
     use crate::difficulty;
-    use crate::murmur::murmur3_32;
     use crate::qol::{self, bunny};
     use crate::romfs::Romfs;
     use crate::rsizetable::{self, Rst};
@@ -551,43 +514,17 @@ mod tests {
         assert_eq!(copies[0], copies[1], "both packs carry the same swim graph");
     }
 
-    fn int_from(a: &Ainb, node: usize, pin: &str) -> (i16, i32) {
-        let x: crate::ainb::Input = a.input(S32, a.find_in(node, S32, pin).unwrap()).unwrap();
-        (x.src, i32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]))
-    }
-
-    fn int_value(a: &Ainb, node: usize, now: i32, max: i32) -> i32 {
-        let pin = |name: &str| -> i32 {
-            let (src, v): (i16, i32) = int_from(a, node, name);
-            usize::try_from(src).map_or(v, |s| int_value(a, s, now, max))
-        };
-        match a.el_name(node) {
-            crate::difficulty::enhance_enemies::GET_INT => match a.in_str(node, "GameDataFullName") {
-                Some(MAGIC) => now,
-                Some(MAGIC_MAX) => max,
-                other => panic!("{other:?} is read"),
-            },
-            ADD_S32 => pin("InputA") + pin("InputB"),
-            PICK_S32 => pin(if int_less(a, source(a, node, "Bool"), now, max) { "TrueValue" } else { "FalseValue" }),
-            other => panic!("{other} gives no number"),
-        }
-    }
-
-    fn int_less(a: &Ainb, node: usize, now: i32, max: i32) -> bool {
-        assert_eq!(a.el_name(node), LESS_S32);
-        let side = |name: &str| -> i32 { int_value(a, int_from(a, node, name).0 as usize, now, max) };
-        side("S32") < side("S32Base")
+    fn pins(a: &Ainb, node: usize) -> [usize; 6] {
+        [0, 1, 2, 3, 4, 5].map(|k| a.input_ids(node, k).len())
     }
 
     #[test]
-    fn the_mask_of_truth_refills_magic_while_worn_and_never_past_the_meter() {
+    fn the_mask_of_truth_fills_the_magic_every_three_seconds_while_worn() {
         let Some(mut rf) = game() else { return };
-        let list: Byml = rf.read_byml(LIST).unwrap();
-        let ints: &[Node] = list.root.get("Data").and_then(|d| d.get("Int")).and_then(Node::as_arr).unwrap();
-        for name in [MAGIC, MAGIC_MAX] {
-            let row: &Node = ints.iter().find(|r| r.get("Hash") == Some(&Node::U32(murmur3_32(name.as_bytes(), 0)))).unwrap();
-            assert_eq!(row.get("DefaultValue"), Some(&Node::I32(0)), "{name}");
-        }
+        let global: Vec<Entry> = sarc::parse(&rf.read_zs(difficulty::hook::GLOBAL).unwrap()).unwrap();
+        let events: Ainb = Ainb::parse(&sarc::get(&global, "AI/Player.event.root.ainb").unwrap().data).unwrap();
+        let own: usize = events.find_els(FILL_MAGIC)[0];
+        assert_eq!((events.prop_bool(own, "ExecuteEveryFrame"), pins(&events, own)), (Some(false), [0; 6]));
         let o: qol::Opts = qol::Opts { mask_effects: true, gear_cycle: true, low_health: true, ..qol::Opts::default() };
         let outs: Vec<Out> = qol::stage(&mut rf, &o, &|_: &str| None).unwrap();
         let plain: qol::Opts = qol::Opts { gear_cycle: true, low_health: true, bunny: Mode::Jump, ..qol::Opts::default() };
@@ -617,28 +554,16 @@ mod tests {
             let pick: usize = kids[was.len()] as usize;
             let (tick, rest): (usize, usize) = (kid(&a, pick, "True"), kid(&a, pick, "False"));
             assert_eq!((a.el_type(pick), a.el_name(tick), a.el_name(rest)), (7, crate::difficulty::regen::TIMER, IDLE));
-            assert_eq!((a.prop_f32(tick, "CountFrames"), a.prop_bool(tick, "IsLoop")), (Some(MAGIC_FRAMES), Some(true)));
+            assert_eq!((a.prop_s32(pick, "CalculateTiming"), a.prop_bool(pick, "IsNoSelectWhenChildBusy")), (Some(0), Some(false)), "the mask is looked at every frame");
+            assert_eq!((a.prop_f32(tick, "CountFrames"), a.prop_bool(tick, "IsLoop"), a.prop_bool(tick, "NoChangeWhenChildIsBusy")), (Some(180.0), Some(true), Some(false)));
             assert_eq!(a.el_name(kid(&a, tick, "NotFinish")), IDLE);
-            let set: usize = kid(&a, tick, "Finish");
-            assert_eq!((a.el_name(set), a.in_str(set, "GameDataFullName"), a.prop_bool(set, "ExecuteEveryFrame")), (SET_INT, Some(MAGIC), Some(false)));
+            let fill: usize = kid(&a, tick, "Finish");
+            assert_eq!((a.el_name(fill), a.prop_bool(fill, "ExecuteEveryFrame"), pins(&a, fill)), (FILL_MAGIC, Some(false), [0; 6]));
 
-            let gate: usize = source(&a, pick, "Input");
-            let (worn, room): (usize, usize) = (source(&a, gate, "ValueA"), source(&a, gate, "ValueB"));
-            assert_eq!([gate, worn].map(|i| a.el_name(i)), [BOTH; 2]);
+            let worn: usize = source(&a, pick, "Input");
+            assert_eq!(a.el_name(worn), BOTH);
             assert_eq!(a.in_str(source(&a, worn, "ValueA"), "ActorFileName"), Some(TRUTH));
             assert_eq!(a.in_str(source(&a, worn, "ValueB"), "GameDataFullName"), Some(WORN));
-            let value: usize = int_from(&a, set, "Value").0 as usize;
-            for max in [0, 240, 480] {
-                assert!(!int_less(&a, room, max, max), "a full meter of {max} rests");
-                for now in 0..max {
-                    assert!(int_less(&a, room, now, max));
-                    assert_eq!(int_value(&a, value, now, max), (now + MAGIC_STEP).min(max), "{now} of {max}");
-                }
-            }
-            for i in v.els.len()..a.els.len() {
-                let ints: usize = a.input_ids(i, S32).into_iter().filter(|g| a.input(S32, *g).unwrap().src >= 0).count();
-                assert_eq!(a.params[i].group(5).len(), ints, "{} lists its number links where the game does", a.el_name(i));
-            }
 
             assert!(magic_graph(&data).is_err(), "a second patch is refused");
             let mut t: Rst = rsizetable::load(&mut rf).unwrap();
