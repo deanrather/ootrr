@@ -36,7 +36,7 @@ pub(crate) const DUNGEON_CHAIN: [(&str, Named); 7] = [
 
 const BADGE_WH: (f32, f32) = (135.0, 135.0);
 const REGION_POS: (f32, f32) = (60.0, 0.0);
-const DUNGEON_POS: (f32, f32) = (1755.0, 15.0);
+const DUNGEON_POS: (f32, f32) = (-1780.0, 695.0);
 const COPIES: usize = 4;
 
 struct Host<'a> {
