@@ -79,7 +79,11 @@ pub fn flag_name(hash: u64) -> String {
 
 /// The saved flag a chest's opened member points at.
 pub fn flag_of(y: &Byml, hash: u64) -> Option<u32> {
-    value(members(y, key(OPEN)), member(hash))
+    flag_in(y, OPEN, hash)
+}
+
+pub fn flag_in(y: &Byml, table: &str, hash: u64) -> Option<u32> {
+    value(members(y, key(table)), member(hash))
 }
 
 /// Points a chest's opened member at the saved flag `flag`. False when the chest has no member.
@@ -106,7 +110,11 @@ pub fn names_of(hashes: impl Iterator<Item = u64>) -> BM<u32, String> {
 }
 
 pub fn add(y: &mut Byml, hash: u64, spare: u32, names: &BM<u32, String>) -> Res<()> {
-    let want: u32 = key(OPEN);
+    add_in(y, OPEN, hash, spare, names)
+}
+
+pub fn add_in(y: &mut Byml, table: &str, hash: u64, spare: u32, names: &BM<u32, String>) -> Res<()> {
+    let want: u32 = key(table);
     let all: &mut Vec<Node> = y
         .root
         .get_mut("Data")
@@ -118,7 +126,7 @@ pub fn add(y: &mut Byml, hash: u64, spare: u32, names: &BM<u32, String>) -> Res<
         .find(|s| field(s, "Hash") == Some(want))
         .and_then(|s| s.get_mut("DefaultValue"))
         .and_then(|v| v.as_arr_mut())
-        .ok_or(Error::Format("flag list has no opened chest struct"))?;
+        .ok_or_else(|| Error::Msg(format!("flag list has no {table} struct")))?;
     let mine: String = hash.to_string();
     let known: Vec<(usize, &String)> = m
         .iter()
@@ -126,7 +134,7 @@ pub fn add(y: &mut Byml, hash: u64, spare: u32, names: &BM<u32, String>) -> Res<
         .filter_map(|(i, x)| field(x, "Hash").and_then(|k| names.get(&k)).map(|n| (i, n)))
         .collect();
     if known.windows(2).any(|w| w[0].1 > w[1].1) {
-        return Err(Error::Format("opened chest members are not in name order"));
+        return Err(Error::Msg(format!("{table} members are not in name order")));
     }
     let at: usize = known.iter().find(|(_, n)| **n > mine).map(|(i, _)| *i).unwrap_or(m.len());
     m.insert(

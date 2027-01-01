@@ -29,6 +29,7 @@ mod intro_cmd;
 mod items_cmd;
 mod key_credit_cmd;
 mod logic_cmd;
+mod map_pins_probe_cmd;
 mod pack_add_cmd;
 mod pack_kit_cmd;
 mod pot_cmd;
@@ -136,6 +137,7 @@ const USAGE: &str = "usage:
   ootrr pack-add <romfs_root> <load_dir> <mod_name> <Item_Actor> [--name <Obj_Actor>] [--press] [--heap N] [--host eden|hookshot|longshot|nx2navi] [--base <mod_romfs_dir>] [--rst-from <rsizetable.zs>] [--place <ActorHash>]... [--tag <TagName>]... [--ammo] [--magic] [--own] [--model-from <Actor>] [--scale N] [--dry]
   ootrr pack-kit <romfs_root> <load_dir> <mod_name> <Item_Actor|Obj_Actor> [--name <Obj_Actor_GS>] [--heap N] [--host eden|hookshot|longshot|nx2navi] [--base <mod_romfs_dir>] [--rst-from <rsizetable.zs>] [--drop <SkulltulaHash>]... [--model-from <Actor>] [--scale N] [--dry]
   ootrr enemy-pack <romfs_root> <out_mod_dir> <Enemy_C_Kind> [--config <params.json>] [--spot <Map>:<hash>@x,y,z] [--dump-defaults]
+  ootrr map-pins-probe <romfs_root> <out_mod_dir>
   ootrr flags-build <romfs_root> <out_json>
   ootrr flags-lookup <flags_json> <name_or_hash> ...
   ootrr flags-check <romfs_root> <flags_json>
@@ -439,6 +441,7 @@ fn main() -> ExitCode {
         Some("pack-add") => pack_add_cmd::run(&a[1..]),
         Some("pack-kit") => pack_kit_cmd::run(&a[1..]),
         Some("enemy-pack") => enemy_pack_cmd::run(&a[1..]),
+        Some("map-pins-probe") => map_pins_probe_cmd::run(&a[1..]),
         Some("flags-build") => flags_cmd::build(&a[1..]),
         Some("flags-lookup") => flags_cmd::lookup(&a[1..]),
         Some("flags-check") => flags_cmd::check(&a[1..]),
