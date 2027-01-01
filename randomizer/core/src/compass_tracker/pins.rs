@@ -133,6 +133,9 @@ impl Plan {
     }
 
     pub fn stage(&self, rf: &mut Romfs, work: &P, outs: &mut Vec<Out>) -> Res<()> {
+        if self.spots.is_empty() {
+            return Ok(());
+        }
         let doors: Vec<u64> = table::door_ids(&rf.read_byml(MAP_PARAM)?)?;
         edit_zs(rf, work, outs, MAP_PARAM, |raw: &[u8]| table::patch(raw, self))?;
         edit_zs(rf, work, outs, crate::chest_slot::LIST, |raw: &[u8]| flags::patch(raw, self, &doors))?;

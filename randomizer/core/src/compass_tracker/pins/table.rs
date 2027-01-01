@@ -157,8 +157,10 @@ pub fn patch(raw: &[u8], p: &Plan) -> Res<Vec<u8>> {
         if own.len() > room(m) {
             return Err(E::Msg(format!("{WHO}: {name} has {} pins and room for {}", own.len(), room(m))));
         }
-        if own.iter().any(|s| s.floor.is_none()) {
-            *rows_mut(m, HEART)? = own.iter().map(|s| heart(&shown, s)).collect();
+        if rows(m, FLOOR).is_empty() {
+            if m.get(HEART).is_some() || !own.is_empty() {
+                *rows_mut(m, HEART)? = own.iter().map(|s| heart(&shown, s)).collect();
+            }
             continue;
         }
         for s in own {
