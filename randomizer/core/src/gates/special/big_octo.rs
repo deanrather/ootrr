@@ -19,7 +19,7 @@ const OCTO_CUTS: [(&str, &str, &str); 3] = [("Event395", "Event93", "Event388"),
 const ENTER_CUTS: [(&str, &str, Option<&str>); 3] = [("Event47", "Event131", Some("Event446")), ("Event77", "Event58", Some("Event131")), ("Event131", "Event41", None)];
 
 pub(crate) const SCENE: &str = "Dm_InsideJabu_Jabu_0030";
-const LIFT_FRAMES: i32 = 350;
+const LIFT_FRAMES: i32 = 270;
 const LAND_FRAMES: i32 = 440;
 
 const DOOR: &str = "InsideJabuJabuBelly_gimic_midboss_doorlock";
@@ -27,8 +27,8 @@ const GONE_ACTORS: &[&str] = &["Enemy_MiddleBoss_BigOcto"];
 const GONE_ACTIONS: &[(&str, &str)] = &[("SoundSystemActor", "EventTriggerSoundStartBossBgm")];
 const BEATS: &[&str] = &["Ready", "C01", "C10", "C14"];
 const FLASH: Fade = Fade { out: 1, into: 1, color: 0 };
-const EMPTY_REPLAYS: &[Replay] = &[Replay { before: "C10", bools: &[], events: &["Event214"] }, Replay { before: "C14", bools: &[(DOOR, true)], events: &["Event100", "Event98", "Event55"] }];
-const OCTO_REPLAYS: &[Replay] = &[Replay { before: "C10", bools: &[], events: &["Event214"] }, Replay { before: "C14", bools: &[(DOOR, true)], events: &["Event100", "Event98", "Event55", "Event236"] }];
+const EMPTY_REPLAYS: &[Replay] = &[Replay { before: "C10", bools: &[], events: &["Event214"] }, Replay { before: "C14", bools: &[(DOOR, true)], events: &["Event100", "Event98", "Event105", "Event55"] }];
+const OCTO_REPLAYS: &[Replay] = &[Replay { before: "C10", bools: &[], events: &["Event214"] }, Replay { before: "C14", bools: &[(DOOR, true)], events: &["Event100", "Event98", "Event105", "Event55", "Event236"] }];
 const EMPTY_TWEAKS: &[Tweak] = &[Tweak { event: "Event256", param: "Frames", old: Set::Int(500), new: Set::Int(LIFT_FRAMES) }, Tweak { event: "Event240", param: "IsWaitEnd", old: Set::Bool(true), new: Set::Bool(false) }];
 const OCTO_TWEAKS: &[Tweak] = &[
     Tweak { event: "Event256", param: "Frames", old: Set::Int(500), new: Set::Int(LAND_FRAMES) },
@@ -320,6 +320,7 @@ mod tests {
                 "GameDataActor.EventTriggerSetGameDataBool",
                 "Obj_InsideJabu_Jabu_Stone_Water_A_01.EventTriggerXLinkFadeByKey",
                 "Obj_InsideJabu_Jabu_Stone_Water_A_01.EventGoOffstageForUser",
+                "Npc_Zora_Ruto_Child_001.EventWarpToTargetPosAndRot",
                 "Npc_Zora_Ruto_Child_001.EventGoOffstageForUser",
             ];
             if !swap {
