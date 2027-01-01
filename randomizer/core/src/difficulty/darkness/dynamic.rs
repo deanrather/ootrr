@@ -8,7 +8,7 @@ use crate::custom_enemies::pack::{self as pk, Made, Tables};
 use crate::difficulty::ambush::{actor, euler, floats, fresh, link, Frame};
 use crate::difficulty::darkness::{clear_sky, navi_light, DarknessPlan, MapPlan, Tier, STORM};
 use crate::difficulty::encounters::{APPEAR, RING};
-use crate::difficulty::enemy_presence;
+use crate::difficulty::{enemy_presence, hook};
 use crate::difficulty::gates::{
     id_for, map_file, BOOL, CREATE, DELETE, DELAY_NODE, F32, GRAPH, INT, NAME, NODE, RESPAWN,
     SHARED, STR,
@@ -34,6 +34,10 @@ use crate::zs;
 pub const BGM_BASE: &str = "BGM_Common_Dungeon";
 pub const BGM_PREFIX: &str = "BGM_OotrrDark_";
 pub const LOGIC_PREFIX: &str = "Ootrr_Darkness_";
+const FOUNTAIN_PACK: &str = "Pack/Actor/BGM_GreatFairyFountain.pack.zs";
+const FOUNTAIN_PARAM: &str = "Sound/Bgm/Game/AreaBgmParam/BGM_GreatFairyFountain.game__sound__AreaBgmParam.bgyml";
+const CURSE_PRIORITY: f32 = 10.0;
+const FOUNTAIN_PRIORITY: f32 = 11.0;
 pub const MAX_MAP_JOINTS: u32 = 3_000;
 pub const MOB_JOINTS: u32 = 117;
 pub const HAND_JOINTS: u32 = 18;
@@ -96,7 +100,7 @@ pub fn logic_paths(map: &str) -> (String, String) {
 }
 
 pub fn sources() -> Vec<String> {
-    vec![GRAPH.to_string(), pk::pack_of(BGM_BASE)]
+    vec![GRAPH.to_string(), pk::pack_of(BGM_BASE), FOUNTAIN_PACK.to_string()]
 }
 
 fn read_src(rf: &mut Romfs, have: Have, p: &str) -> Res<Vec<u8>> {
@@ -1196,7 +1200,7 @@ pub(crate) fn build_bgm_pack(base: &[Entry], class: &str, track: &str) -> Res<Ve
             ("AreaBgmNameHash".to_string(), Node::U32(murmur3_32(player.as_bytes(), 0))),
             ("IsIgnoreEffectiveDistance".to_string(), Node::Bool(true)),
             ("IsIndoorBgm".to_string(), Node::Bool(false)),
-            ("Priority".to_string(), Node::F32(10.0)),
+            ("Priority".to_string(), Node::F32(CURSE_PRIORITY)),
         ]),
         version: 7,
         big: false,
@@ -1295,6 +1299,26 @@ fn stage_bgm_actor(
     Ok(())
 }
 
+fn stage_fountain(rf: &mut Romfs, have: Have) -> Res<Out> {
+    let (z, old, mut es): (Vec<u8>, usize, Vec<Entry>) = hook::opened(rf, have, FOUNTAIN_PACK)?;
+    let e: &mut Entry = es
+        .iter_mut()
+        .find(|e| e.name == FOUNTAIN_PARAM)
+        .ok_or_else(|| E::Msg(format!("extra darkness: {FOUNTAIN_PACK} has no {FOUNTAIN_PARAM}")))?;
+    let mut y: Byml = Byml::parse(&e.data)?;
+    if !y.root.set("Priority", Node::F32(FOUNTAIN_PRIORITY)) {
+        return Err(E::Msg(format!("extra darkness: {FOUNTAIN_PARAM} is not a map")));
+    }
+    e.data = y.write()?;
+    let raw: Vec<u8> = sarc::write(&es)?;
+    Ok(Out {
+        path: FOUNTAIN_PACK.to_string(),
+        old,
+        new: raw.len(),
+        z: zs::compress_raw(&raw, Some(dict_id(&z).unwrap_or(PACK_DICT)))?,
+    })
+}
+
 pub fn write_packs(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, plan: &DarknessPlan) -> Res<usize> {
     let mut tracks: BS<String> = BS::new();
     for mp in plan.maps.values() {
@@ -1312,12 +1336,15 @@ pub fn write_packs(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, plan: &Da
             stage_bgm_actor(rf, have, t, &mut m, &mut tables, track)?;
         }
         tables.outs(&mut m.outs)?;
+        m.outs.push(stage_fountain(rf, have)?);
         Ok(m)
     })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf as PB;
+
     use super::*;
     use crate::difficulty::darkness::{config, plan};
 
@@ -1399,6 +1426,69 @@ mod tests {
         let raw: Vec<Placement> = gather_raw_placements(d, "WaterTemple", false, 1).unwrap();
         let every: BS<i32> = raw.iter().filter_map(|x| x.room.map(|r| r as i32)).collect();
         assert_eq!(pick_mobs(&raw, 1, &every, None).len(), 1);
+    }
+
+    #[test]
+    fn bug_fairy_fountain_music_outranks_the_curse_only_when_extra_darkness_is_on() {
+        let dir: PB = ootrr_game::test_romfs::path();
+        if !dir.is_dir() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let tmp: PB = std::env::temp_dir().join(format!("ootrr_dark_fountain_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let pack: Pack = Pack { root: tmp.join("root"), work: tmp.join("work") };
+        let staged: PB = pack.work.join("romfs");
+        std::fs::create_dir_all(&staged).unwrap();
+        let old_raw: Vec<u8> = rf.read_zs(FOUNTAIN_PACK).unwrap();
+        let old_es: Vec<Entry> = sarc::parse(&old_raw).unwrap();
+        let old_param: &Entry = sarc::get(&old_es, FOUNTAIN_PARAM).unwrap();
+        let mut want: Byml = Byml::parse(&old_param.data).unwrap();
+        assert!(want.root.get("Priority").is_none());
+        assert!(want.root.get("IsEnabledRailVolumeControl").is_some());
+        assert!(want.root.get("RailVolumeCurve").is_some());
+
+        let mut rst: Option<Rst> = Some(crate::rsizetable::load(&mut rf).unwrap());
+        let before: Vec<u8> = rst.as_ref().unwrap().write().unwrap();
+        assert_eq!(crate::difficulty::darkness::write(&mut rf, &pack, &mut rst, "fountain", 0).unwrap(), 0);
+        assert_eq!(write_packs(&mut rf, &pack, &mut rst, &plan("fountain", 0, config().unwrap())).unwrap(), 0);
+        assert!(!staged.join(FOUNTAIN_PACK).exists());
+        assert_eq!(rst.as_ref().unwrap().write().unwrap(), before);
+
+        let inner_was: u32 = rst.as_ref().unwrap().get(FOUNTAIN_PARAM).unwrap();
+        let outer_was: u32 = rst.as_ref().unwrap().get(FOUNTAIN_PACK).unwrap();
+        assert!(write_packs(&mut rf, &pack, &mut rst, &plan("fountain", 1, config().unwrap())).unwrap() > 0);
+        let new_z: Vec<u8> = std::fs::read(staged.join(FOUNTAIN_PACK)).unwrap();
+        let new_raw: Vec<u8> = rf.zs.decompress(&new_z).unwrap();
+        let new_es: Vec<Entry> = sarc::parse(&new_raw).unwrap();
+        let new_param: &Entry = sarc::get(&new_es, FOUNTAIN_PARAM).unwrap();
+        let got: Byml = Byml::parse(&new_param.data).unwrap();
+        assert_eq!(got.root.get("Priority"), Some(&Node::F32(11.0)));
+        assert!(want.root.set("Priority", Node::F32(FOUNTAIN_PRIORITY)));
+        assert_eq!(got.root, want.root);
+        assert_eq!(new_es.len(), old_es.len());
+        for e in old_es.iter().filter(|e| e.name != FOUNTAIN_PARAM) {
+            assert_eq!(sarc::get(&new_es, &e.name).unwrap().data, e.data, "{}", e.name);
+        }
+        let t: &Rst = rst.as_ref().unwrap();
+        assert!(t.get(FOUNTAIN_PARAM).unwrap() as usize >= inner_was as usize + new_param.data.len() - old_param.data.len());
+        assert!(t.get(FOUNTAIN_PACK).unwrap() as usize >= outer_was as usize + new_raw.len() - old_raw.len());
+        assert!(sources().contains(&FOUNTAIN_PACK.to_string()));
+
+        let curse: Vec<Entry> = build_bgm_pack(&[], "BGM_OotrrDark_BGM_ShadowTemple", "BGM_ShadowTemple").unwrap();
+        let curse_param: &Entry = curse.iter().find(|e| e.name.contains("AreaBgmParam/")).unwrap();
+        let Some(Node::F32(curse_priority)) = Byml::parse(&curse_param.data).unwrap().root.get("Priority").cloned() else {
+            panic!("the curse music has no priority");
+        };
+        assert!(FOUNTAIN_PRIORITY > curse_priority);
+
+        let mut edited: Vec<Entry> = old_es.clone();
+        edited.push(Entry { name: "Test/Kept.bin".to_string(), data: vec![7; 16] });
+        let edited_z: Vec<u8> = zs::compress_raw(&sarc::write(&edited).unwrap(), dict_id(&new_z)).unwrap();
+        let out: Out = stage_fountain(&mut rf, &|p| (p == FOUNTAIN_PACK).then(|| edited_z.clone())).unwrap();
+        let kept: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+        assert_eq!(sarc::get(&kept, "Test/Kept.bin").unwrap().data, vec![7; 16]);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
