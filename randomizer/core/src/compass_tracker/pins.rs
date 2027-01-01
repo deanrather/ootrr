@@ -4,7 +4,7 @@ use std::path::Path as P;
 
 use crate::byml::{Byml, Node};
 use crate::compass_tracker::menu::compass_flag;
-use crate::compass_tracker::pins::places::{want, Actors, At, Want};
+use crate::compass_tracker::pins::places::{in_boss_room, want, Actors, At, Want};
 use crate::compass_tracker::plan::{CheckFlag as Cf, TrackedCheck as Tc};
 use crate::error::Res;
 use crate::flags::hash_name;
@@ -13,8 +13,10 @@ use crate::progression_places::progression;
 use crate::romfs::Romfs;
 use crate::settings::seed::SeedFile as Sf;
 use crate::slice::data::Data;
+use crate::slice::starts;
 use crate::slice::support::Plan as Sp;
 use crate::staging::Out;
+use crate::world::World;
 
 pub mod flags;
 pub mod icons;
@@ -47,6 +49,7 @@ pub struct Plan {
     pub pins: Vec<Pin>,
     pub spots: Vec<Spot>,
     pub cut: Vec<(String, usize)>,
+    pub boss: BS<String>,
     pub chests: BS<String>,
     pub moved: BS<String>,
     pub unplaced: BS<String>,
@@ -70,11 +73,16 @@ impl Plan {
         let y: Byml = rf.read_byml(MAP_PARAM)?;
         let maps: BM<&str, &Node> = table::maps(&y)?.iter().map(|(k, v)| (k.as_str(), v)).collect();
         let (chests, hearts): (BS<u64>, BM<String, Vec<(String, At)>>) = (table::chest_ids(&y)?, table::heart_spots(&y)?);
+        let world: World = starts::rebuild(d, seed)?.0;
         let mut out: Plan = Plan::default();
         let mut found: Vec<(Pin, Want)> = Vec::new();
         for (area, v) in areas {
             let compass: String = compass_flag(area)?;
             for c in v {
+                if in_boss_room(&world, &c.loc) {
+                    out.boss.insert(c.loc.clone());
+                    continue;
+                }
                 let Some(w) = want(d, &c.loc, &c.flag, area)? else {
                     out.moved.insert(c.loc.clone());
                     continue;

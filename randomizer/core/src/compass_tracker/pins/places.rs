@@ -12,6 +12,7 @@ use crate::placement::{banc_files, hash_of};
 use crate::romfs::Romfs;
 use crate::slice::data::Data;
 use crate::slice::{silver, skull_names};
+use crate::world::World;
 
 pub type At = [f32; 3];
 
@@ -20,6 +21,7 @@ const FIELD: &str = "HyruleField";
 const IN_FIELD: [&str; 2] = ["LakeHylia", "LonLonRanch"];
 const AGES: [&str; 2] = ["_Child", "_Adult"];
 const PERSON: &str = "Npc_";
+const BOSS_SPOT: &str = " Boss Room ";
 
 pub const STANDS: [(&str, &str); 49] = [
     ("KF Links House Cow", "Animal_Cow_LinkHouse"),
@@ -144,6 +146,10 @@ fn kinds(d: &Data, loc: &str) -> Res<BS<String>> {
     }
     let Some(l) = d.flow.by_name(loc) else { return Ok(BS::new()) };
     Ok(l.edits.iter().filter_map(|e| e.file.split('.').next()).filter(|s| s.starts_with(PERSON)).map(str::to_string).collect())
+}
+
+pub fn in_boss_room(w: &World, loc: &str) -> bool {
+    loc.contains(BOSS_SPOT) || w.loc(loc).is_some_and(|l| ROOMS.iter().any(|b| b.room == w.regions[w.locs[l].region].name))
 }
 
 pub fn want(d: &Data, loc: &str, flag: &Cf, pin: &str) -> Res<Option<Want>> {

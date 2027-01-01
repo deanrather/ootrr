@@ -169,6 +169,38 @@ fn feat_real_romfs_a_full_seed_fills_every_map_to_its_pool_with_key_items_first(
 }
 
 #[test]
+fn bug_real_romfs_boss_room_checks_have_no_pin_and_pit_grass_lies_on_the_floor_of_its_room() {
+    let Some(mut rf) = romfs() else { return };
+    let r: Real = real(&full(), "PINSFULL");
+    let p: Plan = Plan::new(&mut rf, &r.d, &r.seed, &r.pr.p, &r.areas).unwrap();
+    let tracked: BS<&str> = r.areas.values().flatten().map(|c| c.loc.as_str()).collect();
+    let pinned: BS<&str> = p.pins.iter().map(|x| x.loc.as_str()).collect();
+    println!("PINS in boss rooms: {:?}", p.boss);
+    let mut want: Vec<String> = (1..=8).map(|i| format!("Deku Tree Gohma's Boss Room Grass {i}")).collect();
+    want.extend((1..=3).flat_map(|i| [format!("Dodongos Cavern Boss Room Pot {i}"), format!("Shadow Temple Boss Room Pot {i}"), format!("Jabu Jabus Belly Before Barinade Pot {i}")]));
+    want.extend((1..=6).map(|i| format!("Jabu Jabus Belly Barinade Pot {i}")));
+    want.extend((1..=4).map(|i| format!("Spirit Temple Before Twinrova's Platform Hall Pot {i}")));
+    for b in crate::boss_shuffle::BOSSES {
+        let heart: String = format!(" {} Heart", b.name);
+        want.push(r.d.cat.locs.iter().find(|l| l.name.ends_with(&heart)).unwrap().name.clone());
+    }
+    for loc in &want {
+        assert!(tracked.contains(loc.as_str()), "{loc} left the compass");
+        assert!(p.boss.contains(loc), "{loc} is not known as a boss room check");
+    }
+    assert!(p.boss.iter().all(|l| tracked.contains(l.as_str()) && !pinned.contains(l.as_str())));
+    let y: Byml = rf.read_byml(MAP_PARAM).unwrap();
+    let deku: &Node = &maps(&y).unwrap().iter().find(|(k, _)| k == "InsideTheDekuTree").unwrap().1;
+    let slingshot: usize = rows(deku, FLOOR).iter().position(|f| rows(f, table::CHEST).iter().any(|c| id_of(c) == r.d.cat.by_name("Deku Tree Slingshot Chest").map(|l| l.refs[0].hash))).unwrap();
+    for i in 1..=4 {
+        let loc: String = format!("Deku Tree Slingshot Room Pit Grass {i}");
+        let pin: &Pin = p.pins.iter().find(|x| x.loc == loc).unwrap();
+        let on: Vec<Option<usize>> = p.spots.iter().filter(|s| s.pin == pin.id).map(|s| s.floor).collect();
+        assert_eq!((on, slingshot), (vec![Some(slingshot)], 3), "{loc}");
+    }
+}
+
+#[test]
 fn feat_real_romfs_the_pin_files_read_back_and_every_pin_reaches_its_flag() {
     let Some(mut rf) = romfs() else { return };
     let r: Real = real(&full(), "PINSFULL");
