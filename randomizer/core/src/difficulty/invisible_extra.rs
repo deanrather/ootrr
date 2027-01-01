@@ -7,7 +7,7 @@ use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack::current;
 use crate::difficulty::backup::{self, BOOLS, TABLE};
 use crate::difficulty::extras::{files, EXT};
-use crate::difficulty::hook::{self, flag, switch, ACTOR_INFO, GLOBAL, SWITCH};
+use crate::difficulty::hook::{self, flag, switch, switch_out, ACTOR_INFO, GLOBAL, SWITCH};
 use crate::difficulty::invisible::{BIT, FLAG};
 use crate::difficulty::size_data::{self, SizeTable};
 use crate::enemy_rando::data::{Data as EnemyData, GATES, KINDS, PLACEMENTS};
@@ -33,6 +33,8 @@ const KEY: &str = "OotrrInvisible";
 const SHOW: &str = "OneShotGameModelControllerEnableGlassTruthTarget";
 const ON: &str = "IsEnable";
 const IS_DEAD: &str = "QueryDeathIsDead";
+const IS_HIDDEN: &str = "QueryIsGlassTruthDisappear";
+const ATTN_VALID: &str = "OneShotAttentionSenderChangeValid";
 const IDLE: &str = "ExecuteGenericDummyAction";
 const NO: &str = "False";
 const HEAP_EXTRA: i32 = 0x4000;
@@ -131,6 +133,12 @@ fn shown(a: &mut Ainb, seed: &str) -> Res<usize> {
     a.add_node(&Spec::node(SHOW, seed).prop(1, "ExecuteEveryFrame", flag(true)).idle(1, ON, flag(false)))
 }
 
+fn attn_valid(a: &mut Ainb, seed: &str, valid: bool, every_frame: bool) -> Res<usize> {
+    let spec: Spec = Spec::node(ATTN_VALID, seed).prop(1, "ExecuteEveryFrame", flag(every_frame));
+    let spec: Spec = if valid { spec.constant(1, "Bool", flag(true)) } else { spec.idle(1, "Bool", flag(false)) };
+    a.add_node(&spec)
+}
+
 fn taken(a: &Ainb) -> bool {
     a.find_els(backup::GETB).into_iter().any(|i| a.prop_str(i, "BlackboardKey") == Some(KEY))
 }
@@ -158,7 +166,12 @@ fn patch_module(raw: &[u8]) -> Res<Vec<u8>> {
     let key: Vec<u8> = a.pool.add(KEY).to_le_bytes().to_vec();
     let picked: usize = a.add_node(&backup::flag_query(&s("picked"), key))?;
     let not_picked: usize = shown(&mut a, &s("shown not picked"))?;
-    let by_picked: usize = a.add_node(&switch(&s("placement picked"), picked, idle, not_picked))?;
+    let hidden: usize = a.add_node(&Spec::query(IS_HIDDEN, &s("hidden")).out(1, "IsDisAppear").out(1, "IsNoTag"))?;
+    let lock_off: usize = attn_valid(&mut a, &s("lock off"), false, true)?;
+    let lock_on: usize = attn_valid(&mut a, &s("lock on"), true, false)?;
+    let by_hidden: usize = a.add_node(&switch(&s("hidden without lens"), hidden, lock_off, lock_on))?;
+    let by_tag: usize = a.add_node(&switch_out(&s("has lens tag"), hidden, 1, idle, by_hidden))?;
+    let by_picked: usize = a.add_node(&switch(&s("placement picked"), picked, by_tag, not_picked))?;
     a.params[sw].plugs[at].a = by_picked as u32;
     let bad: Vec<String> = audit(&a);
     if !bad.is_empty() {
@@ -499,6 +512,8 @@ mod tests {
         let me: &Entry = sarc::get(&ges, FILE).unwrap();
         let a: Ainb = Ainb::parse(&me.data).unwrap();
         assert!(taken(&a));
+        assert_eq!(a.find_els(IS_HIDDEN).len(), 1);
+        assert_eq!(a.find_els(ATTN_VALID).len(), 2);
         assert!(audit(&a).is_empty());
         assert!(patch_module(&me.data).is_err());
         let mut table_bytes: Option<Vec<u8>> = None;
@@ -511,6 +526,55 @@ mod tests {
             }
         }
         assert!(table_bytes.is_some());
+    }
+
+    #[test]
+    fn bug_invisible_extra_disables_ztarget_while_hidden_without_lens() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let (_, _, ges): (Vec<u8>, usize, Vec<Entry>) = hook::opened(&mut rf, &none, GLOBAL).unwrap();
+        let raw: &[u8] = &sarc::get(&ges, FILE).unwrap().data;
+        let out: Vec<u8> = patch_module(raw).unwrap();
+        let a: Ainb = Ainb::parse(&out).unwrap();
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        let q: usize = one(&a, IS_HIDDEN).unwrap();
+        let q_outs: Vec<crate::ainb::build::Slot> = a.slots(q)[2].drain(..).collect();
+        assert_eq!(q_outs.len(), 2);
+        assert_eq!(q_outs[0].name, "IsDisAppear");
+        assert_eq!(q_outs[0].flags, crate::ainb::build::LINKED);
+        assert_eq!(q_outs[1].name, "IsNoTag");
+        assert_eq!(q_outs[1].flags, crate::ainb::build::LINKED);
+        let locks: Vec<usize> = a.find_els(ATTN_VALID);
+        assert_eq!(locks.len(), 2);
+        let mut lock_off: Option<usize> = None;
+        let mut lock_on: Option<usize> = None;
+        for &n in &locks {
+            let [props, ins, _]: [Vec<crate::ainb::build::Slot>; 3] = a.slots(n);
+            let every: bool = props.iter().find(|s| s.name == "ExecuteEveryFrame").unwrap().val == flag(true);
+            let val: bool = ins.iter().find(|s| s.name == "Bool").unwrap().val == flag(true);
+            if !val {
+                assert!(every, "lock_off should execute every frame while hidden");
+                lock_off = Some(n);
+            } else {
+                assert!(!every, "lock_on should execute once on reveal");
+                lock_on = Some(n);
+            }
+        }
+        let off_id: usize = lock_off.unwrap();
+        let on_id: usize = lock_on.unwrap();
+        let (by_hidden, _): (usize, usize) = a.parent_of(off_id).unwrap();
+        assert_eq!(a.parent_of(on_id).unwrap().0, by_hidden);
+        let h_in: (i16, i16) = a.input(1, a.find_in(by_hidden, 1, "Input").unwrap()).map(|x| (x.src, x.plug)).unwrap();
+        assert_eq!(h_in, (q as i16, 0));
+        let (by_tag, _): (usize, usize) = a.parent_of(by_hidden).unwrap();
+        let idle: usize = one(&a, IDLE).unwrap();
+        assert_eq!(a.parent_of(idle).unwrap().0, by_tag);
+        let t_in: (i16, i16) = a.input(1, a.find_in(by_tag, 1, "Input").unwrap()).map(|x| (x.src, x.plug)).unwrap();
+        assert_eq!(t_in, (q as i16, 1));
     }
 
     #[test]
