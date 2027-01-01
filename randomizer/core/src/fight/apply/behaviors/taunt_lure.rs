@@ -375,6 +375,26 @@ mod tests {
     }
 
     #[test]
+    fn feat_taunt_lure_ships_in_five_recipes_and_their_clones() {
+        let Some(mut rf) = romfs() else { return };
+        for (enemy, base, taunt) in [
+            ("Enemy_Wolfos", "Enemy_Wolfos", "Provoke:TauntLure"),
+            ("Enemy_Wolfos_White", "Enemy_Wolfos_White", "Provoke:TauntLure"),
+            ("Enemy_Lizalfos", "Enemy_Lizalfos", "Uproar:TauntLure"),
+            ("Enemy_MiddleBoss_Lizalfos", "Enemy_MiddleBoss_Lizalfos", "Uproar:TauntLure"),
+            ("Enemy_Dinolfos", "Enemy_Dinolfos", "Uproar:TauntLure"),
+            ("Enemy_C_Dinolfos", "Enemy_Dinolfos", "Uproar:TauntLure"),
+            ("Enemy_C_MiddleBossLizalfos", "Enemy_MiddleBoss_Lizalfos", "Uproar:TauntLure"),
+        ] {
+            let path: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../data/behaviors/{enemy}.json"));
+            let r: Recipe = Layers::enhanced(true).resolve(&parse(&std::fs::read_to_string(path).unwrap()).unwrap()).unwrap();
+            let ap: Applied = apply_recipe(&pack_entries(&mut rf, base), &r, &mut rf).unwrap();
+            assert_audits_clean(&ap, enemy);
+            assert!(own_graph(&ap, ".action.root.").cmd_root(taunt).is_some(), "{enemy} has no {taunt}");
+        }
+    }
+
+    #[test]
     fn feat_taunt_lure_changes_no_byte_when_enhanced_is_off() {
         let Some(mut rf) = romfs() else { return };
         for enemy in CHASERS.into_iter().chain(PICKERS.map(|(e, _)| e)) {

@@ -85,6 +85,19 @@
         "chance": 50,
         "cooldown": 180
       }
+    },
+    {
+      "op": "behavior",
+      "id": "taunt_lure",
+      "card": "taunt_lure",
+      "values": {
+        "route": "chase",
+        "command": "Provoke",
+        "min_dist": 5.0,
+        "max_dist": 18.0,
+        "chance": 35,
+        "taunt_frames": 126
+      }
     }
   ]
 }

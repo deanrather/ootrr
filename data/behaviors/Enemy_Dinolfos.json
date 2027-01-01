@@ -98,6 +98,21 @@
           "RushAttack:CrossRush"
         ]
       }
+    },
+    {
+      "op": "behavior",
+      "id": "taunt_lure",
+      "card": "taunt_lure",
+      "values": {
+        "route": "selector",
+        "selector": "RangeKeepMove",
+        "command": "Uproar",
+        "min_dist": 5.0,
+        "max_dist": 18.0,
+        "weight": 10.0,
+        "taunt_frames": 90,
+        "hold_frames": 45
+      }
     }
   ]
 }
