@@ -101,7 +101,10 @@ mod tests {
         for cls in ["OneShotPhysicsRigidBodySetLinearVelocityToMoveTo", "ExecutePhysicsMainRigidBodyAngularVelocityMps", "ExecuteLODForbidModelOnlyLODForAI"] {
             assert!(a.params[idle_update].group(2).iter().any(|p| a.el_name(p.a as usize) == cls), "missing {cls} in idle update");
         }
-        let warp_home: usize = a.find_els("OneShotWarpToHomeMatrix")[0];
-        assert!(a.params.iter().any(|p| p.group(2).iter().any(|pl| pl.a as usize == warp_home) && p.group(2).iter().any(|pl| a.el_name(pl.a as usize) == "ExecuteGenericSetResultSuccess")));
+        let terr_q: Vec<usize> = a.find_els("QueryNestIsOutsideOfTerritory");
+        let terr_sel: usize = (0..a.els.len())
+            .find(|&i| a.el_type(i) == 7 && a.input_ids(i, 1).into_iter().any(|g| a.input(1, g).is_some_and(|x| terr_q.iter().any(|&q| x.src == q as i16))))
+            .unwrap();
+        assert_eq!(a.params[terr_sel].group(2)[0].a, a.params[terr_sel].group(2)[1].a);
     }
 }

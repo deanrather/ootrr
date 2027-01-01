@@ -27,5 +27,20 @@
         "intuition_track_range": 18.0
       }
     }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "surge",
+      "card": "tailpasaran_surge",
+      "values": {
+        "charge_ticks": 45.0,
+        "dash_ticks": 30.0,
+        "dash_speed": 6.0,
+        "spent_ticks": 75.0,
+        "slow_speed": 0.6,
+        "bout_ticks": 300.0
+      }
+    }
   ]
 }
