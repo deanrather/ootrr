@@ -85,8 +85,13 @@ fn plan(cache: &mut HM<(String, bool), Vec<Entry>>, rf: &mut Romfs, base: Option
         if !from_pickup {
             packs.push(source(cache, rf, base, BASE, false)?);
             packs.push(source(cache, rf, base, DONOR, false)?);
-        } else if !kit::touch(&pool_of(&[item.clone()])?, &s.item)? {
-            packs.push(source(cache, rf, base, BASE, false)?);
+        } else {
+            if !kit::touch(&pool_of(&[item.clone()])?, &s.item)? {
+                packs.push(source(cache, rf, base, BASE, false)?);
+            }
+            if full.spin && s.item != DONOR {
+                packs.push(source(cache, rf, base, DONOR, false)?);
+            }
         }
         packs.push(item);
         packs.push(token.to_vec());

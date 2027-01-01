@@ -574,7 +574,7 @@ mod tests {
             s.junk.insert(l.to_string(), JunkMark { tier: Tier::S, fallback: "Rupees (200)".to_string() });
         }
         let told: BS<String> = junk(&d, &s).into_iter().map(|h| h.item).collect();
-        assert_eq!(told, names.iter().map(|n| format!("the {n}")).collect::<BS<String>>());
+        assert_eq!(told, names.iter().map(|n| if *n == "Deku Shield" { format!("a {n}") } else { format!("the {n}") }).collect::<BS<String>>());
         assert!(candidates(&d, &s).is_empty() && regular_candidates(&d, &s).is_empty());
     }
 

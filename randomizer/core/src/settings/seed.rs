@@ -249,6 +249,7 @@ impl SeedFile {
         }
         for (k, v) in &self.junk {
             t.push_str(&format!("J\t{k}\t{}\t{}\n", v.tier.as_str(), v.fallback));
+        }
         for (k, v) in &self.regates {
             let n: String = match v {
                 Rg::Draw(n) => n.to_string(),
@@ -309,6 +310,7 @@ impl SeedFile {
             let e: Vec<(String, Json)> =
                 self.junk.iter().map(|(k, v)| (k.clone(), Json::obj().with("tier", v.tier.as_str().into()).with("fallback", v.fallback.as_str().into()))).collect();
             j = j.with("junk", Json::Obj(e));
+        }
         if !self.regates.is_empty() {
             j = j.with("regates", Json::Obj(self.regates.iter().map(|(k, v)| (k.clone(), regate_json(*v))).collect()));
         }

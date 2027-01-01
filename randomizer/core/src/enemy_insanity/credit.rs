@@ -114,7 +114,7 @@ mod tests {
             s.junk.insert(l.to_string(), JunkMark { tier: Tier::S, fallback: "Rupees (200)".to_string() });
         }
         let got: Vec<Item> = items(&d, &s, &BM::new()).unwrap();
-        assert_eq!(got.iter().map(|i| i.tell).collect::<Vec<bool>>(), [false, false, true, true]);
+        assert_eq!(got.iter().map(|i| i.junk).collect::<Vec<bool>>(), [true, true, false, false]);
     }
 
     #[test]

@@ -117,7 +117,8 @@ pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&
                     if !(picks.stays)(&alt.pick) {
                         return Err(E::Msg(format!("{} holds {}, which is not saved once taken", t.name, alt.pick)));
                     }
-                    place::reveal_as(y, raw, t.hash, twin::alt_hash(pick), k, flag, &alt.pick, (picks.lift)(&alt.pick))?;
+                    let high: f32 = (picks.lift)(&alt.pick)?;
+                    place::reveal_as(y, raw, t.hash, twin::alt_hash(pick), k, flag, &alt.pick, high)?;
                 }
                 let spot: Spot = Spot { loc: t.name.clone(), hash: t.hash, twin: tw, pick, file: f.to_string(), flag: flag.clone(), kind: k, alt: t.alt.clone() };
                 match claim {

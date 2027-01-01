@@ -211,8 +211,6 @@ mod tests {
 
     const MORE: &str = "EventTriggerIncreaseRupee";
 
-    const MORE: &str = "EventTriggerIncreaseRupee";
-
     fn dump() -> Option<std::path::PathBuf> {
         let p: std::path::PathBuf = ootrr_game::test_romfs::path();
         if p.join("Pack").join("ZsDic.pack.zs").is_file() {

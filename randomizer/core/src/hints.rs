@@ -466,6 +466,7 @@ mod tests {
             enemies: Vec::new(),
             plando: false,
             asked: None,
+            junk: Default::default(),
             regates: Default::default(),
             cold: Default::default(),
         };

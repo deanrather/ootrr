@@ -3304,6 +3304,8 @@ pub(crate) mod tests {
                 }
             }
         }
+    }
+
     pub(crate) fn bad_until(m: BM<String, Option<u32>>) -> impl Fn(&Data, &Plan, Option<&crate::shops::Layout>, &str, &[ep::Entry], &World, &Placement, &Placement, &[LocId]) -> Res<Vec<String>> {
         move |d, p, lay, seed, enemies, w, vanilla, base, free| {
             let mut found: Vec<String> = unmet(d, p, lay, seed, enemies, w, vanilla, base, free)?;

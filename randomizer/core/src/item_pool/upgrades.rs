@@ -539,12 +539,12 @@ mod tests {
             let from: Placement = k.prepare();
             let b: Placement = k.double(&from);
             let more: BM<&str, usize> = k.grown(&from, &b);
-            assert_eq!(more.keys().filter(|n| silver::is_item(n)).count(), silver::ROOMS.len(), "{mode:?} {more:?}");
+            assert_eq!(more.keys().filter(|n| silver::is_item(n)).count(), silver::rooms().unwrap().len(), "{mode:?} {more:?}");
             let spots: usize = k.free.iter().filter(|l| silver::is_spot(&k.w.locs[**l].name)).count();
             let rupees: usize = k.free.iter().filter(|l| silver::junk(&k.w.items.names[b.get(**l).unwrap()]).is_some()).count();
             println!("{mode:?}: {rupees} rupees for {spots} spots");
             assert!(spots == 25 && rupees >= spots, "{mode:?} {rupees}");
-            let shown: Vec<&str> = silver::ROOMS.iter().map(|r| r.item).collect();
+            let shown: Vec<&str> = silver::rooms().unwrap().iter().map(|r| r.item).collect();
             let homes: usize = k.free.iter().filter(|l| allowed(&k.d, &k.w, &k.p, k.w.item(shown[0]).unwrap(), **l)).count();
             assert!(k.count(&b, &shown) <= homes, "{mode:?} {homes}");
             for l in k.free.iter().filter(|l| b.get(**l) != from.get(**l) && silver::is_item(&k.w.items.names[b.get(**l).unwrap()])) {
@@ -557,7 +557,7 @@ mod tests {
     fn feat_silver_rupee_copies_stop_when_every_home_is_needed() {
         let on: [(&str, Value); 2] = [(silver::SETTING, Value::Bool(true)), ("navi_return", Value::s("dungeons"))];
         let mut k: Kit = Kit::new(Mode::Ludicrous, &on);
-        let gem: ItemId = k.w.item(silver::ROOMS[0].item).unwrap();
+        let gem: ItemId = k.w.item(silver::rooms().unwrap()[0].item).unwrap();
         let (homes, rest): (Vec<LocId>, Vec<LocId>) = k.free.iter().copied().partition(|l| allowed(&k.d, &k.w, &k.p, gem, *l));
         let low: Vec<LocId> = take_junk(&k.d, &k.w, &homes, &k.base, None, None);
         let seeds: ItemId = k.w.item(SEED).unwrap();
