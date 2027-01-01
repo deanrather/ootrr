@@ -664,7 +664,7 @@ mod tests {
     use super::*;
     use crate::byml::Node;
     use crate::difficulty::ambush::{actor, euler, text, vec3};
-    use crate::difficulty::encounters::{HAND, RING};
+    use crate::difficulty::encounters::{HAND, HANDS, RING};
     use crate::enemy_souls::souls::FLAG_PREFIX as FP;
     use crate::pickup_pack::rows::{ACTOR_INFO, GAME_ACTOR_INFO};
     use crate::pickup_pack::tag::{Table, TAG};
@@ -1398,7 +1398,7 @@ mod tests {
                 }
             }
             if makes(gate) {
-                let want_created: usize = 1 + gate.more.len() + if gate.new_kind == MARKET_GUARD { 4 } else { 0 };
+                let want_created: usize = 1 + gate.more.len() + if gate.new_kind == MARKET_GUARD { HANDS } else { 0 };
                 assert_eq!(created, want_created, "gate {id}: each added guard is created by the trigger that raises the barrier");
                 assert_eq!(vanilla, gate.watched_vanilla.len(), "gate {id}: each watched vanilla guard is left alone");
             } else {
@@ -1510,7 +1510,7 @@ mod tests {
                 assert_eq!(gd.get("Scale").is_none(), (g.scale - 1.0).abs() < 1e-6, "gate {} guard {i}", g.id);
             }
             assert!(f.modes.iter().all(|x| *x == Mode::Trigger), "gate {}", g.id);
-            let ring_n: usize = if g.new_kind == HAND { 4 } else { 0 };
+            let ring_n: usize = if g.new_kind == MARKET_GUARD { HANDS } else { 0 };
             assert_eq!(f.add.len(), want_n + ring_n + g.loose.len(), "gate {}", g.id);
         }
     }

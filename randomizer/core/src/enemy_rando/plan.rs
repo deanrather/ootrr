@@ -1828,7 +1828,10 @@ mod tests {
         }
         assert!(child_dh > 0, "expected extra Dead Hands on Child spots at 10x");
         assert!(both_dh > 0, "expected extra Dead Hands on Both spots at 10x");
-        assert!(deku_dh > 0, "expected extra Dead Hands in InsideTheDekuTree at 10x");
+        assert_eq!(deku_dh, 0, "no extra spot in InsideTheDekuTree has the 5.5 m of floor a Dead Hand needs");
+        let any_kind: Vec<Add> = extras_with("dh-child-10x", Mix::PureRandom, 900, d, None, &[]).unwrap().adds;
+        let deku_mb: usize = any_kind.iter().filter(|a| !always_ids.contains(a.id.as_str()) && a.map == "InsideTheDekuTree" && d.kind(&a.kind).is_some_and(Kind::is_miniboss)).count();
+        assert!(deku_mb > 0, "expected extra minibosses in InsideTheDekuTree at 10x");
         let kokiri_mb: usize = adds
             .iter()
             .filter(|a| !always_ids.contains(a.id.as_str()) && a.map == "KokiriForest" && a.age != Age::Adult && d.kind(&a.kind).is_some_and(Kind::is_miniboss))
