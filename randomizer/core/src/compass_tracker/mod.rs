@@ -25,10 +25,15 @@ pub use plan::{plan_areas, CheckFlag, Input, StampKind, TrackedCheck};
 
 pub const MAP_ROOM: u32 = 0x10000;
 pub const HEAP_DEF: &str = "System/HeapSize/Product.Nin_Ounce_NVN2.HeapDef.byml.zs";
+pub const NODE_DEFS: &str = "Logic/NodeDefinition/Node.Product.111.aidefn.byml.zs";
 pub const HEAPS_KB: [(&str, i32); 2] = [("Scene", 20480), ("SceneHeapParent", 18432)];
 pub const MAP_COPIES: usize = 4;
 pub const SPARE_KB: usize = 8192;
 pub const LEAST_KB: usize = 16384;
+
+pub fn sources() -> Vec<String> {
+    [HEAP_DEF, NODE_DEFS].iter().map(|s| s.to_string()).collect()
+}
 
 pub fn heap_growth_kb(map_bytes: usize) -> Res<i32> {
     let kb: usize = map_bytes.saturating_mul(MAP_COPIES).div_ceil(1024).saturating_add(SPARE_KB).max(LEAST_KB);
