@@ -17,6 +17,7 @@ use crate::difficulty::size_data;
 use crate::enemy_rando::data as ed;
 use crate::error::{Error as E, Res};
 use crate::placement::hash_of;
+use crate::pot_slice::twin::place::sync_load_groups;
 use crate::qol::{edit_plain, edit_zs, Have};
 use crate::romfs::Romfs;
 use crate::slice::skull_edit::SKULL;
@@ -263,6 +264,10 @@ pub fn stage_with(rf: &mut Romfs, have: Have) -> Res<(Vec<Out>, Gold)> {
                 gs.extend(new_groups);
                 gs.sort_by_key(|g| hash_of(g).unwrap_or(0));
             }
+            for chunk in ungrouped.chunks(MAX_GROUP) {
+                let members: Vec<u64> = chunk.iter().map(|(h, _)| *h).collect();
+                sync_load_groups(&mut y, &members);
+            }
             banc_dirty = true;
         }
 
@@ -394,6 +399,23 @@ mod tests {
         let (pack, param): (u32, u32) = (table.get(gold::PACK).unwrap(), table.get(gold::DROP_PARAM).unwrap());
         assert_eq!(crate::staging::grow_out(&mut rf, &mut table, o).unwrap(), 2);
         assert!(table.get(gold::PACK).unwrap() > pack && table.get(gold::DROP_PARAM).unwrap() > param);
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_game_maps_load_their_respawning_enemies_as_one() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let outs: Vec<Out> = stage(&mut rf, &none).unwrap();
+        let maps: Vec<&Out> = outs.iter().filter(|o| o.path.starts_with("Banc/")).collect();
+        assert!(maps.iter().any(|o| o.path.ends_with("/ForestTemple_Static.bcett.byml.zs")));
+        for o in maps {
+            println!("{}", o.path);
+            crate::pot_slice::twin::place::assert_aigroup_load_groups(&Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap());
+        }
     }
 
     #[test]
