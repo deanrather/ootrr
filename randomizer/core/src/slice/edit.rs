@@ -1138,6 +1138,12 @@ pub fn build_data_held_with(
             &mut manifest_flags,
         );
     }
+    let gerudo_table: String = crate::custom_enemies::gerudo::death_table();
+    if p.difficulty.respawn == crate::difficulty::respawn::Mode::Never
+        && let Some(b) = crate::staging::staged(&work, &gerudo_table)?
+    {
+        pk.write_romfs(&gerudo_table, &crate::difficulty::respawn::never_table(&b)?)?;
+    }
     if p.difficulty.extra_darkness > 0 {
         extra += crate::difficulty::darkness::write(&mut rf, &pk, &mut rst, &seed.seed, p.difficulty.extra_darkness)?;
     }
@@ -2696,5 +2702,36 @@ mod tests {
         }
         assert_eq!(kind(&at(&shadow, splits).unwrap()), "Enemy_Floormaster");
         std::fs::remove_dir_all(&load).unwrap();
+    }
+
+    #[test]
+    fn bug_enemies_on_mad_scrub_spots_came_back_under_never() {
+        use crate::difficulty::respawn;
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set(respawn::SETTING, crate::settings::Value::s(respawn::NEVER)).unwrap();
+        let spots: [(u64, &str); 3] = [(0x8d3cf72e76449973, "Enemy_Peahat"), (0x317513dca107ff06, "Enemy_Bari"), (0xa1c69c80db0ff055, "Enemy_C_Gerudo")];
+        let opts: crate::slice::generate::GenOpts = crate::slice::generate::GenOpts {
+            enemies: spots.iter().map(|(h, k)| crate::enemy_rando::swap_plando::parse(&format!("SacredForestMeadow:{h:016x}={k}")).unwrap()).collect(),
+            ..crate::slice::generate::GenOpts::default()
+        };
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "never on scrub spots", &opts).unwrap();
+        let load: PB = std::env::temp_dir().join(format!("ootrr-never-scrubs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&load);
+        let b: Built = build_for(&g.seed_file, &root, &load, "never", Host::Longshot).unwrap();
+        let out: PB = b.root.join("romfs");
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let list: Byml = Byml::parse(&rf.zs.decompress(&std::fs::read(out.join(crate::modpack::rel(crate::chest_slot::LIST).unwrap())).unwrap()).unwrap()).unwrap();
+        let rows: std::collections::HashMap<u64, i64> = crate::pot_slice::scan::resets(&list);
+        let table: Byml = Byml::parse(&std::fs::read(out.join(crate::modpack::rel(&crate::custom_enemies::gerudo::death_table()).unwrap())).unwrap()).unwrap();
+        std::fs::remove_dir_all(&load).unwrap();
+        let mut back: Vec<String> = spots.iter().filter(|(h, _)| rows.get(h) != Some(&24)).map(|(h, k)| format!("{k} at {h:016x}: {:?}", rows.get(h))).collect();
+        let Some(Node::Map(cells)) = table.root.get(respawn::CELLS) else { panic!("no cells") };
+        assert!(!cells.is_empty());
+        back.extend(cells.iter().filter(|(_, c)| c.get(respawn::KEPT) != Some(&Node::Bool(true))).map(|(k, _)| format!("the Gerudo fighter's {k}")));
+        assert!(back.is_empty(), "these defeats are forgotten: {back:?}");
     }
 }

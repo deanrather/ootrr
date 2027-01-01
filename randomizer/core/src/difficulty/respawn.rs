@@ -1,4 +1,4 @@
-use std::collections::HashSet as HS;
+use std::collections::{HashMap as HM, HashSet as HS};
 
 pub mod gold;
 pub mod killer;
@@ -9,6 +9,7 @@ mod whole;
 
 use crate::byml::{Byml, Node};
 use crate::enemy_rando::data as ed;
+use crate::enemy_rando::plan::Pick;
 use crate::error::{Error, Res};
 use crate::placement::hash_of;
 use crate::pots::{self, KEPT as RESET_KEPT, TABLE};
@@ -45,10 +46,11 @@ pub const SPARED: [&str; 14] = [
     "Tentacle",
 ];
 
-pub const ALWAYS_TABLES: [&str; 4] = [
+pub const ALWAYS_TABLES: [&str; 5] = [
     "Amos_AlwaysRespawn",
     "Enemy_Shabom_AlwaysRespawn",
     "Enemy_Stalfos_AlwaysRespawn",
+    "Leever_Fixed",
     "Redead_AlwaysRespawn",
 ];
 
@@ -158,15 +160,23 @@ pub fn always(raw: &[u8]) -> Res<Vec<u8>> {
 }
 
 pub fn never_table(raw: &[u8]) -> Res<Vec<u8>> {
-    set_flags(raw, true)
+    let mut y: Byml = Byml::parse(&set_flags(raw, true)?)?;
+    if let Some(Node::Map(cells)) = y.root.get_mut(CELLS) {
+        for (_, c) in cells.iter_mut().filter(|(_, c)| c.get(KEPT) == Some(&Node::Bool(false))) {
+            c.set(KEPT, Node::Bool(true));
+            c.set(SAVED, Node::Bool(true));
+        }
+    }
+    y.write()
 }
 
-pub fn vanilla_hashes() -> Res<Vec<u64>> {
+pub fn vanilla_hashes(picked: &[Pick]) -> Res<Vec<u64>> {
     let d: &ed::Data = ed::data()?;
+    let now: HM<&str, &str> = picked.iter().map(|p| (p.id.as_str(), p.to.as_str())).collect();
     let mut out: Vec<u64> = d
         .placements
         .iter()
-        .filter(|p| p.source == ed::Source::Vanilla && is_ordinary(&p.kind))
+        .filter(|p| p.source == ed::Source::Vanilla && is_ordinary(now.get(p.id.as_str()).copied().unwrap_or(&p.kind)))
         .filter_map(|p| p.hash)
         .collect();
     out.sort_unstable();
@@ -471,7 +481,7 @@ mod tests {
             let out: Vec<u8> = never_table(&raw).unwrap();
             assert_eq!(flags(&out, CELL), (Some(Node::Bool(true)), Some(Node::Bool(true))), "{f}");
         }
-        let mut hs: Vec<u64> = vanilla_hashes().unwrap();
+        let mut hs: Vec<u64> = vanilla_hashes(&[]).unwrap();
         assert!(hs.len() > 800, "vanilla ordinary hashes: {}", hs.len());
         let base_extra: u64 = 0x9000_0000_0000_0000;
         for i in 0..4100u64 {
@@ -486,5 +496,65 @@ mod tests {
         for h in [hs[0], hs[hs.len() / 2], base_extra, base_extra + 4099] {
             assert_eq!(check.get(&h), Some(&(RESET_KEPT as i64, 0)), "hash {h:#x} not permanent");
         }
+    }
+
+    fn swaps(from_ordinary: bool, to: &str) -> Vec<Pick> {
+        ed::data()
+            .unwrap()
+            .placements
+            .iter()
+            .filter(|p| p.source == ed::Source::Vanilla && p.hash.is_some() && is_ordinary(&p.kind) == from_ordinary)
+            .map(|p| Pick { id: p.id.clone(), map: p.map.clone(), hash: p.hash.unwrap(), from: p.kind.clone(), to: to.to_string() })
+            .collect()
+    }
+
+    #[test]
+    fn bug_swapped_exempt_spot_stays_dead_under_never() {
+        let picks: Vec<Pick> = swaps(false, "Enemy_Peahat");
+        assert!(picks.iter().any(|p| p.hash == 0x8d3cf72e76449973 && p.from == "Enemy_Scrub_Mad"));
+        let plain: HS<u64> = vanilla_hashes(&[]).unwrap().into_iter().collect();
+        let now: HS<u64> = vanilla_hashes(&picks).unwrap().into_iter().collect();
+        assert!(!plain.contains(&0x8d3cf72e76449973), "an unchanged Mad Scrub keeps its usual behavior");
+        let back: Vec<&Pick> = picks.iter().filter(|p| !now.contains(&p.hash)).collect();
+        assert!(back.is_empty(), "{} swapped spots still come back, such as {:?}", back.len(), back.first());
+        assert!(plain.is_subset(&now));
+    }
+
+    #[test]
+    fn bug_ordinary_spot_swapped_to_exempt_stays_spared_under_never() {
+        let kept: Vec<u64> = vanilla_hashes(&swaps(true, "Enemy_Scrub_Mad")).unwrap();
+        assert!(kept.is_empty(), "{} spots that now hold a Mad Scrub stay dead", kept.len());
+    }
+
+    #[test]
+    fn bug_leever_fixed_table_patched_under_never() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();
+        let mut unsaved: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for f in rf.list(DIR.trim_end_matches('/')).unwrap().into_iter().filter(|f| f.ends_with(EXT)) {
+            let table: &str = f.rsplit('/').next().unwrap().strip_suffix(EXT).unwrap();
+            let mut at: Option<String> = Some(table.to_string());
+            while let Some(t) = at {
+                let y: Byml = Byml::parse(&rf.read(&file(&t)).unwrap()).unwrap();
+                let flag: Option<Node> = y.root.get(CELLS).and_then(|c| c.get(CELL)).and_then(|c| c.get(KEPT)).cloned();
+                if flag == Some(Node::Bool(false)) {
+                    unsaved.insert(table.to_string());
+                }
+                at = y.root.get("$parent").and_then(|p| p.as_str()).filter(|_| flag.is_none()).and_then(|p| named(p.as_bytes()).pop());
+            }
+        }
+        let mut used: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for p in rf.list(crate::difficulty::ACTOR_PACKS).unwrap() {
+            let Some(actor) = p.rsplit('/').next().unwrap().strip_suffix(".pack.zs") else { continue };
+            if is_ordinary(actor) {
+                let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.read_zs(&p).unwrap()).unwrap();
+                used.extend(es.iter().filter(|e| e.name.starts_with("Component/DeathParam/")).flat_map(|e| named(&e.data)));
+            }
+        }
+        let want: Vec<String> = unsaved.intersection(&used).cloned().collect();
+        assert_eq!(want, ALWAYS_TABLES.to_vec(), "the tables of ordinary enemies that do not write a defeat down");
     }
 }

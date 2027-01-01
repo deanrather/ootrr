@@ -1001,7 +1001,7 @@ pub(crate) fn stage_planned_holders(rf: &mut Romfs, o: &Opts, have: Have, seed: 
         for f in respawn::always_files() {
             step(rf, &mut outs, have, |rf, have| Ok(vec![edit_plain(rf, have, &f, respawn::never_table)?]))?;
         }
-        let mut keep: Vec<u64> = respawn::vanilla_hashes()?;
+        let mut keep: Vec<u64> = respawn::vanilla_hashes(&picked)?;
         keep.extend(puts.iter().flat_map(|p| p.hashes.iter().copied()));
         step(rf, &mut outs, have, |rf, have| Ok(vec![edit_zs(rf, have, crate::chest_slot::LIST, |raw| respawn::keep_dead_list(raw, &keep))?]))?;
     }
