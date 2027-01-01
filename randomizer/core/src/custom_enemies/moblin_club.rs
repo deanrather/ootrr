@@ -87,7 +87,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    const VARIATIONS: [&str; 4] = ["FeintShort", "FeintLong", "Crush", "DoubleSlam"];
+    const VARIATIONS: [&str; 5] = ["FeintShort", "FeintLong", "HeavyTug", "OverheadTrack", "DoubleSlam"];
     const INVOKE: &str = "ExecuteBSAInvokeActionVerbWithArgs";
     const DRAW: &str = "QueryGenericGetRandomBool";
     const SEQUENCE: u16 = 2;
@@ -245,7 +245,7 @@ mod tests {
         let normal: Recipe = Layers::enhanced(false).resolve(&r).unwrap();
         assert!(normal.changes.is_empty());
         let enhanced: Recipe = Layers::enhanced(true).resolve(&r).unwrap();
-        assert_eq!(enhanced.changes.len(), 19);
+        assert_eq!(enhanced.changes.len(), 20);
         let Some(mut rf) = game() else { return };
         let rst: Rst = rsizetable::load(&mut rf).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
@@ -263,7 +263,7 @@ mod tests {
         let (m, notes): (Made, Vec<fa::Note>) = fa::stage(&mut rf, &none, &rst, &enhanced).unwrap();
         assert!(notes.is_empty(), "{notes:?}");
         let es: Vec<Entry> = entries(&mut rf, &m, BASE);
-        check_moves(&es, &base, 4);
+        check_moves(&es, &base, 5);
         let ap: &Entry = es.iter().find(|e| e.name.ends_with(".game__gamebalance__AttackParam.bgyml")).unwrap();
         let apy: crate::byml::Byml = crate::byml::Byml::parse(&ap.data).unwrap();
         assert_eq!(apy.root.get("BaseAttackPower"), Some(&crate::byml::Node::I32(12)));
@@ -283,7 +283,7 @@ mod tests {
         let m: Made = stage_with(&mut rf, &none, &rst, &Layers::enhanced(true)).unwrap();
         assert!(!m.outs.iter().any(|o| o.path == pk::pack_of(BASE)));
         let es: Vec<Entry> = entries(&mut rf, &m, CLASS);
-        check_moves(&es, &base, 4);
+        check_moves(&es, &base, 5);
         let ap: &Entry = es.iter().find(|e| e.name.contains(CLASS) && e.name.ends_with(".game__gamebalance__AttackParam.bgyml")).unwrap();
         let apy: crate::byml::Byml = crate::byml::Byml::parse(&ap.data).unwrap();
         assert_eq!(apy.root.get("BaseAttackPower"), Some(&crate::byml::Node::I32(12)));
@@ -291,5 +291,58 @@ mod tests {
         let sw_ap: &Entry = sw_es.iter().find(|e| e.name.contains("Enemy_C_MoblinClub_ShockWave") && e.name.ends_with(".game__gamebalance__AttackParam.bgyml")).unwrap();
         let sw_apy: crate::byml::Byml = crate::byml::Byml::parse(&sw_ap.data).unwrap();
         assert_eq!(sw_apy.root.get("BaseAttackPower"), Some(&crate::byml::Node::I32(4)));
+    }
+
+    #[test]
+    fn bug_club_moblin_feints_use_rewind_modes_before_shockwave_latch() {
+        const IMPACT_FRAME: f32 = 55.0;
+        const LATCH_FRAME: f32 = 16.0;
+        const TRACK_FROM: f32 = 21.0;
+        const TRACK_TO: f32 = 48.0;
+        const MIN_TELL: f32 = 22.0;
+        let r: Recipe = in_place();
+        let enhanced: Recipe = Layers::enhanced(true).resolve(&r).unwrap();
+        let mut checked: usize = 0;
+        let mut overhead_checked: usize = 0;
+        let num = |vals: &[(String, crate::json::Json)], key: &str| -> Option<f32> {
+            vals.iter().find(|(k, _)| k == key).and_then(|(_, v)| match v {
+                crate::json::Json::Int(n) => Some(*n as f32),
+                crate::json::Json::Num(n) => Some(*n as f32),
+                _ => None,
+            })
+        };
+        for step in &enhanced.changes {
+            if let crate::fight::recipe::Change::Behavior { card, values, .. } = step {
+                if card == "feint" {
+                    let mode: &str = values.iter().find(|(k, _)| k == "mode").and_then(|(_, v)| v.as_str()).unwrap_or("sway");
+                    let var: &str = values.iter().find(|(k, _)| k == "variation").and_then(|(_, v)| v.as_str()).unwrap_or("");
+                    assert!(matches!(mode, "sway" | "tug"), "Club Moblin feint must use sway/tug rewind mode, got {mode}");
+                    let at: f32 = num(values, "at").unwrap();
+                    let hold: f32 = num(values, "hold").unwrap();
+                    let rewind: f32 = num(values, "rewind").unwrap_or(0.0);
+                    let (peak_frame, valley_frame): (f32, f32) = if mode == "tug" {
+                        let reps: f32 = ((hold as i32) / 26).max(1) as f32;
+                        (at + 0.6 * (reps - 1.0) + 4.5, at + 0.6 * reps)
+                    } else if rewind > 0.0 {
+                        (at, at - rewind)
+                    } else {
+                        (at, at)
+                    };
+                    if var == "OverheadTrack" {
+                        assert!(at >= TRACK_FROM && at <= TRACK_TO, "OverheadTrack at={at:.1} outside turn_while {TRACK_FROM}..{TRACK_TO}");
+                        overhead_checked += 1;
+                    } else if var == "Feint" {
+                        assert_eq!((at, rewind), (47.0, 23.0), "Pinnacle boomerang must span f22..f45 (at=47, rewind=23)");
+                        assert!(valley_frame >= TRACK_FROM && at <= TRACK_TO, "Pinnacle boomerang {valley_frame:.1}..{at:.1} outside turn_while {TRACK_FROM}..{TRACK_TO}");
+                    } else {
+                        assert!(peak_frame < LATCH_FRAME, "{mode} feint peaks at frame {peak_frame:.2} >= {LATCH_FRAME}");
+                    }
+                    assert!(IMPACT_FRAME - valley_frame >= MIN_TELL, "{mode} feint leaves {:.2}f tell < {MIN_TELL}", IMPACT_FRAME - valley_frame);
+                    checked += 1;
+                }
+            }
+        }
+        assert_eq!(checked, 3);
+        assert_eq!(overhead_checked, 1);
     }
 }
