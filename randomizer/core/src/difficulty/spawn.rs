@@ -153,8 +153,9 @@ pub fn patch_graph(raw: &[u8]) -> Res<Vec<u8>> {
         return Err(Error::Format("spawn combo: the graph is already patched"));
     }
     let top_parent: usize = root(&a).ok_or(Error::Format("spawn combo: the player scheduler has no root"))?;
-    if a.el_type(top_parent) != PARALLEL || a.params[top_parent].group(2).len() != 3 {
-        return Err(Error::Format("spawn combo: the player scheduler is not the three way parallel this edit was written for"));
+    let branches: usize = a.params[top_parent].group(2).len();
+    if a.el_type(top_parent) != PARALLEL || branches < 3 {
+        return Err(Error::Format("spawn combo: the player scheduler is not the parallel of three or more branches this edit was written for"));
     }
     if a.bb.len() != BB_HEAD || a.bb.iter().any(|b| *b != 0) {
         return Err(Error::Format("spawn combo: the player scheduler already has local keys"));
@@ -251,7 +252,7 @@ pub fn patch_graph(raw: &[u8]) -> Res<Vec<u8>> {
 
     let top: usize = par(&mut a, &seed("top"), &[wake_gate, press, fire])?;
     let name: u32 = a.pool.add("");
-    a.params.get_mut(top_parent).ok_or(Error::Format("spawn combo: no such node"))?.add_plug(2, 3, Plug { a: top as u32, b: name, extra: Vec::new() })?;
+    a.params.get_mut(top_parent).ok_or(Error::Format("spawn combo: no such node"))?.add_plug(2, branches, Plug { a: top as u32, b: name, extra: Vec::new() })?;
     let bad: Vec<String> = audit(&a);
     if !bad.is_empty() {
         return Err(Error::Msg(format!("spawn combo: {}", bad.join("; "))));

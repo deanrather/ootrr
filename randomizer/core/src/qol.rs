@@ -133,6 +133,7 @@ impl Opts {
         if self.mask_effects {
             out.push(mask_effects::NOTE_ROLL.to_string());
             out.push(mask_effects::NOTE_SWIM.to_string());
+            out.push(mask_effects::NOTE_MAGIC.to_string());
         }
         if self.big_chests {
             out.push(chest_anim::NOTE.to_string());
@@ -321,6 +322,7 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
         for (file, _) in bunny::PACKS {
             stack(rf, &mut outs, have, file, mask_effects::roll_pack)?;
             stack(rf, &mut outs, have, file, mask_effects::swim_pack)?;
+            stack(rf, &mut outs, have, file, mask_effects::magic_pack)?;
         }
     }
     if o.big_chests {
