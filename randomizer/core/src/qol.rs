@@ -331,6 +331,7 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
             stack(rf, &mut outs, have, file, mask_effects::thorns_pack)?;
             stack(rf, &mut outs, have, file, mask_effects::warrior_pack)?;
         }
+        stack(rf, &mut outs, have, "Pack/Actor/Player_Base.pack.zs", mask_effects::scheduler_pack)?;
     }
     if o.big_chests {
         outs.extend(chest_anim::stage(rf, have)?);

@@ -17,16 +17,16 @@ use crate::settings::Setting;
 pub const NUM: u16 = 774;
 pub const SETTING: &str = "mask_effects";
 pub const LABEL: &str = "Mask effects";
-pub const TIP: &str = "Wearing a mask grants a unique ability. Bunny Hood: run faster out of combat. Goron Mask: keep rolling while you run. Zora Mask: swim faster. Mask of Truth: refill your magic meter every few seconds. Spooky Mask: float through jumps and falls, and take no fall damage. Skull Mask: enemies that hit you get hurt too. Keaton Mask: earn a rupee every second while you move. Gerudo Mask: hits don't knock you back, and you backflip and sidehop farther.";
-pub const NOTE_SPEED: &str = "Wearing the Bunny Hood out of combat makes Link run 1.5 times as fast. Leevers and Moblins now start the battle music.";
-pub const NOTE_JUMP: &str = "Wearing the Bunny Hood out of combat makes Link run 1.5 times as fast and jump 1.5 times as far. Leevers and Moblins now start the battle music.";
-pub const NOTE_ROLL: &str = "Wearing the Goron Mask makes Link keep rolling while he runs.";
+pub const TIP: &str = "Every wearable mask grants an effect while worn. Bunny Hood: sprint faster out of combat. Goron Mask: auto-roll while running. Zora Mask: swim faster. Mask of Truth: refill your magic meter every few seconds. Spooky Mask: float softly through jumps and falls with no fall damage. Skull Mask: hurt enemies that strike you. Keaton Mask: earn a rupee every second while moving. Gerudo Mask: resist knockback and evade farther.";
+pub const NOTE_SPEED: &str = "Wearing the Bunny Hood makes Link run 1.5 times as fast out of combat. Leevers and Moblins now trigger battle music.";
+pub const NOTE_JUMP: &str = "Wearing the Bunny Hood makes Link run 1.5 times as fast and jump 1.5 times as far out of combat. Leevers and Moblins now trigger battle music.";
+pub const NOTE_ROLL: &str = "Wearing the Goron Mask automatically chains rolls while Link runs.";
 pub const NOTE_SWIM: &str = "Wearing the Zora Mask makes Link swim and dive up to 1.75 times as fast.";
-pub const NOTE_MAGIC: &str = "Wearing the Mask of Truth refills Link's magic meter every few seconds.";
-pub const NOTE_SPOOKY: &str = "Wearing the Spooky Mask makes Link float through jumps and falls and take no fall damage.";
-pub const NOTE_SKULL: &str = "Wearing the Skull Mask hurts any enemy that hits Link.";
-pub const NOTE_KEATON: &str = "Wearing the Keaton Mask gives Link a rupee every second while he moves.";
-pub const NOTE_GERUDO: &str = "Wearing the Gerudo Mask stops hits from knocking Link back and makes his backflips and sidehops 1.5 times as fast.";
+pub const NOTE_MAGIC: &str = "Wearing the Mask of Truth refills Link's magic meter every few seconds while it is below full.";
+pub const NOTE_SPOOKY: &str = "Wearing the Spooky Mask makes Link float through jumps and falls with no fall damage.";
+pub const NOTE_SKULL: &str = "Wearing the Skull Mask deals retaliation damage to any enemy that hits Link.";
+pub const NOTE_KEATON: &str = "Wearing the Keaton Mask grants Link a rupee every second while moving.";
+pub const NOTE_GERUDO: &str = "Wearing the Gerudo Mask prevents hit knockback and boosts backflips and sidehops by 1.5 times.";
 pub const HEAP_EXTRA: i32 = 0x40000;
 
 pub const GORON: &str = "Armor_Child_Mask_Goron";
@@ -96,7 +96,7 @@ pub const EVASIONS: [(&str, &str, f32); 2] = [
     ("AI/Player.action.sidestep.module.ainb", "ExecutePlayerSideStep", 6.6),
 ];
 
-pub const HEAD: &str ="QueryEquipmentUserGetStaticEquipmentGameActorLink";
+pub const HEAD: &str = "QueryEquipmentUserGetStaticEquipmentGameActorLink";
 pub const IS_ACTOR: &str = "QueryCheckActorFileName";
 pub const GET_BOOL: &str = "QueryGetNonStructGameDataBool";
 pub const ACTIVE_BGM: &str = "QuerySoundIsActiveBgm";
