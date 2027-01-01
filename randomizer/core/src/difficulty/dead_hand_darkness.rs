@@ -416,7 +416,7 @@ fn wire_ring_group(
 fn ring_area(at: [f32; 3], radius: f32, hash: u64) -> Node {
     let half: f32 = radius.min(HALF_HEIGHT);
     let mut an: Node = actor("Area", hash, [at[0], at[1] - half, at[2]], [0.0; 3]);
-    an.set("Scale", floats([radius * 2.0, half * 2.0, radius * 2.0]));
+    an.set("Scale", floats([radius, half * 2.0, radius]));
     an
 }
 
@@ -759,7 +759,7 @@ mod tests {
             let s: Vec<f32> = a.get("Scale").unwrap().as_arr().unwrap().iter().filter_map(node_f32).collect();
             let at: [f32; 3] = translate_of(&a).unwrap();
             assert!(s[1] <= 12.0, "ring {} is {} m tall", spec.radius, s[1]);
-            assert_eq!((s[0], s[2]), (spec.radius * 2.0, spec.radius * 2.0));
+            assert_eq!((s[0], s[2]), (spec.radius, spec.radius));
             assert_eq!(at, [1.0, 50.0 - s[1] / 2.0, 2.0]);
         }
     }
