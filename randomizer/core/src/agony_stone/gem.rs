@@ -388,7 +388,7 @@ fn credit_flag(b: &mut Bf, path: &str, flag: &str) -> Res<usize> {
 
 pub fn credit_shared(b: &mut Bf, path: &str) -> Res<usize> {
     let mut n: usize = 0;
-    for flag in FLAGS {
+    for flag in FLAGS.into_iter().rev() {
         n += credit_flag(b, path, flag)?;
     }
     Ok(n)
