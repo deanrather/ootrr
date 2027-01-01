@@ -61,4 +61,38 @@ mod tests {
         assert!(!reach(&w, &d, &["Lens of Truth"], left));
         assert!(!reach(&w, &d, &["Megaton Hammer"], clear));
     }
+
+    #[test]
+    fn bug_child_needs_song_of_time_for_forest_and_gtg_time_blocks() {
+        use crate::logic_items::ItemId;
+        use crate::rules::{Age, Rule};
+        use crate::search::{explore, Search};
+        use crate::world::{Exit, ExitId, Placement, RegionId};
+
+        let d: Data = Data::load().unwrap();
+        let mut w: World = crate::slice::logic::world(&d).unwrap();
+        let always: Rule = w.exits.iter().find(|e| e.rule.always).unwrap().rule.clone();
+        let from: RegionId = w.region("Child Spawn").unwrap();
+        for start in ["Forest Temple Central Area", "Gerudo Training Ground Lava Room Front"] {
+            let to: RegionId = w.region(start).unwrap();
+            let id: ExitId = w.exits.len();
+            w.exits.push(Exit { name: String::new(), from, to, rule: always.clone() });
+            w.regions[from].exits.push(id);
+        }
+        let p: Placement = Placement { item: vec![None; w.locs.len()] };
+        let ocarina: ItemId = w.item("Ocarina").unwrap();
+        let hover: ItemId = w.item("Hover Boots").unwrap();
+        let sot: ItemId = w.item("Song of Time").unwrap();
+        let no_sot: Search = explore(&w, &p, &[ocarina, hover]);
+        let with_sot: Search = explore(&w, &p, &[ocarina, sot]);
+        let forest: RegionId = w.region("Forest Temple NW Outdoors").unwrap();
+        let maze: RegionId = w.region("Gerudo Training Ground Central Maze Right").unwrap();
+        let rupee: usize = w.loc("Gerudo Training Ground Lava Room Silver Rupee Flame Circle").unwrap();
+        assert!(!no_sot.region_reached(forest, Some(Age::Child)));
+        assert!(with_sot.region_reached(forest, Some(Age::Child)));
+        assert!(!no_sot.loc_access(rupee));
+        assert!(with_sot.loc_access(rupee));
+        assert!(!no_sot.region_reached(maze, Some(Age::Child)));
+        assert!(with_sot.region_reached(maze, Some(Age::Child)));
+    }
 }

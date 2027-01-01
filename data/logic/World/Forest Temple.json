@@ -39,7 +39,7 @@
         },
         "exits": {
             # The Song of Time block stands in front of the west gate.
-            "Forest Temple NW Outdoors": "can_play(Song_of_Time) or is_child",
+            "Forest Temple NW Outdoors": "can_play(Song_of_Time)",
             # The east gate has no eye switch in the remake. Its floor switch is on
             # the courtyard side, so the hall never opens it.
             "Forest Temple Block Push Room": "forest_keys(2)",

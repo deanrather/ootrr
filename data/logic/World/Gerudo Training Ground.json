@@ -43,10 +43,10 @@
             "Gerudo Training Ground Lava Room Silver Rupee Front Left": "True",
             "Gerudo Training Ground Lava Room Silver Rupee Front Right": "True",
             "Gerudo Training Ground Lava Room Silver Rupee Flame Circle": "
-                is_child or can_play(Song_of_Time) or Hover_Boots"
+                can_play(Song_of_Time) or can_use(Hover_Boots)"
         },
         "exits": {
-            "Gerudo Training Ground Central Maze Right": "is_child or can_play(Song_of_Time)",
+            "Gerudo Training Ground Central Maze Right": "can_play(Song_of_Time)",
             "Gerudo Training Ground Lava Room Back": "can_use(Hookshot)",
             "Gerudo Training Ground Hammer Room": "can_use(Longshot)",
             "Gerudo Training Ground Water Room": "(Silver_Rupee_Gerudo_Training_Ground_Lava, 5)"
