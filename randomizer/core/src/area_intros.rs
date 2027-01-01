@@ -1,8 +1,7 @@
 use crate::bfevfl::{Bf, Cont, Event, Flow, Kind, Val};
 use crate::byml::{Byml, Node};
 use crate::error::{Error, Res};
-use crate::flow_ops::{action_of, set_next, NONE};
-pub use crate::flow_ops::set_bool;
+use crate::flow_ops::{action_of, set_bool, set_next, NONE};
 
 const TITLE_IN_SCENE: &str = "IsShowLocationUIFirstTimeInDemo";
 const TRUE: u32 = 0x8000_0001;

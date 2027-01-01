@@ -518,7 +518,7 @@ fn add_arrivals(b: &mut Bf, entries: &BS<String>, seen: &[String]) -> Res<usize>
 }
 
 fn mark(f: &mut Flow, flag: &str, then: u16) -> Res<u16> {
-    let mut k: Kind = crate::area_intros::set_bool(f, flag)?;
+    let mut k: Kind = crate::flow_ops::set_bool(f, flag, true)?;
     if let Kind::Action { next, .. } = &mut k {
         *next = then;
     }
