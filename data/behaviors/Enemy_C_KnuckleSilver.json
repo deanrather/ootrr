@@ -23,6 +23,31 @@
         "enabled": true,
         "protect_self": true
       }
+    },
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "force_system_range": false,
+        "use_sight": true,
+        "sight_occlusion": true,
+        "discover_range": 16.0,
+        "discover_angle": 180.0,
+        "vert_min": -5.0,
+        "vert_max": 5.0,
+        "use_intuition": true,
+        "intuition_range": 4.5,
+        "intuition_track_range": 16.0
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "override",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": { "protect_self": false }
     }
   ]
 }
