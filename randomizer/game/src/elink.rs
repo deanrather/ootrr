@@ -3,13 +3,15 @@ use crate::rsizetable::hash;
 
 pub const FILE: &str = "ELink2/elink2.Product.110.belnk.zs";
 pub const VERSION: u32 = 0x24;
+pub const SOUND_FILE: &str = "SLink2/slink2.Product.111.bslnk.zs";
+pub const SOUND_VERSION: u32 = 0x22;
 pub const HEAD: usize = 0x60;
 pub const CALL: usize = 0x30;
 pub const USER_HEAD: usize = 0x38;
-pub const USER_PARAMS: usize = 16;
 pub const TEXT: u32 = 1;
 pub const NONE: u64 = 0xFFFF_FFFF;
 pub const CONTAINER: u16 = 0xFFFF;
+pub const BLEND: u32 = 3;
 pub const ALIGN: usize = 8;
 
 const PLAYER_DISTANCE: &str = "プレイヤーとの距離";
@@ -188,6 +190,11 @@ impl Param {
 }
 
 impl User {
+    fn own_params(&self) -> &[u8] {
+        let local: usize = (self.head[1] & 0xFFFF) as usize;
+        self.pre.get(8 * local..).unwrap_or_default()
+    }
+
     pub fn calls_end(&self) -> usize {
         USER_HEAD + self.pre.len() + 2 * self.sort.len() + self.pad.len() + CALL * self.calls.len()
     }
@@ -196,14 +203,14 @@ impl User {
         self.calls_end() + self.boxes.len() + self.triggers.len()
     }
 
-    fn read(b: &[u8], at: usize, end: usize, hash: u32) -> Res<User> {
+    fn read(b: &[u8], at: usize, end: usize, hash: u32, own: usize) -> Res<User> {
         let mut head: [u32; 14] = [0; 14];
         for (i, h) in head.iter_mut().enumerate() {
             *h = u32_at(b, at + 4 * i)?;
         }
         let local: usize = (head[1] & 0xFFFF) as usize;
         let n: usize = head[2] as usize;
-        let sort_at: usize = at + USER_HEAD + 8 * local + USER_PARAMS;
+        let sort_at: usize = at + USER_HEAD + 8 * local + own;
         let mut sort: Vec<u16> = Vec::with_capacity(n);
         for i in 0..n {
             sort.push(u16_at(b, sort_at + 2 * i)?);
@@ -253,8 +260,8 @@ impl User {
 
 impl Link {
     pub fn parse(b: &[u8]) -> Res<Link> {
-        if b.get(..4) != Some(b"XLNK".as_slice()) || u32_at(b, 8)? != VERSION {
-            return Err(bad("elink: not a version 0x24 XLNK file"));
+        if b.get(..4) != Some(b"XLNK".as_slice()) || ![VERSION, SOUND_VERSION].contains(&u32_at(b, 8)?) {
+            return Err(bad("elink: not a version 0x24 or 0x22 XLNK file"));
         }
         if u32_at(b, AT_SIZE)? as usize != b.len() {
             return Err(bad("elink: the stored size is not the file size"));
@@ -274,9 +281,11 @@ impl Link {
             hashes.push(u32_at(b, HEAD + 4 * i)?);
             offs.push(pos_at(b, offs_at + 8 * i)?);
         }
+        let own: usize = 4 * u32_at(b, define_at + 4)? as usize;
+        let users_at: usize = offs.iter().copied().min().ok_or_else(|| bad("elink: the file has no users"))?;
+        let before: usize = pos_at(b, AT_USERS_FROM)?;
         let params_at: usize = define_at + u32_at(b, define_at)? as usize;
         let mid_at: usize = pos_at(b, AT_OVERWRITE)?;
-        let users_at: usize = pos_at(b, AT_USERS_FROM)?;
         let cond_at: usize = pos_at(b, AT_CONDITIONS)?;
         let names_at: usize = pos_at(b, AT_NAMES)?;
         let count: usize = u32_at(b, AT_PARAMS)? as usize;
@@ -305,7 +314,7 @@ impl Link {
                 return Err(bad("elink: users are not stored back to back"));
             }
             let end: usize = by_pos.get(k + 1).map(|x| x.0).unwrap_or(cond_at);
-            let u: User = User::read(b, *o, end, hashes[*i])?;
+            let u: User = User::read(b, *o, end, hashes[*i], own)?;
             expect = o + u.size();
             if expect != end {
                 return Err(bad("elink: a user's parts do not add up to its size"));
@@ -328,7 +337,7 @@ impl Link {
             cond: slice(b, cond_at, names_at)?,
             names: slice(b, names_at, b.len())?,
         };
-        if link.values() != u32_at(b, AT_VALUES)? as usize || pos_at(b, AT_LOCAL)? < mid_at || pos_at(b, AT_LOCAL)? > users_at {
+        if link.values() != u32_at(b, AT_VALUES)? as usize || pos_at(b, AT_LOCAL)? < mid_at || pos_at(b, AT_LOCAL)? > before || before > users_at {
             return Err(bad("elink: the parameter value count or the property table is out of place"));
         }
         Ok(link)
@@ -520,7 +529,7 @@ impl Link {
         head[3] = 1;
         head[10] = 1;
         let mut pre: Vec<u8> = prop_pos.to_le_bytes().to_vec();
-        pre.extend_from_slice(&from.pre[from.pre.len() - USER_PARAMS..]);
+        pre.extend_from_slice(from.own_params());
         let mut gate: Call = Call::new(call.key_pos(), CONTAINER, call.guid(), call.key_hash(), 0);
         gate.raw[10] = 1;
         let child_pos: usize = self.add_name(child_key)?;
@@ -590,6 +599,64 @@ impl Link {
         Ok(idx)
     }
 
+    pub fn add_blend_user(&mut self, name: &str, like: &str, key: &str, kids: &[(&str, Param)]) -> Res<usize> {
+        let from: usize = self.user(like).ok_or_else(|| bad("elink: the user to copy is missing"))?;
+        let t: User = self.users[from].clone();
+        let plain: bool = t.head[1] == 0 && t.head[4..12].iter().all(|v| *v == 0) && t.triggers.is_empty();
+        let blend: bool = t.boxes.get(..4) == Some(BLEND.to_le_bytes().as_slice()) && t.boxes.len() == 16;
+        if !plain || !blend || t.calls.len() < 2 || t.calls[0].asset() != CONTAINER || kids.is_empty() {
+            return Err(bad("elink: the user to copy is not a plain group"));
+        }
+        let mut calls: Vec<Call> = Vec::with_capacity(kids.len() + 1);
+        let mut top: Call = t.calls[0].clone();
+        top.raw[0..8].copy_from_slice(&(self.add_name(key)? as u64).to_le_bytes());
+        top.raw[0x14..0x18].copy_from_slice(&hash(&format!("ootrr {name} {key}")).to_le_bytes());
+        top.raw[0x18..0x1C].copy_from_slice(&hash(key).to_le_bytes());
+        calls.push(top);
+        for (i, (k, p)) in kids.iter().enumerate() {
+            let key_pos: u64 = self.add_name(k)? as u64;
+            let at: u64 = self.add_param(p.clone());
+            let mut c: Call = Call::new(key_pos, i as u16, hash(&format!("ootrr {name} {k}")), hash(k), at);
+            c.raw[0x10..0x14].copy_from_slice(&0u32.to_le_bytes());
+            c.raw[0x28..0x30].copy_from_slice(&t.calls[1].raw[0x28..0x30]);
+            calls.push(c);
+        }
+        let names: Vec<&str> = std::iter::once(key).chain(kids.iter().map(|k| k.0)).collect();
+        let mut sort: Vec<u16> = (0..calls.len() as u16).collect();
+        sort.sort_by_key(|i| names[*i as usize].as_bytes());
+        let mut head: [u32; 14] = t.head;
+        head[3] = kids.len() as u32;
+        let boxes: Vec<u8> = [BLEND, 1, kids.len() as u32, 0].iter().flat_map(|v| v.to_le_bytes()).collect();
+        let pad: Vec<u8> = vec![0; sort_len(sort.len()) - 2 * sort.len()];
+        self.insert_user(User { hash: hash(name), head, pre: t.pre, sort, pad, calls, boxes, triggers: Vec::new() })
+    }
+
+    fn insert_user(&mut self, u: User) -> Res<usize> {
+        let Err(place) = self.hashes.binary_search(&u.hash) else {
+            return Err(bad("elink: the user is already there"));
+        };
+        let at: usize = self.users.len();
+        self.hashes.insert(place, u.hash);
+        self.slots.insert(place, at);
+        self.users.push(u);
+        self.gap = vec![0; 4 * (self.hashes.len() % 2)];
+        Ok(at)
+    }
+
+    pub fn copy_user(&mut self, name: &str, like: &str, edit: impl Fn(&Param) -> Res<Param>) -> Res<usize> {
+        let from: usize = self.user(like).ok_or_else(|| bad("elink: the user to copy is missing"))?;
+        let mut u: User = self.users[from].clone();
+        u.hash = hash(name);
+        for (i, c) in u.calls.iter_mut().enumerate() {
+            c.raw[0x14..0x18].copy_from_slice(&hash(&format!("ootrr {name} {i}")).to_le_bytes());
+            if c.asset() != CONTAINER {
+                let p: Param = edit(self.param_at(c.param_pos()).ok_or_else(|| bad("elink: a call has no parameters"))?)?;
+                c.set_param_pos(self.add_param(p));
+            }
+        }
+        self.insert_user(u)
+    }
+
     pub fn write(&self) -> Res<Vec<u8>> {
         let n: usize = self.hashes.len();
         if self.users.len() != n || self.slots.len() != n {
@@ -615,7 +682,7 @@ impl Link {
         let mid_at: usize = out.len();
         let local: usize = pos_at(&self.head, AT_LOCAL)? - pos_at(&self.head, AT_OVERWRITE)? + mid_at;
         out.extend_from_slice(&self.mid);
-        let users_at: usize = out.len();
+        let before: usize = pos_at(&self.head, AT_USERS_FROM)? - pos_at(&self.head, AT_OVERWRITE)? + mid_at;
         let mut starts: Vec<usize> = Vec::with_capacity(n);
         for u in &self.users {
             starts.push(out.len());
@@ -640,7 +707,7 @@ impl Link {
         out[AT_USERS..AT_USERS + 4].copy_from_slice(&(n as u32).to_le_bytes());
         put(&mut out, AT_OVERWRITE, mid_at as u64);
         put(&mut out, AT_LOCAL, local as u64);
-        put(&mut out, AT_USERS_FROM, users_at as u64);
+        put(&mut out, AT_USERS_FROM, before as u64);
         put(&mut out, AT_CONDITIONS, cond_at as u64);
         put(&mut out, AT_NAMES, names_at as u64);
         Ok(out)
@@ -745,7 +812,7 @@ mod tests {
         let u: usize = link.add_near_user("Ootrr_Test", like, wait, "WaitNear", p, 50.0).unwrap();
         let user: &User = &link.users[u];
         assert_eq!(user.pre[..8], rock.pre[..8]);
-        assert_eq!(user.pre[8..], rock.pre[rock.pre.len() - USER_PARAMS..]);
+        assert_eq!(&user.pre[8..], rock.own_params());
         let (gate, child, rock_gate, rock_child): (&[u8; CALL], &[u8; CALL], &[u8; CALL], &[u8; CALL]) = (&user.calls[0].raw, &user.calls[1].raw, &rock.calls[0].raw, &rock.calls[2].raw);
         for (a, b) in [(gate, rock_gate), (child, rock_child)] {
             assert_eq!((&a[0x08..0x14], &a[0x1C..0x20], &a[0x2C..]), (&b[0x08..0x14], &b[0x1C..0x20], &b[0x2C..]));
@@ -800,7 +867,7 @@ mod tests {
         assert_eq!(own.get(54), None, "the wisp may fade out when the switch turns off");
         let old: &User = &was.users[like];
         assert_eq!(user.triggers, old.triggers[old.triggers.len() - ALWAYS..], "it starts by itself, as the copied call does");
-        assert_eq!(user.pre[8..], old.pre[old.pre.len() - USER_PARAMS..]);
+        assert_eq!(&user.pre[8..], old.own_params());
         let rest: Vec<&User> = back.users.iter().enumerate().filter(|(i, _)| *i != u).map(|(_, x)| x).collect();
         assert_eq!(rest, was.users.iter().collect::<Vec<&User>>());
     }

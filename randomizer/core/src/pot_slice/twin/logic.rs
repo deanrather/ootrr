@@ -17,6 +17,7 @@ pub const FLAG: &str = "GameDataNameBool";
 pub const DRIVE: &str = "IsDrive";
 pub const DEAD: &str = "Dead";
 pub const CREATE: &str = "Logic_Create";
+pub const INVERT: &str = "OperateInvertBool";
 const ONCE: &str = "UpdateOnce";
 /// How many twins share one logic group.
 pub const CHUNK: usize = 16;

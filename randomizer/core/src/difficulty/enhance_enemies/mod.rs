@@ -8,10 +8,11 @@ use crate::error::{Error, Res};
 use crate::murmur::murmur3_32;
 
 pub const SETTING: &str = "enemy_enhancements";
-pub const NUM: u16 = 166;
+pub const NUM: u16 = 776;
+pub const OLD_FEINTS: (u16, &str) = (166, "enemy_feints");
 pub const LABEL: &str = "enhanced enemies";
 pub const TITLE: &str = "Enhanced Enemies";
-pub const TIP: &str = "Enemies mix up their attacks, react to your tactics and can hurt each other. Their size, health and damage stay the same.";
+pub const TIP: &str = "Enemies mix up their attacks and react to your tactics. Their size, health and damage stay the same.";
 pub const ENEMY_PREFIX: &str = "Enemy_";
 pub const FIGHT_PLAYER_COUNT_FLAG: &str = "Squadala_FightPlayerCount";
 pub const FIGHT_PLAYER_COUNT_DEFAULT: i32 = 1;

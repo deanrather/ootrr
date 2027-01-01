@@ -167,13 +167,13 @@ test("index.html lays out Map, Data, Logic, Actor Modifier, RomFS, Settings with
   const html = read("index.html");
   const tabs = html.slice(html.indexOf('<div id="tabs">'), html.indexOf('<div id="panel-map">'));
   const tabIds = [...tabs.matchAll(/<button id="tab-([a-z-]+)"[^>]*>([^<]+)</g)].map(m => [m[1], m[2]]);
-  assert.deepEqual(tabIds, [["map", "Map"], ["data", "Data"], ["logic", "Logic"], ["actor-mod", "Actor Modifier"], ["ui-editor", "UI Editor"], ["romfs", "RomFS"], ["settings", "Settings"]]);
+  assert.deepEqual(tabIds, [["map", "Map"], ["data", "Data"], ["logic", "Logic"], ["actor-mod", "Actor Modifier"], ["lighting", "Lighting"], ["ui-editor", "UI Editor"], ["romfs", "RomFS"], ["settings", "Settings"]]);
   const subs = id => {
     const m = new RegExp('<div id="' + id + '"[^>]*>(.*?)</div>').exec(html);
     assert.ok(m, id + " exists");
     return [...m[1].matchAll(/data-sub="([a-z_]+)">([^<]+)</g)].map(x => [x[1], x[2]]);
   };
-  assert.deepEqual(subs("dt-subtabs"), [["kinds", "Enemy Kinds"], ["placements", "Enemy Placements"], ["gates", "Gates"], ["enemy_rando_difficulty", "Enemy Rando Difficulty"], ["score_manager", "Score Manager"]]);
+  assert.deepEqual(subs("dt-subtabs"), [["kinds", "Enemy Kinds"], ["placements", "Enemy Placements"], ["gates", "Gates"], ["hazards", "Hazards"], ["enemy_rando_difficulty", "Enemy Rando Difficulty"], ["score_manager", "Score Manager"]]);
   assert.deepEqual(subs("romfs-subtabs"), [["files", "Files"], ["graph", "Graph"], ["groups", "AiGroups"], ["flags", "Flags"], ["actors", "Actors"]]);
   assert.match(html, /<button class="on" data-sub="files">Files</);
   assert.deepEqual(subs("actor-mod-subtabs"), [["color", "Color"], ["scale", "Scale"], ["behavior", "Enemy Behavior"]]);

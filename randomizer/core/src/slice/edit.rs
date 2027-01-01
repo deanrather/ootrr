@@ -161,8 +161,6 @@ pub fn start_state(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -
     if let Some(a) = age_ops {
         ops.extend(a);
     }
-    let seen: crate::start_state::Ops = crate::start_state::visits(&ops);
-    ops.extend(seen);
     Ok(ops)
 }
 
@@ -231,6 +229,7 @@ fn build_for_held(
     let b: Built = crate::slice::silver_box::after(&seed, romfs, b)?;
     let b: Built = crate::slice::silver_gems::after(&seed, romfs, b)?;
     let b: Built = crate::shelf::seed::after(&seed, romfs, load, mod_name, host, b)?;
+    let b: Built = crate::open_world::zelda::after_egg_shop(&seed, romfs, b)?;
     let b: Built = crate::prize_text::show::after(&seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::frost::after(&cold, &seed.seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::giver_test::story::after(&seed, romfs, load, mod_name, host, b)?;
@@ -394,7 +393,15 @@ pub fn build_data_held_with(
     let mut resized_n: usize = 0;
     let lifts: BM<String, f32> = {
         let info: crate::byml::Byml = rf.read_byml(crate::pickup_pack::rows::ACTOR_INFO)?;
-        ts.iter().filter(|t| extra.has(&t.new_actor)).filter_map(|t| crate::pickup_pack::lift::placed(&info, &t.new_actor).map(|l| (t.new_actor.clone(), l))).collect()
+        let mut lifts: crate::pickup_pack::lift::Lifts = crate::pickup_pack::lift::Lifts::new(&rf, &info)?;
+        let names: BS<&str> = ts.iter().map(|t| t.new_actor.as_str()).filter(|a| extra.has(a)).collect();
+        let mut out: BM<String, f32> = BM::new();
+        for a in names {
+            if let Some(up) = lifts.pack(a)? {
+                out.insert(a.to_string(), up);
+            }
+        }
+        out
     };
     for f in banc_files(&rf)? {
         let vanilla: Vec<u8> = rf.read_zs(&f)?;
@@ -536,8 +543,9 @@ pub fn build_data_held_with(
     }
     let mut staged: Stage = flow_locations::stage_merged(&mut rf, &d.flow, &flows, &gs, &cow_grants, &placed, &FlowOpts { songs: p.songs != Songs::Off, untested: true, cuts: p.qol.cuts(), bag: p.bag })?;
     crate::scrubs_b::stage_flow(&mut rf, &scrub_jobs, &mut staged.files)?;
+    crate::scrubs_b::stage_empty(&mut rf, &mut staged.files)?;
     crate::scrub_prices::stage(&mut rf, &d, seed, p.rewards.scrub_prices, &mut staged.files)?;
-    crate::scrubs_b::shared_ammo(&mut rf, &mut staged.files, p.bag)?;
+    crate::scrubs_b::shared_gives(&mut rf, &d, seed, &placed, &mut staged.files, p.bag)?;
     crate::merchant_prices::stage_medigoron(&mut rf, seed, p.rewards.merchant_prices, p.rewards.medigoron, &mut staged.files)?;
     if p.songs != Songs::Off {
         crate::song_lessons::stage_flow(&mut rf, &mut staged.files)?;
@@ -584,7 +592,6 @@ pub fn build_data_held_with(
     }
     let mut more: Vec<crate::staging::Out> = special_outs;
     let hearts: Vec<(u64, Vec<String>)> = edits.iter().flat_map(|e| e.hearts.clone()).collect();
-    let quiet: Vec<&str> = crate::bomb_pickup::wanted(pot_ts.iter().map(|t| t.actor.as_str()).chain(ts.iter().map(|t| t.new_actor.as_str())).chain(skull_drops.iter().map(|x| x.actor.as_str())).chain(foes.spots.iter().map(|s| s.actor.as_str())));
     let work: PB = pk.work.join("romfs");
     // Only the holders without a gold twin keep the item themselves and need a permanent row.
     let pots: Vec<u64> = twins.legacy_rows();
@@ -616,16 +623,16 @@ pub fn build_data_held_with(
     }));
     let mut traps: Vec<u64> = ts.iter().filter(|t| t.old_actor == crate::slice::trap_chests::ACTOR).map(|t| t.hash).collect();
     traps.extend(crate::slice::silver::trap_hashes(&d, seed));
-    let c: crate::slice::stages::Ctx = crate::slice::stages::Ctx {
+    let stones: Vec<crate::hints::Said> = crate::hints::chosen(&d, seed, &needed, p.hints)?;
+    let c:crate::slice::stages::Ctx = crate::slice::stages::Ctx {
         d: &d,
         seed,
-        needed: &needed,
         p: &p,
         roam,
         keys: &keys,
+        stones: &stones,
         hearts: &hearts,
         marked: &marked,
-        quiet: &quiet,
         work: &work,
         pots: &pots,
         scrub_jobs: &scrub_jobs,
@@ -641,7 +648,7 @@ pub fn build_data_held_with(
     }
     crate::pot_slice::rows::stage_new(&mut rf, &mut more, &fresh)?;
     crate::pot_slice::rows::stage_twins(&mut rf, &mut more, &twins.picks(), &twins.flags())?;
-    crate::enemy_insanity::rows::stage(&mut rf, &mut more, &foes)?;
+    crate::enemy_insanity::rows::stage(&mut rf, &work, &mut more, &foes)?;
     crate::staging::once("staged", more.iter().map(|o| o.path.as_str()))?;
     for o in more {
         pk.write_romfs(&o.path, &o.z)?;
@@ -655,6 +662,15 @@ pub fn build_data_held_with(
             {
                 t.set_size(&o.path, n)?;
                 grown += 1;
+            }
+            continue;
+        }
+        if crate::new_year::is_new(&o.path) {
+            if rst.is_none() {
+                rst = Some(rsizetable::load(&mut rf)?);
+            }
+            if let Some(t) = rst.as_mut() {
+                grown += crate::staging::grow_out(&mut rf, t, &o)?;
             }
             continue;
         }
@@ -736,6 +752,7 @@ pub fn build_data_held_with(
     crate::dungeon_fixes::stage(&mut rf, &mut late, &work)?;
     // Bugs drop without the empty-bottle lock: a filled first bottle never unlocks them.
     crate::difficulty::lottery::stage_free_bugs(&mut rf, &mut late, &work)?;
+    crate::enemy_insanity::give::stage(&mut rf, &work, &mut late, &foes)?;
     let holders: BM<String, bool> = if p.enemy_souls_mode.on() {
         crate::enemy_insanity::give::holders(crate::enemy_rando::data::data()?, &crate::enemy_insanity::credit::items(&d, seed, &order.assign, &loot)?)
     } else {
@@ -744,12 +761,14 @@ pub fn build_data_held_with(
     let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked_holders(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, p.enemy_souls_mode, &holders, &mut late)?;
     let mut difficulty_notes: Vec<String> = difficulty_notes;
     difficulty_notes.extend(crate::difficulty::gold_presence::worked(&mut rf, &pk, p.gold_souls, &mut late)?);
+    difficulty_notes.extend(crate::difficulty::museum_presence::worked(&mut rf, &pk, p.enemy_souls_mode, p.souls, p.gold_souls, &mut late)?);
     if p.enhanced_camera {
         crate::enhanced_camera::worked(&mut rf, &pk, &mut late)?;
     }
     crate::merchant_prices::stage_bean(&mut rf, seed, p.rewards.merchant_prices, p.rewards.bean_sale, &mut late)?;
     // Scenes that are dropped: Link runs the item get with what their check holds.
     let marks: BM<String, String> = crate::slice::data::away().marks;
+    let in_play: BS<&'static str> = crate::slice::tier_order::in_play(&d, &seed.placements);
     let give_for = |loc: &str| -> crate::story_skip::SceneGive {
         let vanilla: String = d.flow.by_name(loc).and_then(|l| l.item.clone()).unwrap_or_default();
         crate::story_skip::SceneGive {
@@ -759,7 +778,9 @@ pub fn build_data_held_with(
                 if seed.placements.contains_key(loc) {
                     None
                 } else {
-                    crate::slice::flow_wrap::PRIZES.iter().find(|x| x.0 == loc).map(|x| x.1)
+                    // So does an unshuffled upgrade whose family the seed places elsewhere.
+                    let kept: Option<&'static str> = d.vanilla_of(loc).and_then(|v| d.family(v)).filter(|f| in_play.contains(f));
+                    kept.or_else(|| crate::slice::flow_wrap::PRIZES.iter().find(|x| x.0 == loc).map(|x| x.1))
                 }
             }),
             key: key_at(loc),
@@ -886,13 +907,15 @@ pub fn build_data_held_with(
     crate::bombchu_bag::stage(&mut rf, &mut late, &work, p.bag)?;
     crate::pickup_tiers::stage(&mut rf, &mut late, &work, &crate::pickup_tiers::families(&d, seed))?;
     crate::bombchu_bag::guard::stage(&mut rf, &mut late, &work, p.bag)?;
-    crate::ocarina_hold::stage(&mut rf, &mut late, &work, crate::ocarina_hold::picked_up(&d, seed))?;
     crate::ocarina_hold::stage_sales(&mut rf, &mut late, &work, &crate::ocarina_hold::sale_events(&d, &flows, &scrub_jobs))?;
     if seed.placements.contains_key(crate::flow_extra::MEDIGORON) {
         crate::ocarina_hold::stage_room(&mut rf, &mut late, &work)?;
     }
-    if let Some(t) = ts.iter().find(|t| t.hash == crate::slice::treasure::FIRST && t.key.is_none() && crate::progressive::guarded(&t.new_actor, p.bag)) {
+    if let Some(t) = ts.iter().find(|t| t.hash == crate::slice::treasure::FIRST && t.key.is_none() && t.family.is_none() && crate::progressive::guarded(&t.new_actor, p.bag)) {
         crate::slice::treasure::stage_guard(&mut rf, &mut late, &work, &t.new_actor, p.bag)?;
+    }
+    if let Some(f) = ts.iter().find(|t| t.hash == crate::slice::treasure::FIRST).and_then(|t| t.family) {
+        crate::slice::treasure::stage_chain(&mut rf, &mut late, &work, f)?;
     }
     // The dungeons start past their story scenes (the new game half is in stages::start_defaults).
     crate::dungeon_scenes::stage(&mut rf, &mut late, &work)?;
@@ -901,6 +924,10 @@ pub fn build_data_held_with(
         crate::short_get::stage(&mut rf, &mut late, &work, extra)?;
     }
     crate::entr::story::stage(&mut rf, seed, &mut late, &work)?;
+    crate::entr::map_labels::stage(&mut rf, &seed.entrances, &mut late, &work)?;
+    crate::area_intros::stage_titles(&mut rf, &mut late, &work)?;
+    crate::area_intros::stage_sensors(&mut rf, &mut late, &work)?;
+    crate::area_intros::stage_clouds(&mut rf, &mut late, &work)?;
     crate::key_log::stage_flows(&mut rf, &mut late, &work, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed), p.triforce.is_some(), p.tcg_keys)?;
     crate::open_world::stage_last(&mut rf, &mut late, &work)?;
     crate::gates::special::stage_flow(&mut rf, &mut late, &work)?;
@@ -947,14 +974,26 @@ pub fn build_data_held_with(
     if p.fast {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::fast::reveal::GIVE_FLOW, crate::fast::reveal::patch_give)?;
     }
+    crate::hints::tiers::stage_flags(&mut rf, &mut late, &work, &stones)?;
     crate::ageless::stage(&mut rf, &mut late, &work, &p.ageless, p.master_sword)?;
+    // After the ageless edit: it reads which age can use what.
+    crate::qol::item_button::stage(&mut rf, &mut late, &work)?;
+    crate::autosave::stage_late_pouch(&mut rf, &mut late, &work)?;
+    difficulty_notes.extend(crate::autosave::stage_minibosses(&mut rf, &mut late, &work)?);
     let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT || g.spot_kinds.iter().any(|k| k == crate::difficulty::gates::LEEVER_GIANT));
     let custom_placed: crate::custom_enemies::Placed = crate::custom_enemies::scan_placed(&mut rf, &late, giant, swapped_leevers)?;
     let sized_placed: Vec<(String, crate::difficulty::size_data::Tier)> = match p.difficulty.sizes()? {
         Some(t) => crate::difficulty::size_place::placed(&mut rf, &late, t)?,
         None => Vec::new(),
     };
+    crate::flair::stage_tracking(&mut rf, &work, &mut late)?;
     let mut debug_missed: Vec<String> = Vec::new();
+    let dh_dark_targets: usize = if p.difficulty.enhance_enemies.enabled {
+        let dark_maps: BS<String> = crate::difficulty::darkness::map_names(&seed.seed, p.difficulty.extra_darkness)?;
+        crate::difficulty::dead_hand_darkness::stage(&mut rf, &mut late, &dark_maps)?
+    } else {
+        0
+    };
     crate::staging::once("late", late.iter().map(|o| o.path.as_str()))?;
     for o in late {
         pk.write_romfs(&o.path, &o.z)?;
@@ -967,6 +1006,9 @@ pub fn build_data_held_with(
                 grown += crate::staging::grow_out(&mut rf, t, &o)?;
             }
         }
+    }
+    if dh_dark_targets > 0 {
+        crate::difficulty::darkness::register_env_palettes(&mut rf, &pk, &mut rst)?;
     }
     if p.difficulty.backup {
         if rst.is_none() {
@@ -1027,6 +1069,7 @@ pub fn build_data_held_with(
     extra += crate::slice::skull_kit::write(&mut rf, &pk, &mut rst, &skull_drops, kit_pool)?;
     let (cow_files, cow_lines): (usize, Vec<String>) = crate::cow_clone::write(&mut rf, &pk, &mut rst)?;
     extra += cow_files;
+    extra += crate::kaepora_pack::write(&mut rf, &pk, &mut rst, &d, seed, p.kaepora)?;
     extra += crate::triforce_look::write(&mut rf, &pk, &mut rst, p.triforce.is_some())?;
     let loaded_extra: Option<crate::fight::extra::LoadedExtra> = match &behaviors.extra_dir {
         Some(dir) => Some(crate::fight::extra::load_dir(dir, behaviors.strict)?),
@@ -1062,25 +1105,17 @@ pub fn build_data_held_with(
             &mut manifest_flags,
         );
     }
-    let volvagia_lines: Vec<String> = if p.difficulty.volvagia {
-        let ((n, l, recs), applied): ((usize, Vec<String>, Vec<crate::fight::apply::StageRecord>), Vec<String>) =
-            crate::fight::standalone::write_clone_with_fallback(
-                crate::custom_enemies::volvagia::CLASS,
-                crate::custom_enemies::volvagia::BASE,
-                &enemy_layers,
-                behaviors.strict,
-                &mut extra_skipped,
-                &mut extra_warnings,
-                |ly| crate::custom_enemies::volvagia::write_with(&mut rf, &pk, &mut rst, ly),
-            )?;
+    if p.difficulty.extra_darkness > 0 {
+        extra += crate::difficulty::darkness::write(&mut rf, &pk, &mut rst, &seed.seed, p.difficulty.extra_darkness)?;
+    }
+    let hazard_sel: Option<crate::difficulty::hazard_data::Selection> = if p.difficulty.extra_hazards > 0 {
+        Some(crate::difficulty::hazard_data::select(crate::difficulty::hazard_data::data()?, p.difficulty.extra_hazards as u8, &seed.seed))
+    } else {
+        None
+    };
+    let volvagia_lines: Vec<String> = if let Some(sel) = hazard_sel.as_ref() {
+        let (n, l): (usize, Vec<String>) = crate::difficulty::write_hazard_packs(&mut rf, &pk, &mut rst, sel)?;
         extra += n;
-        crate::fight::standalone::record_stage_records(
-            recs,
-            &applied,
-            &mut manifest_actors,
-            &mut manifest_projectiles,
-            &mut manifest_flags,
-        );
         l
     } else {
         Vec::new()
@@ -1133,12 +1168,18 @@ pub fn build_data_held_with(
         &mut manifest_projectiles,
         &mut manifest_flags,
     )?;
+    extra += crate::fight::standalone::sync_in_place_parents(&mut rf, &pk, &mut rst, &manifest_actors)?;
     if !manifest_flags.is_empty() {
         extra += crate::fight::standalone::write_gamedata_flags(&mut rf, &pk, &mut rst, &manifest_flags)?;
     }
     let (skin_files, skin_lines): (usize, Vec<String>) = crate::custom_enemies::skin::write(&mut rf, &pk, &mut rst)?;
     extra += skin_files;
+    if p.qol.enemy_health_bars.on() {
+        extra += crate::enemy_health_bars::write(&mut rf, &pk, &mut rst, p.qol.enemy_health_bars)?;
+    }
+    extra += crate::custom_enemies::hookshot_shock::write(&mut rf, &pk, &mut rst, None, &mut manifest_actors)?;
     if let Some(t) = p.difficulty.sizes()? {
+        extra += crate::difficulty::size_spawn::write(&mut rf, &pk, &mut rst, &seed.seed, t)?;
         extra += crate::difficulty::size_place::write(&mut rf, &pk, &mut rst, &sized_placed, t, p.difficulty.pin_life())?;
         for (base, tier) in &sized_placed {
             let sized_name: String = crate::difficulty::size_data::sized_actor_name(base, *tier);
@@ -1162,7 +1203,7 @@ pub fn build_data_held_with(
         crate::difficulty::invisible::Mode::Default => {}
     }
     if p.open.epona {
-        extra += crate::open_world::write_epona_event(&mut rf, &pk, &mut rst)?;
+        extra += crate::open_world::write_epona_event(&mut rf, &pk, &mut rst, p.rewards.trade)?;
     }
     if p.debug_names || !key_cs.is_empty() || !flow_cs.is_empty() || !chest_cs.is_empty() {
         let mut tail: Vec<crate::staging::Out> = Vec::new();
@@ -1206,7 +1247,6 @@ pub fn build_data_held_with(
         crate::child_wallet::look::stage(&mut rf, &work, &mut key_outs)?;
     }
     crate::pot_slice::twin::stage(&mut rf, &work, &mut key_outs, &twins)?;
-    crate::enemy_insanity::give::stage(&mut rf, &work, &mut key_outs, &foes)?;
     if crate::slice::tcg_keys::ringed() {
         crate::key_colors::tcg_ring::files(&mut rf, &mut key_outs)?;
         crate::key_colors::tcg_ring::plain(&mut rf, &work, &mut key_outs)?;
@@ -1497,7 +1537,7 @@ pub fn build_data_held_with(
 mod tests {
     use super::*;
     use crate::boss_heart::{CHEST, HEART};
-    use crate::progressive::{guarded, needs_every_holder};
+    use crate::progressive::guarded;
     use crate::slice::banc::find;
     use crate::slice::data::State;
     use crate::byml::Node;
@@ -1590,7 +1630,7 @@ mod tests {
             return;
         };
         let d: Data = Data::load().unwrap();
-        let j: crate::json::Json = crate::json::parse(r#"{"mega_like_likes": true, "no_bottles_in_combat": true, "enemy_health": 300, "enemy_regen": true, "fairy_helps_enemies": true, "enemy_backup": true, "enemies_respawn_sooner": true, "more_enemies": 200, "enemy_gates": true, "enemy_spawn_combo": true, "enemy_randomizer": true, "boss_minibosses": true, "boss_minions": true, "volvagia_roams": true, "random_fuses": true, "fireball_storms": true}"#).unwrap();
+        let j: crate::json::Json = crate::json::parse(r#"{"mega_like_likes": true, "no_bottles_in_combat": true, "enemy_health": 300, "enemy_regen": true, "fairy_helps_enemies": true, "enemy_backup": true, "enemies_respawn_sooner": true, "more_enemies": 200, "enemy_gates": true, "enemy_spawn_combo": true, "enemy_randomizer": true, "boss_minibosses": true, "boss_minions": true, "random_fuses": true, "extra_hazards": 100}"#).unwrap();
         let loaded: crate::settings::Loaded = crate::settings::Settings::from_json(&j).unwrap();
         assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
         let s: crate::settings::Settings = loaded.settings;
@@ -1803,7 +1843,7 @@ mod tests {
     }
 
     #[test]
-    fn upgrade_chests_route_through_the_wrappers_unless_exact_tiers_matter() {
+    fn upgrade_chests_always_route_through_the_wrappers() {
         use crate::settings::Settings;
         use crate::slice::generate::{generate_data, GenOpts};
         let d: Data = crate::bombchu_bag::pool::with(Data::load().unwrap(), crate::bombchu_bag::Bag::None);
@@ -1819,15 +1859,9 @@ mod tests {
                     (Some(f), _) => {
                         seen.insert(f);
                         assert_eq!(t.new_actor, crate::slice::chest_targets::chest_drop(f, views.get(&t.name).map(|s| s.as_str())).unwrap());
-                        assert!(
-                            !needs_every_holder(f) || d.holders(f).iter().all(|h| g.seed_file.placements.contains_key(*h) || d.wrappable(h)),
-                            "{f}"
-                        );
+                        assert!(crate::slice::tier_order::covered(&d, &g.seed_file.placements, f), "{f}");
                     }
-                    (None, Some(f)) => {
-                        assert!(needs_every_holder(f), "{} {f}", t.name);
-                        assert!(!d.holders(f).iter().all(|h| g.seed_file.placements.contains_key(*h) || d.wrappable(h)), "{} {f}", t.name);
-                    }
+                    (None, Some(f)) => panic!("{} hands out one fixed tier of {f}", t.name),
                     (None, None) => {}
                 }
             }
@@ -2137,6 +2171,24 @@ mod tests {
         assert_eq!(o.warp, None);
         assert!(!o.items.iter().any(|i| i == "Weapon_Sword_Master"), "{:?}", o.items);
         assert!(!o.flags.iter().any(|(n, _)| n == "Sequence_IsChildhood"), "{:?}", o.flags);
+    }
+
+    #[test]
+    fn feat_a_new_game_starts_with_no_area_visited() {
+        let d: Data = Data::load().unwrap();
+        for (doors, areas, zelda) in [("off", false, false), ("off", true, true), ("dungeons", false, true), ("dungeons", true, false)] {
+            let mut s: crate::settings::Settings = aged("child", zelda);
+            s.set(crate::area_intros::SETTING, crate::settings::Value::Bool(areas)).unwrap();
+            s.set(crate::entr::mode::SETTING, crate::settings::Value::s(doors)).unwrap();
+            let p: crate::slice::support::Plan = plan(&s).unwrap();
+            let mut flags: Vec<(String, bool)> = start_state(&d, &seed_of(&d, &s), &p).unwrap().flags;
+            flags.extend(p.start_flags());
+            let seen: Vec<&String> = flags.iter().map(|(n, _)| n).filter(|n| n.starts_with("IsVisitLocation.")).collect();
+            assert!(seen.is_empty(), "{doors} {areas} {zelda}: {seen:?}");
+            for n in ["Dm_Deku_0000", "Dm_Kakariko_0000", "Dm_HrlField_0000"] {
+                assert!(flags.contains(&(format!("HavePlayedEvent.{n}"), true)), "{doors} {areas} {zelda}: {n}");
+            }
+        }
     }
 
     #[test]
@@ -2533,5 +2585,40 @@ mod tests {
         }
         assert_eq!(kind(&at(&shadow, splits).unwrap()), "Enemy_Floormaster");
         std::fs::remove_dir_all(&load).unwrap();
+    }
+
+    #[test]
+    fn feat_a_seed_build_always_adds_the_hookshot_shock_and_size_clones_carry_it() {
+        use crate::custom_enemies::hookshot_shock::{self as hs, is_shape, TARGETS};
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        for on in [true, false] {
+            let mut s: crate::settings::Settings = crate::settings::Settings::default();
+            for id in ["enemy_backup", crate::difficulty::RANDOM_SIZES] {
+                s.set(id, crate::settings::Value::Bool(true)).unwrap();
+            }
+            s.set(crate::difficulty::enhance_enemies::SETTING, crate::settings::Value::Bool(on)).unwrap();
+            let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "hookshot shock", &crate::slice::generate::GenOpts::default()).unwrap();
+            let load: PB = std::env::temp_dir().join(format!("ootrr-hookshot-shock-{on}"));
+            let _ = std::fs::remove_dir_all(&load);
+            let b: Built = build_for(&g.seed_file, &root, &load, "shock", Host::Longshot).unwrap();
+            let mut clones: usize = 0;
+            for f in std::fs::read_dir(b.root.join("romfs/Pack/Actor")).unwrap() {
+                let p: PB = f.unwrap().path();
+                let name: String = p.file_name().unwrap().to_string_lossy().trim_end_matches(".pack.zs").to_string();
+                let of: bool = TARGETS.iter().any(|t| t.actor == name || crate::difficulty::size_data::sized_names(t.actor).contains(&name));
+                let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&std::fs::read(&p).unwrap()).unwrap()).unwrap();
+                assert_eq!(es.iter().any(|e| is_shape(&e.name)), of, "{name} with enhanced enemies {on}");
+                clones += usize::from(of && !TARGETS.iter().any(|t| t.actor == name));
+            }
+            assert!(clones > 0, "no size clone of a target was built");
+            for p in hs::sources() {
+                assert!(b.root.join("romfs").join(&p).is_file(), "{p}");
+            }
+            let _ = std::fs::remove_dir_all(&load);
+        }
     }
 }

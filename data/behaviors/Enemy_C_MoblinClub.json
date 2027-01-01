@@ -33,45 +33,6 @@
     },
     {
       "op": "add",
-      "in": "fight:LandBattle",
-      "id": "roll",
-      "card": "at_random",
-      "values": {
-        "weights": "75,25"
-      }
-    },
-    {
-      "op": "link",
-      "in": "fight:LandBattle",
-      "from": {
-        "class": "SelectorRangeAntiChattering",
-        "guid": "861914ef90aeb64ebc33c28e279fe2f9"
-      },
-      "exit": "InsideRange",
-      "to": "roll"
-    },
-    {
-      "op": "link",
-      "in": "fight:LandBattle",
-      "from": "roll",
-      "exit": "if_true",
-      "to": {
-        "class": "ExecuteBSAInvokeActionVerbWithArgs",
-        "guid": "fa6db2c60c9bf443aa76e2eb9a355fd8"
-      }
-    },
-    {
-      "op": "link",
-      "in": "fight:LandBattle",
-      "from": "roll",
-      "exit": "if_false",
-      "to": {
-        "class": "ExecuteBSASetActionVerb",
-        "guid": "d073f357afab9e4f8a6118abaeb13ace"
-      }
-    },
-    {
-      "op": "add",
       "in": "action:BasicAttack",
       "id": "follow",
       "card": "face_home"

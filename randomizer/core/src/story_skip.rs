@@ -27,7 +27,7 @@ use crate::staging::Out;
 use crate::start_state::Ops;
 
 pub const NOTE_DEKU: &str = "The Deku Tree is met at new game: its mouth is open, the Deku Tree quest is complete and the Forest Stone quest is where Link's first arrival inside the tree leaves it, so the meeting, the arrival scene and Navi's dungeon lesson are skipped.";
-pub const NOTE: &str = "Story cutscenes are skipped. Saria's bridge scenes are cut: crossing the bridge gives the check's item with a plain item get window. The Temple of Time's first entry and altar scenes are marked as played. The first Master Sword draw gives the sword and the item of Rauru's check and then plays the short scene of a later draw, without the sword pull, Ganondorf, Rauru or Sheik scenes. Zelda's escape at the drawbridge is cut, so the Ocarina of Time waits in the moat right away. The Light Arrows scene only plays the short scene that hands over its check, and it no longer takes out the Master Sword, so Link keeps his equipment. The owls that stop Link (Hyrule Field, Zora's River, the Lost Woods) are cut and marked as met; the Death Mountain and Lake Hylia owls still offer their flights when spoken to. The burning village and Sheik's flashback before the Nocturne are cut: the village loads the way the game does, without either scene, into the Nocturne scene, and the scene no longer takes out the Master Sword. Sheik's song scenes go straight to the song: the talk and the three ocarina lessons before it and the talk after it are cut, and the song check is given as usual.";
+pub const NOTE: &str = "Story cutscenes are skipped. Saria's bridge scenes are cut: crossing the bridge gives the check's item with a plain item get window. The Temple of Time's first entry and altar scenes are marked as played. The first Master Sword draw gives the sword and the item of Rauru's check and then plays the short scene of a later draw, without the sword pull, Ganondorf, Rauru or Sheik scenes. Zelda's escape at the drawbridge is cut, so the Ocarina of Time waits in the moat right away. The Light Arrows scene only plays the short scene that hands over its check, and it no longer takes out the Master Sword, so Link keeps his equipment. The owls that stop Link (Hyrule Field, Zora's River, the Lost Woods) are cut and marked as met. The Death Mountain and Lake Hylia owls still offer their flights when spoken to. The Royal Family's Tomb opening cutscene in the Graveyard is cut: playing Zelda's Lullaby breaks the gravestone and opens the tomb straight away. King Zora's moving cutscene is cut: presenting Ruto's Letter marks it played, empties the bottle and advances the quest straight away. The burning village and Sheik's flashback before the Nocturne are cut: the village loads the way the game does, without either scene, into the Nocturne scene, and the scene no longer takes out the Master Sword. Sheik's song scenes go straight to the song: the talk and the three ocarina lessons before it and the talk after it are cut, and the song check is given as usual.";
 
 const TRUE: u32 = 0x8000_0001;
 const FALSE: u32 = 0;
@@ -1041,7 +1041,7 @@ fn item_get(f: &mut Flow, name: &str, g: &SceneGive, then: u16, entries: &[&str]
         }
     }
     if let Some((item, dungeon)) = g.key {
-        let first: u16 = crate::gift_keys::credit(f, item, dungeon, then)?;
+        let first: u16 = crate::gift_keys::credit_saved(f, item, dungeon, then)?;
         set_next(&mut f.events[at as usize].kind, first)?;
     }
     let Some(flag) = &g.mark else { return Ok(at) };
@@ -1070,7 +1070,7 @@ fn held(f: &mut Flow, at: usize, param: &str) -> Res<()> {
         *v = Val::Str(form);
     }
     let then: u16 = next_of(&f.events[at].kind).ok_or(Error::Format("story skip: the item get has no next"))?;
-    let added: u16 = crate::ocarina_hold::after(f, &tier, then)?;
+    let added: u16 = crate::ocarina_hold::after_saved(f, &tier, then)?;
     set_next(&mut f.events[at].kind, added)
 }
 
@@ -1250,6 +1250,12 @@ pub const BOSS_WARPS: [(&str, &str); 8] = [
     ("Dm_Awake_Spirit_Get", "SageOfSpirit_Clear"),
 ];
 
+/// Blue warps whose warp scene still asks whether to leave, so the give in front of it would run
+/// again each time the player says no and steps back in. Each skips the give once its flag is set:
+/// Ruto's scene in Jabu-Jabu (Dm_InsideJabu_Jabu_0050) sets InsideJabuJabuBelly_WarpPortal on its
+/// first run, before its choice, and nothing else writes it.
+pub const GIVE_ONCE: [(&str, &str); 1] = [("Get_StoneOfWater_LeaveFromJabuJabuBelly", "InsideJabuJabuBelly_WarpPortal")];
+
 pub const SAGE_STOPS: [(&str, &str); 5] = [
     ("ForestTemple_SageOfForest_SageRoom", "ForestTemple_SageOfForest_SageRoom"),
     ("FireTemple_SageOfFire_SageRoom", "FireTemple_SageOfFire_SageRoom"),
@@ -1299,9 +1305,24 @@ fn give_at_warp(f: &mut Flow, entry: &str, scene: &str, g: &SceneGive) -> Res<()
             let k2: Kind = player(f, "EventPlayerUnequip", Some(Cont { items: vec![item("IsWaitEnd", Val::Bool(1))] }))?;
             let was: usize = f.events.len();
             let give: u16 = item_get(f, &format!("{REWARD_PREFIX}{scene}"), g, at, &[entry])?;
-            let head: u16 = chain(f, &format!("{REWARD_PREFIX}{scene}_Join_"), vec![k1, k2], give)?;
+            let mut head: u16 = chain(f, &format!("{REWARD_PREFIX}{scene}_Join_"), vec![k1, k2], give)?;
             for e in f.events[was..].iter_mut().filter(|e| !e.name.starts_with(REWARD_PREFIX)) {
                 e.name = format!("{REWARD_PREFIX}{scene}_{}", e.name);
+            }
+            if let Some((_, given)) = GIVE_ONCE.iter().find(|(e, _)| *e == entry) {
+                let (a, q): (u16, u16) = crate::start_state::query_slot(f, DATA_ACTOR, "EventQueryIsGameDataBool")?;
+                let check: u16 = idx(f.events.len())?;
+                // Case 0 is true: the warp scene already started once, so the check was given.
+                f.events.push(Event {
+                    name: format!("{REWARD_PREFIX}{scene}_Once"),
+                    kind: Kind::Switch {
+                        actor: a,
+                        query: q,
+                        cases: vec![crate::bfevfl::Case { val: 0, ev: at }, crate::bfevfl::Case { val: 1, ev: head }],
+                        params: Some(Cont { items: vec![item("GameDataName", Val::Str(given.to_string())), item("Index", Val::Int(-1))] }),
+                    },
+                });
+                head = check;
             }
             return redirect(f, p, at, head);
         }
@@ -2136,6 +2157,93 @@ pub fn patch_woods_owls(b: &mut Bf) -> Res<()> {
     cut_owls(b, "Dm_SY_BancChangeArrive", &WOODS_OWL)
 }
 
+const KING_ZORA_PREFIX: &str = "OOTRRKingZora";
+const KING_ZORA_SCENE: (&str, &str) = ("Event66", "Dm_Zora_0010");
+const KING_ZORA_STEP: (&str, &str) = ("Event65", "ChallengeSystemActor.EventExecuteProgressChallengeStep");
+const KING_ZORA_TALK_TEMPLATE: &str = "Event242";
+const KING_ZORA_LINE: &str = "EventFlowMsg/Dm_Zora_0010:Dm_Zore_0010_0012";
+
+fn patch_king_zora(b: &mut Bf) -> Res<()> {
+    let f: &mut Flow = flow_mut(b, "Get_StoneOfWater")?;
+    guard(f, KING_ZORA_PREFIX)?;
+    let flag_idx: usize = find(f, KING_ZORA_SCENE.0)?;
+    transition_to_flag(f, KING_ZORA_PREFIX, KING_ZORA_SCENE.0, KING_ZORA_SCENE.1, None)?;
+    let after_flag: u16 = next_of(&f.events[flag_idx].kind).ok_or(Error::Format("story skip: King Zora flag event has no single next"))?;
+    let mut talk: Kind = copy_kind(f, KING_ZORA_TALK_TEMPLATE)?;
+    set_param(&mut talk, "MessageId", Val::Str(KING_ZORA_LINE.to_string()))?;
+    let talk_at: u16 = chain(f, KING_ZORA_PREFIX, vec![talk], after_flag)?;
+    set_next(&mut f.events[flag_idx].kind, talk_at)?;
+    let step: usize = find_action(f, KING_ZORA_STEP)?;
+    if text(&f.events[step], "ChallengeName") != Some("Get_StoneOfWater") || text(&f.events[step], "StepName") != Some("Step07") {
+        return Err(Error::Format("story skip: King Zora's step is no longer Get_StoneOfWater Step07, the game files differ"));
+    }
+    let after_step: u16 = next_of(&f.events[step].kind).ok_or(Error::Format("story skip: King Zora's step has no next"))?;
+    let (wa, wx): (u16, u16) = crate::dungeon_credit::action_slot(f, "EventSystemActor", "EventWait")?;
+    let (ka, kx): (u16, u16) = crate::dungeon_credit::action_slot(f, "Npc_Zora_KingZora_child", "EventAIScheduleWarpToAnchor")?;
+    let wait: Kind = Kind::Action {
+        next: NONE,
+        actor: wa,
+        act: wx,
+        params: Some(Cont { items: vec![item("Frames", Val::Int(1)), item("IsWaitEnd", Val::Bool(TRUE))] }),
+    };
+    let warp: Kind = Kind::Action {
+        next: NONE,
+        actor: ka,
+        act: kx,
+        params: Some(Cont {
+            items: vec![
+                item("AnchorType", Val::Int(2)),
+                item("ArrivalState", Val::Int(1)),
+                item("ClothWarpMode", Val::Int(-1)),
+                item("ForceGetUpDuringSleep", Val::Bool(TRUE)),
+                item("InstanceName", Val::Str(String::new())),
+                item("IsWaitEnd", Val::Bool(TRUE)),
+            ],
+        }),
+    };
+    let head: u16 = chain(f, &format!("{KING_ZORA_PREFIX}Warp"), vec![wait, warp], after_step)?;
+    set_next(&mut f.events[step].kind, head)
+}
+
+const ROYAL_TOMB_FILE: &str = "Event/EventFlow/GimmickFlow_RoyalFamilyTomb.bfevfl.zs";
+const ROYAL_TOMB_FLOW: &str = "GimmickFlow_RoyalFamilyTomb";
+const ROYAL_TOMB_PREFIX: &str = "OOTRRRoyalTomb";
+const ROYAL_TOMB_SCENE: (&str, &str) = ("Event17", "Dm_Graveyard_0010");
+const ROYAL_TOMB_STEP: (&str, &str) = ("Event35", "ChallengeSystemActor.EventExecuteProgressChallengeStep");
+
+fn patch_royal_tomb(b: &mut Bf) -> Res<()> {
+    let f: &mut Flow = flow_mut(b, ROYAL_TOMB_FLOW)?;
+    guard(f, ROYAL_TOMB_PREFIX)?;
+    let scene: usize = find_action(f, (ROYAL_TOMB_SCENE.0, "EventSystemActor.EventTransition"))?;
+    let step: usize = find_action(f, ROYAL_TOMB_STEP)?;
+    let then: u16 = idx(step)?;
+    if next_of(&f.events[scene].kind) != Some(then) {
+        return Err(Error::Format("story skip: the Royal Family's Tomb scene no longer leads to its quest step, the game files differ"));
+    }
+    if text(&f.events[step], "ChallengeName") != Some("SubEvent_GetMelodySun") || text(&f.events[step], "StepName") != Some("GetMelodySun") {
+        return Err(Error::Format("story skip: the Royal Family's Tomb step is no longer SubEvent_GetMelodySun GetMelodySun, the game files differ"));
+    }
+    let broken: Kind = set_bool(f, "GraveYard_RoyalFamilyTomb_Breaked", true)?;
+    let open: Kind = set_bool(f, "GraveYard_RoyalFamilyTomb_Open", true)?;
+    let (wa, wx): (u16, u16) = crate::dungeon_credit::action_slot(f, "EventSystemActor", "EventWait")?;
+    let (ta, tx): (u16, u16) = crate::dungeon_credit::action_slot(f, "GameSystemActor", "EventTraverseAroundAndWaitCreateActor")?;
+    let wait: Kind = Kind::Action {
+        next: NONE,
+        actor: wa,
+        act: wx,
+        params: Some(Cont { items: vec![item("Frames", Val::Int(1)), item("IsWaitEnd", flag(true))] }),
+    };
+    let load: Kind = Kind::Action {
+        next: NONE,
+        actor: ta,
+        act: tx,
+        params: Some(Cont { items: vec![item("IsFastLoad", flag(false)), item("IsWaitEnd", flag(true))] }),
+    };
+    let first: u16 = chain(f, ROYAL_TOMB_PREFIX, vec![broken, open, wait, load], then)?;
+    transition_to_flag(f, ROYAL_TOMB_PREFIX, ROYAL_TOMB_SCENE.0, ROYAL_TOMB_SCENE.1, Some(first))?;
+    Ok(())
+}
+
 // ---------------------------------------------------------------- sheik songs
 
 /// Sheik's six song scenes (flowcharts, Dm_MelodyGet_*). Each places the actors, talks, plays the
@@ -2441,7 +2549,13 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
             })
         })?,
         edit_zs(rf, have, GIFT_FILE, |raw| rebuild(raw, patch_gift))?,
-        edit_zs(rf, have, RIVER_FILE, |raw| rebuild(raw, patch_river_owl))?,
+        edit_zs(rf, have, RIVER_FILE, |raw| {
+            rebuild(raw, |b| {
+                patch_river_owl(b)?;
+                patch_king_zora(b)
+            })
+        })?,
+        edit_zs(rf, have, ROYAL_TOMB_FILE, |raw| rebuild(raw, patch_royal_tomb))?,
         edit_zs(rf, have, ARRIVE_FILE, |raw| {
             rebuild(raw, |b| {
                 patch_woods_owls(b)?;
@@ -2779,7 +2893,7 @@ mod tests {
             _ => true,
         }));
         Bf::parse(&b.write().unwrap()).unwrap();
-        assert_eq!(stage(&mut rf, &none).unwrap().len(), 6 + SHEIK_CUTS.len());
+        assert_eq!(stage(&mut rf, &none).unwrap().len(), 7 + SHEIK_CUTS.len());
     }
 
     #[test]
@@ -2939,6 +3053,18 @@ mod tests {
                 .filter(|&i| entries_reaching(f, i).iter().any(|n| bosses.contains(&n.as_str())))
                 .count();
             assert_eq!(left, 0, "a blue warp still changes to {boot}");
+        }
+        // Jabu-Jabu's warp scene asks before leaving: stepping in again after saying no goes
+        // straight to Ruto's scene, and only the first time runs the item get.
+        for (entry, given) in GIVE_ONCE {
+            let main: u16 = f.entries.iter().find(|e| e.name == entry).unwrap().main;
+            let once: usize = reach(f, main).into_iter().find(|&i| text(&f.events[i], "GameDataName") == Some(given)).unwrap();
+            let Kind::Switch { cases, .. } = &f.events[once].kind else { panic!("{entry}") };
+            let to = |v: u32| cases.iter().find(|c| c.val == v).unwrap().ev;
+            assert_eq!(text(&f.events[to(0) as usize], "EventName"), Some("Dm_InsideJabu_Jabu_0050"), "{entry}");
+            let first: Vec<usize> = reach(f, to(1));
+            assert!(first.iter().any(|&i| matches!(&f.events[i].kind, Kind::Sub { flow, .. } if flow == ITEM_GET.0)), "{entry}");
+            assert!(!reach(f, to(0)).iter().any(|&i| matches!(&f.events[i].kind, Kind::Sub { flow, .. } if flow == ITEM_GET.0)), "{entry}");
         }
         Bf::parse(&b.write().unwrap()).unwrap();
     }
@@ -3126,6 +3252,84 @@ mod tests {
     }
 
     #[test]
+    fn feat_zeldas_lullaby_opens_the_royal_familys_tomb_without_the_cutscene() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut b: Bf = Bf::parse(&rf.read_zs(ROYAL_TOMB_FILE).unwrap()).unwrap();
+        let play = |b: &Bf| -> (Vec<String>, Vec<u16>) {
+            let f: &Flow = b.flows.iter().find(|f| f.name == ROYAL_TOMB_FLOW).unwrap();
+            let e: &crate::bfevfl::Entry = f.entries.iter().find(|e| e.name == "BlowOcarina").unwrap();
+            let song: usize = find(f, "Event1").unwrap();
+            let mut at: u16 = e.main;
+            while usize::from(at) != song {
+                at = next_of(&f.events[usize::from(at)].kind).unwrap();
+            }
+            let Kind::Switch { cases, .. } = &f.events[song].kind else {
+                panic!("Event1 is no longer a switch");
+            };
+            (walk(f, cases.iter().find(|c| c.val == 0).unwrap().ev, 20), e.subs.clone())
+        };
+        let scene: &str = "EventSystemActor.EventTransition(Dm_Graveyard_0010)";
+        let (before, subs): (Vec<String>, Vec<u16>) = play(&b);
+        assert!(before.iter().any(|x| x == scene), "{before:?}");
+        patch_royal_tomb(&mut b).unwrap();
+        assert!(patch_royal_tomb(&mut b).is_err());
+        let mut b: Bf = Bf::parse(&b.write().unwrap()).unwrap();
+        let (after, kept): (Vec<String>, Vec<u16>) = play(&b);
+        assert!(!after.iter().any(|x| x == scene), "{after:?}");
+        let want: [&str; 6] = [
+            "GameDataActor.EventTriggerSetGameDataBool(HavePlayedEvent.Dm_Graveyard_0010)",
+            "GameDataActor.EventTriggerSetGameDataBool(GraveYard_RoyalFamilyTomb_Breaked)",
+            "GameDataActor.EventTriggerSetGameDataBool(GraveYard_RoyalFamilyTomb_Open)",
+            "EventSystemActor.EventWait()",
+            "GameSystemActor.EventTraverseAroundAndWaitCreateActor()",
+            "ChallengeSystemActor.EventExecuteProgressChallengeStep(SubEvent_GetMelodySun,GetMelodySun)",
+        ];
+        assert!(after.ends_with(&want.map(str::to_string)), "{after:?}");
+        assert_eq!(kept, subs);
+        let t: &SongTrigger = SONG_TRIGGERS.iter().find(|t| t.flow == ROYAL_TOMB_FLOW).unwrap();
+        let writes: Vec<Write> = scene_writes(&mut rf, t.give).unwrap();
+        let gives: Vec<SceneGive> = vec![SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None, mark: None, bag: crate::bombchu_bag::Bag::One }];
+        patch_song_trigger(&mut b, t, &writes, &gives).unwrap();
+        let b: Bf = Bf::parse(&b.write().unwrap()).unwrap();
+        assert!(plays(&b.flows[0], t.give).is_empty());
+        assert_eq!(play(&b), (after, subs));
+    }
+
+    #[test]
+    fn feat_king_zora_mweep_cutscene_is_skipped() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut b: Bf = Bf::parse(&rf.read_zs(RIVER_FILE).unwrap()).unwrap();
+        let front_of = |f: &Flow| -> u16 {
+            let e: &crate::bfevfl::Entry = f.entries.iter().find(|e| e.name == "StoneOfWater_ShowLetter").unwrap();
+            let Kind::Switch { cases, .. } = &f.events[usize::from(e.main)].kind else {
+                panic!("StoneOfWater_ShowLetter no longer starts with a switch");
+            };
+            cases.iter().find(|c| c.val == 1).unwrap().ev
+        };
+        let before: Vec<String> = walk_joins(&b.flows[0], front_of(&b.flows[0]), 20);
+        assert!(before.iter().any(|x| x == "EventSystemActor.EventTransition(Dm_Zora_0010)"), "{before:?}");
+        patch_king_zora(&mut b).unwrap();
+        assert!(patch_king_zora(&mut b).is_err());
+        let f: &Flow = &b.flows[0];
+        let after: Vec<String> = walk_joins(f, front_of(f), 20);
+        assert!(!after.iter().any(|x| x.contains("Dm_Zora_0010") && x.starts_with("EventSystemActor.EventTransition")), "{after:?}");
+        let flag_at: usize = after.iter().position(|x| x == "GameDataActor.EventTriggerSetGameDataBool(HavePlayedEvent.Dm_Zora_0010)").unwrap();
+        let del_at: usize = after.iter().position(|x| x == "Player_Event.EventDeleteShowItem()").unwrap();
+        let rem_at: usize = after.iter().position(|x| x == "PouchSystemActor.EventTriggerRemoveFromSpecificBottle()").unwrap();
+        let step_at: usize = after.iter().position(|x| x == "ChallengeSystemActor.EventExecuteProgressChallengeStep(Get_StoneOfWater,Step07)").unwrap();
+        let wait_at: usize = after.iter().position(|x| x == "EventSystemActor.EventWait()").unwrap();
+        let warp_at: usize = after.iter().position(|x| x == "Npc_Zora_KingZora_child.EventAIScheduleWarpToAnchor()").unwrap();
+        assert!(flag_at < del_at && del_at < rem_at && rem_at < step_at && step_at < wait_at && wait_at < warp_at, "{after:?}");
+        Bf::parse(&b.write().unwrap()).unwrap();
+    }
+
+    #[test]
     fn the_real_sheik_scenes_go_from_the_placement_to_the_song() {
         let Some(root) = dump() else {
             return;
@@ -3271,5 +3475,33 @@ mod tests {
         assert!(r.is_err(), "the work file could not be read and the edit went on from {} bytes (the game's file has {game}), staging {} file", seen.len(), late.len());
         assert!(late.is_empty());
         assert!(r.unwrap_err().to_string().contains("EventSetting"));
+    }
+
+    #[test]
+    fn bug_king_zora_mweep_cutscene_is_skipped_and_warps_king_aside() {
+        let Some(root) = dump() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let raw: Vec<u8> = rf.read_zs(RIVER_FILE).unwrap();
+        let mut b: Bf = Bf::parse(&raw).unwrap();
+        patch_river_owl(&mut b).unwrap();
+        patch_king_zora(&mut b).unwrap();
+        let out: Vec<u8> = b.write_checked().unwrap();
+        let back: Bf = Bf::parse(&out).unwrap();
+        let f: &Flow = back.flows.iter().find(|x| x.name == "Get_StoneOfWater").unwrap();
+        assert!(!f.events.iter().any(|e| text(e, "EventName") == Some(KING_ZORA_SCENE.1)));
+        let flag_idx: usize = f.events.iter().position(|e| text(e, "GameDataName") == Some("HavePlayedEvent.Dm_Zora_0010")).unwrap();
+        let talk_idx: usize = next_of(&f.events[flag_idx].kind).unwrap() as usize;
+        assert_eq!(action(f, talk_idx).as_deref(), Some("Npc_Zora_KingZora_child.EventTalk"));
+        assert_eq!(text(&f.events[talk_idx], "MessageId"), Some(KING_ZORA_LINE));
+        let del_idx: usize = next_of(&f.events[talk_idx].kind).unwrap() as usize;
+        assert_eq!(action(f, del_idx).as_deref(), Some("Player_Event.EventDeleteShowItem"));
+        let step_idx: usize = find(f, KING_ZORA_STEP.0).unwrap();
+        let wait_idx: usize = next_of(&f.events[step_idx].kind).unwrap() as usize;
+        assert_eq!(action(f, wait_idx).as_deref(), Some("EventSystemActor.EventWait"));
+        let warp_idx: usize = next_of(&f.events[wait_idx].kind).unwrap() as usize;
+        assert_eq!(action(f, warp_idx).as_deref(), Some("Npc_Zora_KingZora_child.EventAIScheduleWarpToAnchor"));
+        let ui_idx: usize = next_of(&f.events[warp_idx].kind).unwrap() as usize;
+        assert_eq!(action(f, ui_idx).as_deref(), Some("ChallengeSystemActor.EventTriggerShowChallengeProgressUI"));
+        assert!(patch_king_zora(&mut b).is_err());
     }
 }

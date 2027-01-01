@@ -169,8 +169,8 @@ mod tests {
     fn enemies(d: &Data, seed: &SeedFile, keys: &KeySet, bad: &mut Vec<String>) -> usize {
         let tiers: BM<String, String> = crate::slice::tier_order::fixed_actors(d, seed).unwrap().assign;
         let v: Vec<Drop> = crate::enemy_insanity::credit::items(d, seed, &tiers, &helpful(keys)).unwrap();
-        for i in v.iter().filter(|i| i.junk == keys.route.contains(&i.loc)) {
-            bad.push(format!("enemy {} junk {}", i.loc, i.junk));
+        for i in v.iter().filter(|i| i.key != keys.route.contains(&i.loc)) {
+            bad.push(format!("enemy {} key {}", i.loc, i.key));
         }
         v.len()
     }

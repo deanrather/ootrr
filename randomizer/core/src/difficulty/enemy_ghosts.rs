@@ -536,7 +536,7 @@ pub(crate) fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], puts
         if have(seals::SEAL_LOGIC).is_none() {
             more.push(seals::build_logic(rf, have)?);
         }
-        more.extend(seals::stage_events(rf, &seen, &texts)?);
+        more.extend(seals::stage_events(rf, &seen, texts, &Tree::new())?);
         more
     };
     crate::difficulty::merge(&mut outs, more);

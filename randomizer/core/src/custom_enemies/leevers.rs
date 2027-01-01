@@ -207,7 +207,7 @@ mod tests {
         for class in [SMALL_CLASS, GIANT_CLASS] {
             let es: Vec<Entry> = staged_pack(&mut rf, &m, class);
             let orig: &[Entry] = if class == GIANT_CLASS { &big_base } else { &base };
-            for b in orig.iter().filter(|b| !b.name.ends_with(".engine__actor__ActorParam.bgyml")) {
+            for b in orig {
                 assert_eq!(get(&es, &b.name).data, b.data, "{}", b.name);
             }
             let act: Byml = Byml::parse(&get(&es, &actor_file(class)).data).unwrap();
@@ -338,7 +338,7 @@ mod tests {
         let m: Made = made(&mut rf);
         let es: Vec<Entry> = staged_pack(&mut rf, &m, GIANT_CLASS);
         let act: Byml = Byml::parse(&get(&es, &actor_file(GIANT_CLASS)).data).unwrap();
-        assert_eq!(act.root.get("$parent"), None);
+        assert_eq!(act.root.get("$parent").and_then(Node::as_str), Some(work(&actor_file(GIANT_BASE)).as_str()));
         let life_ref: &str = act.root.get("Components").and_then(|c| c.get("LifeRef")).and_then(Node::as_str).unwrap().trim_start_matches('?');
         let life_y: Byml = Byml::parse(&get(&es, life_ref).data).unwrap();
         let lp_path: String = unwork(life_y.root.get("LifeParameters").and_then(Node::as_str).unwrap()).unwrap();
@@ -353,8 +353,7 @@ mod tests {
         assert_eq!(a.root.get("BaseAttackPower"), Some(&Node::I32(GIANT_ATTACK)));
         let small_es: Vec<Entry> = staged_pack(&mut rf, &m, SMALL_CLASS);
         let small_act: Byml = Byml::parse(&get(&small_es, &actor_file(SMALL_CLASS)).data).unwrap();
-        let small_life: &str = small_act.root.get("Components").and_then(|c| c.get("LifeRef")).and_then(Node::as_str).unwrap().trim_start_matches('?');
-        assert_eq!(get(&small_es, small_life).data, get(&base, small_life).data);
+        assert!(small_act.root.get("Components").and_then(|c| c.get("LifeRef")).is_none());
     }
 
     #[test]

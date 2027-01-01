@@ -43,6 +43,10 @@ pub const NO_DROP: &str = "None";
 const STATIC: &str = "_Static";
 const DYNAMIC: &str = "_Dynamic";
 const TITLE_AT: usize = 0x08;
+const ARRIVE: &str = "ArriveFrom";
+const TWIN_DIST_SQ: f32 = 2.25;
+const RESPAWN: &str = "RespawnTrigger";
+const OUT_HOLE: &str = "OutHole";
 
 pub fn stem(path: &str) -> &str {
     path.strip_prefix("Logic/").and_then(|s| s.strip_suffix(".ainb")).unwrap_or(path)
@@ -84,6 +88,7 @@ pub struct Spot {
     pub moved: bool,
     pub tell: Option<Look>,
     pub scene: bool,
+    pub small_scene: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,6 +98,7 @@ pub struct Copy {
     pub adds: Vec<Member>,
     pub reveals: Vec<Option<Reveal>>,
     pub tells: Vec<Option<String>>,
+    pub suppress: Vec<(String, Option<String>)>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -123,6 +129,10 @@ impl Plan {
 
     pub fn tell_maps(&self) -> BS<String> {
         self.spots.iter().filter(|s| s.tell.is_some()).map(|s| s.file.clone()).collect()
+    }
+
+    pub fn has_small_scene(&self) -> bool {
+        self.spots.iter().any(|s| s.small_scene)
     }
 
     pub fn note(&self) -> Option<String> {
@@ -156,7 +166,7 @@ pub fn members<'a>(ed: &'a Ed, loc: &str) -> Vec<&'a Pl> {
 }
 
 pub(crate) fn holders(ed: &Ed, items: &[Item]) -> BM<String, bool> {
-    items.iter().flat_map(|i| members(ed, &i.loc).into_iter().map(|p| (p.id.clone(), !i.junk))).collect()
+    items.iter().flat_map(|i| members(ed, &i.loc).into_iter().map(|p| (p.id.clone(), i.key))).collect()
 }
 
 fn in_file(id: &str, f: &str) -> bool {
@@ -284,8 +294,9 @@ pub fn no_drop(n: &mut Node) -> bool {
 struct Job<'a> {
     loc: &'a str,
     actor: &'a str,
-    junk: bool,
     pot: Option<&'a Pot>,
+    key: bool,
+    junk: bool,
     p: &'a Pl,
     h: u64,
 }
@@ -314,6 +325,7 @@ pub fn apply_all(rf: &mut Romfs, ed: &Ed, items: &[Item], pots: &[Pot], edits: &
     }
     let mut probe: Romfs = rf.again()?;
     let info: Byml = rf.read_byml(crate::pickup_pack::rows::ACTOR_INFO)?;
+    let mut lifts: crate::pickup_pack::lift::Lifts = crate::pickup_pack::lift::Lifts::new(rf, &info)?;
     let mut jobs: Vec<Job> = Vec::new();
     for it in items {
         saved(&mut probe, &it.loc, &it.item, &it.actor, extra)?;
@@ -323,7 +335,7 @@ pub fn apply_all(rf: &mut Romfs, ed: &Ed, items: &[Item], pots: &[Pot], edits: &
         }
         for p in ms {
             let h: u64 = p.hash.ok_or_else(|| E::Msg(format!("enemy items: {} has no hash", p.id)))?;
-            jobs.push(Job { loc: &it.loc, actor: &it.actor, junk: it.junk, pot: None, p, h });
+            jobs.push(Job { loc: &it.loc, actor: &it.actor, pot: None, key: it.key, junk: it.junk, p, h });
         }
     }
     for t in pots {
@@ -334,7 +346,7 @@ pub fn apply_all(rf: &mut Romfs, ed: &Ed, items: &[Item], pots: &[Pot], edits: &
             .iter()
             .find(|p| p.source == Sr::Vanilla && p.scope == Sc::Enemy && p.hash == Some(g.hash))
             .ok_or_else(|| E::Msg(format!("enemy items: {} is no vanilla enemy placement", g.name)))?;
-        jobs.push(Job { loc: &g.name, actor: &g.actor, junk: false, pot: Some(t), p, h: g.hash });
+        jobs.push(Job { loc: &g.name, actor: &g.actor, pot: Some(t), key: false, junk: false, p, h: g.hash });
     }
     let mut fs: Files = Files { all: files(rf)?, edits, open: BM::new(), dirty: BS::new() };
     let mut steered: BM<(String, u64), (String, bool, Vec<(String, Spot)>)> = BM::new();
@@ -383,11 +395,12 @@ pub fn apply_all(rf: &mut Romfs, ed: &Ed, items: &[Item], pots: &[Pot], edits: &
             None => (pick_hash(j.h), flag(j.h)),
         };
         let spot: [f64; 3] = j.p.item_spot.ok_or_else(|| E::Msg(format!("enemy items: {} has no item spot", j.p.id)))?;
-        let lift: f32 = if extra.has(j.actor) { crate::pickup_pack::lift::for_pack(&info, j.actor).unwrap_or(0.0) } else { 0.0 };
+        let lift: f32 = if extra.has(j.actor) { lifts.pack(j.actor)?.unwrap_or(0.0) } else { 0.0 };
         let at: [f32; 3] = [spot[0] as f32, spot[1] as f32 + LIFT + lift, spot[2] as f32];
         let tell_at: [f32; 3] = [at[0], spot[1] as f32 + TELL_LIFT, at[2]];
-        let tell: Option<Look> = j.pot.is_none().then_some(Look { kind: &MOTH, key: !j.junk });
+        let tell: Option<Look> = j.pot.is_none().then_some(Look { kind: &MOTH, key: j.key });
         let use_scene: bool = j.pot.is_none() && scene::needs_cutscene(&kind, j.p.pos, spot);
+        let small_scene: bool = use_scene && j.junk;
         {
             let (y, raw): &mut (Byml, Vec<u8>) = fs.get(rf, &stat)?;
             let mut check: Vec<u64> = vec![ph];
@@ -408,13 +421,13 @@ pub fn apply_all(rf: &mut Romfs, ed: &Ed, items: &[Item], pots: &[Pot], edits: &
                 l.push(tell_actor(&t.name(),tell_hash(j.h), tell_at, room.clone(), &fl));
             }
             if use_scene {
-                let (req, anc, _, _): (Node, Node, u64, u64) = scene::actors(j.h, ph, at, room);
+                let (req, anc, _, _): (Node, Node, u64, u64) = scene::actors(j.h, ph, at, room, scene::event_for(j.junk));
                 l.push(req);
                 l.push(anc);
             }
         }
         fs.dirty.insert(stat.clone());
-        let s: Spot = Spot { loc: j.loc.to_string(), hash: j.h, pick: ph, file: stat.clone(), actor: j.actor.to_string(), at, flag: fl, owned, moved, tell, scene: use_scene };
+        let s: Spot = Spot { loc: j.loc.to_string(), hash: j.h, pick: ph, file: stat.clone(), actor: j.actor.to_string(), at, flag: fl, owned, moved, tell, scene: use_scene, small_scene };
         if owned {
             let c: Claim = claim(&fs.get(rf, &stat)?.0, j.h).ok_or_else(|| E::Msg(format!("enemy items: {} is steered by more than one logic group, or not by its own id", j.p.id)))?;
             steered.entry((stat.clone(), c.group)).or_insert_with(|| (c.module.clone(), in_room, Vec::new())).2.push((c.id, s));
@@ -461,8 +474,9 @@ pub fn apply_all(rf: &mut Romfs, ed: &Ed, items: &[Item], pots: &[Pot], edits: &
         } else {
             names(tag_of(&format!("{SEED} {stat} steered {g}"), &mut tagged))
         };
+        let suppress: Vec<(String, Option<String>)> = arrival_twins(y, g, &spots)?;
         extend(y, g, &from, &module, &refs)?;
-        out.copies.push(Copy { from: file, path, adds, reveals, tells });
+        out.copies.push(Copy { from: file, path, adds, reveals, tells, suppress });
         out.spots.extend(spots.into_iter().map(|s| s.1));
     }
     let mut seen_copies: BS<&str> = BS::new();
@@ -630,12 +644,204 @@ pub fn node_named(a: &Ainb, id: &str) -> Res<usize> {
     }
 }
 
+fn pos_of(a: &Node) -> Option<[f32; 3]> {
+    let v: &[Node] = a.get("Translate")?.as_arr()?;
+    if v.len() != 3 {
+        return None;
+    }
+    let f = |n: &Node| match n {
+        Node::F32(x) => Some(*x),
+        Node::F64(x) => Some(*x as f32),
+        _ => None,
+    };
+    Some([f(&v[0])?, f(&v[1])?, f(&v[2])?])
+}
+
+fn dist_sq(a: [f32; 3], b: [f32; 3]) -> f32 {
+    let (dx, dy, dz): (f32, f32, f32) = (a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    dx * dx + dy * dy + dz * dz
+}
+
+fn arrive_presence(a: &Node) -> Option<(String, bool)> {
+    let p: &Node = a.get(PRESENCE)?;
+    let name: &str = p.get("FlagName")?.as_str()?;
+    if !name.contains(ARRIVE) {
+        return None;
+    }
+    let neg: bool = p.get("IsNegation") == Some(&Node::Bool(true));
+    Some((name.to_string(), neg))
+}
+
+fn group_refs(y: &Byml, g: u64) -> Vec<(String, u64)> {
+    let Some(gs) = y.root.get(crate::pot_slice::twin::place::GROUPS).and_then(|v| v.as_arr()) else {
+        return Vec::new();
+    };
+    let Some(gr) = gs.iter().find(|gr| hash_of(gr) == Some(g)) else {
+        return Vec::new();
+    };
+    let Some(rs) = gr.get("References").and_then(|v| v.as_arr()) else {
+        return Vec::new();
+    };
+    rs.iter()
+        .filter_map(|r| {
+            let id: &str = r.get("Id")?.as_str()?;
+            let h: u64 = match r.get("Reference")? {
+                Node::U64(v) => *v,
+                Node::I64(v) => *v as u64,
+                _ => return None,
+            };
+            Some((id.to_string(), h))
+        })
+        .collect()
+}
+
+fn arrival_twins(y: &mut Byml, g: u64, spots: &[(String, Spot)]) -> Res<Vec<(String, Option<String>)>> {
+    let counted: BS<u64> = spots.iter().map(|(_, s)| s.hash).collect();
+    let grefs: Vec<(String, u64)> = group_refs(y, g);
+    let info: BM<u64, (String, Option<[f32; 3]>, Option<(String, bool)>)> = actors(y)
+        .iter()
+        .filter_map(|a| {
+            let h: u64 = hash_of(a)?;
+            let kind: String = a.get("Gyaml").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            Some((h, (kind, pos_of(a), arrive_presence(a))))
+        })
+        .collect();
+    let mut clear: BS<u64> = BS::new();
+    let mut out: Vec<(String, Option<String>)> = Vec::new();
+    for (id, s) in spots {
+        let Some((kind, pos, pres)) = info.get(&s.hash) else { continue };
+        if let Some((flag_name, neg)) = pres {
+            clear.insert(s.hash);
+            let mut best: Option<(f32, &str)> = None;
+            for (ref_id, ref_h) in &grefs {
+                if counted.contains(ref_h) {
+                    continue;
+                }
+                let Some((rk, rpos, rpres)) = info.get(ref_h) else { continue };
+                if rk != kind || rpres.as_ref().is_none_or(|(rf, rn)| rf != flag_name || *rn != !neg) {
+                    continue;
+                }
+                let d: f32 = match (pos, rpos) {
+                    (Some(a), Some(b)) => dist_sq(*a, *b),
+                    _ => f32::MAX,
+                };
+                if best.is_none_or(|(bd, _)| d < bd) {
+                    best = Some((d, ref_id.as_str()));
+                }
+            }
+            if let Some((_, twin_id)) = best {
+                if !out.iter().any(|(x, _)| x == twin_id) {
+                    out.push((twin_id.to_string(), None));
+                }
+            }
+        } else if let Some(a) = pos {
+            for (ref_id, ref_h) in &grefs {
+                if counted.contains(ref_h) {
+                    continue;
+                }
+                let Some((rk, Some(b), _)) = info.get(ref_h) else { continue };
+                if rk == kind && dist_sq(*a, *b) < TWIN_DIST_SQ && !out.iter().any(|(x, _)| x == ref_id) {
+                    out.push((ref_id.clone(), Some(id.clone())));
+                }
+            }
+        }
+    }
+    if !clear.is_empty() {
+        for a in list(y)?.iter_mut() {
+            if hash_of(a).is_some_and(|h| clear.contains(&h)) {
+                a.remove(PRESENCE);
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn reads_arrive(a: &Ainb, el: usize, depth: usize) -> bool {
+    if depth == 0 || el >= a.els.len() {
+        return false;
+    }
+    if a.in_str(el, "GameDataNameBool").is_some_and(|s| s.contains(ARRIVE)) {
+        return true;
+    }
+    for g in a.input_ids(el, BOOL) {
+        let Some(x) = a.input(BOOL, g) else { continue };
+        if let Ok(src) = usize::try_from(x.src)
+            && reads_arrive(a, src, depth - 1)
+        {
+            return true;
+        }
+        if x.src <= -100 {
+            let start: usize = (-100 - i32::from(x.src)) as usize;
+            for k in 0..x.plug as usize {
+                let o: usize = (start + k) * 8;
+                if let Some(b) = a.multi.get(o..o + 2) {
+                    let node: usize = u16::from_le_bytes([b[0], b[1]]) as usize;
+                    if reads_arrive(a, node, depth - 1) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn create_reads_arrive(a: &Ainb, at: usize) -> bool {
+    let Some(g) = a.find_in(at, BOOL, CREATE) else { return false };
+    let Some(x) = a.input(BOOL, g) else { return false };
+    usize::try_from(x.src).is_ok_and(|src| reads_arrive(a, src, 3))
+}
+
+fn set_create(a: &mut Ainb, at: usize, on: bool) -> Res<()> {
+    let Some(g) = a.find_in(at, BOOL, CREATE) else { return Ok(()) };
+    let Some(x) = a.input(BOOL, g) else { return Ok(()) };
+    if let Ok(src) = usize::try_from(x.src)
+        && let Some(j) = a.params[at].group(0).iter().position(|p| p.a as usize == src && a.s(p.b) == CREATE)
+    {
+        a.params[at].remove_plug(0, j)?;
+    }
+    a.set_in_link(BOOL, g, -1, 0)?;
+    a.set_in_flags(BOOL, g, crate::ainb::build::IDLE)?;
+    a.set_in_val(BOOL, g, &u32::from(on).to_le_bytes())?;
+    a.sync_queries(at)
+}
+
 fn adopt_one(a: &mut Ainb, m: &Member, rev: Option<&Reveal>, tell: Option<&str>, q: Option<usize>) -> Res<()> {
+fn fix_exit_create(a: &mut Ainb, at: usize) -> Res<()> {
+    let Some(cg) = a.find_in(at, BOOL, CREATE) else { return Ok(()) };
+    let Some(ci) = a.input(BOOL, cg) else { return Ok(()) };
+    let Ok(src) = usize::try_from(ci.src) else { return Ok(()) };
+    let Some(w) = out_word(a, src, ci.plug) else { return Ok(()) };
+    if a.s(w & 0x3fff_ffff) != OUT_HOLE {
+        return Ok(());
+    }
+    let Some(rg) = a.find_in(at, BOOL, RESPAWN) else { return Ok(()) };
+    let Some(ri) = a.input(BOOL, rg) else { return Ok(()) };
+    if ri.src != -1 {
+        return Ok(());
+    }
+    a.set_in_link(BOOL, cg, -1, 0)?;
+    a.set_in_flags(BOOL, cg, crate::ainb::build::IDLE)?;
+    a.set_in_val(BOOL, cg, &1u32.to_le_bytes())?;
+    a.set_in_link(BOOL, rg, ci.src, ci.plug)?;
+    a.set_in_flags(BOOL, rg, 0)?;
+    let hit: Vec<usize> = a.params[at].plugs.iter().enumerate().filter(|(_, p)| p.a == src as u32 && a.s(p.b) == CREATE).map(|(j, _)| j).collect();
+    let name: u32 = a.pool.add(RESPAWN);
+    for j in hit {
+        a.params[at].plugs[j].b = name;
+    }
+    Ok(())
+}
+
     logic::unused(a, &m.pick)?;
     let at: usize = node_named(a, &m.id)?;
     if a.role(at) != QUERY {
         return Err(E::Msg(format!("enemy items: the node {} ({}) is not a query node", m.id, a.el_name(at))));
     }
+    if create_reads_arrive(a, at) {
+        set_create(a, at, true)?;
+    }
+    fix_exit_create(a, at)?;
     let dead: i16 = dead_of(a, at).ok_or_else(|| E::Msg(format!("enemy items: the node {} ({}) has no Dead output", m.id, a.el_name(at))))?;
     mark_read(a, at, dead)?;
     let create: (usize, i16) = match (rev, q) {
@@ -656,10 +862,36 @@ pub fn adopt(owner: &[u8], adds: &[Member]) -> Res<Vec<u8>> {
 pub fn adopt_as(owner: &[u8], adds: &[Member], path: Option<&str>) -> Res<Vec<u8>> {
     let none: Vec<Option<Reveal>> = vec![None; adds.len()];
     let no_tells: Vec<Option<String>> = vec![None; adds.len()];
-    adopt_with_reveals(owner, adds, &none, &no_tells, path)
+    adopt_with_reveals(owner, adds, &none, &no_tells, &[], path)
 }
 
-fn adopt_with_reveals(owner: &[u8], adds: &[Member], reveals: &[Option<Reveal>], tells: &[Option<String>], path: Option<&str>) -> Res<Vec<u8>> {
+fn create_and_gate(a: &Ainb, at: usize) -> Option<(usize, usize, (i16, i16))> {
+    let g: usize = a.find_in(at, BOOL, CREATE)?;
+    let mut src: usize = usize::try_from(a.input(BOOL, g)?.src).ok()?;
+    if a.el_name(src) == scene::DELAY {
+        let dg: usize = a.find_in(src, BOOL, "Bool")?;
+        src = usize::try_from(a.input(BOOL, dg)?.src).ok()?;
+    }
+    if a.el_name(src) != "OperateAND" {
+        return None;
+    }
+    let mg: usize = a.find_in(src, BOOL, "BoolMulti")?;
+    let mx: crate::ainb::Input = a.input(BOOL, mg)?;
+    if mx.src >= 0 {
+        return Some((src, mg, (mx.src, mx.plug)));
+    }
+    if mx.src <= -100 && mx.plug == 2 {
+        let start: usize = (-100 - i32::from(mx.src)) as usize;
+        let o: usize = start * 8;
+        let b: &[u8] = a.multi.get(o..o + 4)?;
+        let n: i16 = u16::from_le_bytes([b[0], b[1]]) as i16;
+        let p: i16 = i16::from_le_bytes([b[2], b[3]]);
+        return Some((src, mg, (n, p)));
+    }
+    None
+}
+
+fn adopt_with_reveals(owner: &[u8], adds: &[Member], reveals: &[Option<Reveal>], tells: &[Option<String>], suppress: &[(String, Option<String>)], path: Option<&str>) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(owner)?;
     if let Some(p) = path {
         retitle(&mut a, p);
@@ -671,6 +903,24 @@ fn adopt_with_reveals(owner: &[u8], adds: &[Member], reveals: &[Option<Reveal>],
     };
     for ((m, rev), tell) in adds.iter().zip(reveals.iter()).zip(tells.iter()) {
         adopt_one(&mut a, m, rev.as_ref(), tell.as_deref(), q)?;
+    }
+    for (id, peer) in suppress {
+        let node: usize = node_named(&a, id)?;
+        match peer {
+            None => set_create(&mut a, node, false)?,
+            Some(_) if create_reads_arrive(&a, node) => set_create(&mut a, node, false)?,
+            Some(pid) => {
+                let pnode: usize = node_named(&a, pid)?;
+                if let (Some((and_a, mg_a, trig_a)), Some((and_b, _, trig_b))) = (create_and_gate(&a, pnode), create_and_gate(&a, node))
+                    && and_a != and_b
+                    && trig_a == trig_b
+                {
+                    a.set_in_link(BOOL, mg_a, trig_a.0, trig_a.1)?;
+                    a.sync_queries(and_a)?;
+                    set_create(&mut a, node, false)?;
+                }
+            }
+        }
     }
     checked(&a, "a copied room graph")
 }
@@ -752,7 +1002,7 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, plan: &Plan) -> Res<
     for c in &plan.copies {
         let raw: Vec<u8> = source(rf, work, outs, &c.from)?;
         let renamed: Option<&str> = (c.path != c.from).then_some(c.path.as_str());
-        let z: Vec<u8> = adopt_with_reveals(&raw, &c.adds, &c.reveals, &c.tells, renamed)?;
+        let z: Vec<u8> = adopt_with_reveals(&raw, &c.adds, &c.reveals, &c.tells, &c.suppress, renamed)?;
         let old: usize = if c.path == c.from { raw.len() } else { 0 };
         put_out(outs, c.path.clone(), old, z);
     }
@@ -770,7 +1020,7 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, plan: &Plan) -> Res<
 }
 
 pub fn sources() -> Vec<String> {
-    let mut out: Vec<String> = vec![logic::GRAPH.to_string(), REDEAD_DEATH.to_string(), crate::pickup_pack::pack_of(MOTH.from), crate::pickup_pack::tag::TAG.to_string()];
+    let mut out: Vec<String> = vec![logic::GRAPH.to_string(), REDEAD_DEATH.to_string(), scene::FLOW_PATH.to_string(), crate::pickup_pack::pack_of(MOTH.from), crate::pickup_pack::tag::TAG.to_string()];
     out.extend(pack::TABLES.iter().map(|t| t.to_string()));
     out.extend(look::sources(&Look { kind: &MOTH, key: true }));
     out

@@ -120,7 +120,7 @@ pub fn grow_out(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
         n += 1;
     }
     if o.old == 0 && t.get(&o.path).is_none() {
-        let peer: Option<(String, u32)> = crate::ap::item::size_peer(&o.path).or_else(|| crate::bombchu_bag::size_peer(&o.path)).or_else(|| crate::master_sword::item::size_peer(&o.path)).or_else(|| crate::ageless::anim::size_peer(&o.path)).or_else(|| crate::key_colors::look::size_peer(&o.path)).or_else(|| crate::pot_slice::twin::look::size_peer(&o.path)).or_else(|| crate::child_wallet::look::size_peer(&o.path)).or_else(|| crate::difficulty::enemy_ghosts::size_peer(&o.path)).and_then(|p| t.get(&p).map(|s| (p, s)));
+        let peer: Option<(String, u32)> = crate::ap::item::size_peer(&o.path).or_else(|| crate::bombchu_bag::size_peer(&o.path)).or_else(|| crate::master_sword::item::size_peer(&o.path)).or_else(|| crate::ageless::anim::size_peer(&o.path)).or_else(|| crate::key_colors::look::size_peer(&o.path)).or_else(|| crate::pot_slice::twin::look::size_peer(&o.path)).or_else(|| crate::child_wallet::look::size_peer(&o.path)).or_else(|| crate::qol::owl_exit::size_peer(&o.path)).or_else(|| crate::qol::owl_land::size_peer(&o.path)).or_else(|| crate::difficulty::enemy_ghosts::size_peer(&o.path)).and_then(|p| t.get(&p).map(|s| (p, s)));
         let size: u64 = match peer {
             // A peer is compressed, but for the loose files such as death tables.
             Some((p, s)) => s as u64 + rsizetable::align(o.new as u64).saturating_sub(rsizetable::align(if p.ends_with(".zs") { rf.read_zs(&p)? } else { rf.read(&p)? }.len() as u64)),
@@ -150,7 +150,7 @@ pub fn grow_packed(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
         peers.extend(new.iter().filter_map(|e| crate::pot_slice::twin::pack::inner_peer(&e.name).filter(|p| t.get(p).is_some()).map(|p| (p, e.data.len()))));
         // The Master Sword item's own files learn from the Kokiri Sword item's, which they copy.
         let mut skipped: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-        if let Some(like) = crate::master_sword::item::pack_peer(&o.path).or_else(|| crate::difficulty::gates::pack_peer(&o.path)).or_else(|| crate::difficulty::enemy_seals::pack_peer(&o.path)).or_else(|| crate::difficulty::enemy_ghosts::pack_peer(&o.path)).or_else(|| crate::pot_slice::twin::chest::pack_peer(&o.path)) {
+        if let Some(like) = crate::master_sword::item::pack_peer(&o.path).or_else(|| crate::difficulty::gates::pack_peer(&o.path)).or_else(|| crate::difficulty::enemy_seals::pack_peer(&o.path)).or_else(|| crate::new_year::pack_peer(&o.path)).or_else(|| crate::difficulty::enemy_ghosts::pack_peer(&o.path)).or_else(|| crate::pot_slice::twin::chest::pack_peer(&o.path)) {
             let old: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.read_zs(&like)?)?;
             for e in &old {
                 if t.get(&e.name).is_some() {
@@ -170,7 +170,10 @@ pub fn grow_packed(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
                 continue;
             }
             if have.is_none() || raise {
-                let sz: u32 = crate::pickup_pack::sizes::file_size(t, &peers, &e.name, e.data.len())?;
+                let sz: u32 = match crate::new_year::spare_size(t, &o.path, &e.name, e.data.len()) {
+                    Some(n) => n,
+                    None => crate::pickup_pack::sizes::file_size(t, &peers, &e.name, e.data.len())?,
+                };
                 if have.is_some_and(|h| h >= sz) {
                     continue;
                 }

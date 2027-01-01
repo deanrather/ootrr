@@ -1477,12 +1477,12 @@ test("17. Delete chest gate removes it, its other age's gate and their guards in
   assert.match(ctx.GED.msg, /deleted chest gate gate_01 and gate_02 and 2 guards made with it/);
 });
 
-test("18. Shut in on a wall gate saves shut_in with the rest of the row kept, undo removes it, and a refused save says why", async () => {
+test("18. feat: Set Camera Trigger/Unlock saves viewport POV, clicking camera jumps to POV, Playtest defaults to far side of trigger, and chest picker clears on map change", async () => {
   const row = {
     source: "extra", setting: "enemy_gates", map: "KokiriForest", room: null, module: null, timed: false,
     opens: { locations: [], exits: ["KF Outside Deku Tree -> Deku Tree Lobby"], entries: [] },
     watches: [], targets: [{ kind: "wall", style: "enemy_barrier_08", name: "Path", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], sink: 0, radius: 10, loose: [], scale: 1, closed_forest_only: false }],
-    locks: [], can_have: { enemies: { guard_kind: null, more_kind: null, zone: { center: [2, 0, 3], half: [2, 2], height: 8, yaw: 0 } } },
+    locks: [], can_have: { enemies: { guard_kind: null, more_kind: null, zone: { center: [2, 0, 6], half: [2, 2], height: 8, yaw: 0 } } },
     can_be_swapped: true, cannot_be_swapped_reason: null, challenge: null, special: null, can_be_used: true, cannot_be_used_reason: null,
   };
   const srv = makeServer({ gates: { "extra/gate_01": row } });
@@ -1490,26 +1490,26 @@ test("18. Shut in on a wall gate saves shut_in with the rest of the row kept, un
   seedGateState(ctx, srv);
   ctx.EM.gsel = "extra/gate_01";
   ctx.emInfo();
-  const cb = ctx.$("ged-shut-in");
-  assert.equal(cb.checked, false);
-  cb.checked = true;
-  cb.dispatchEvent({ type: "change" });
+  assert.equal(ctx.$("ged-shut-in"), null, "shut_in checkbox is removed");
+  ctx.S.mode = "fly";
+  ctx.S.t = [10, 5, 12];
+  ctx.S.yaw = 0.75;
+  ctx.S.pitch = -0.25;
+  ctx.eye = () => ctx.S.t;
+  ctx.$("ged-cam-trigger").click();
   await settle();
-  const sent = srv.state.calls.filter(c => c.url.startsWith("/api/gates/edit")).map(c => c.body);
-  assert.deepEqual(Object.keys(sent[0].record).sort(), ["can_be_used", "can_have", "cannot_be_used_reason", "shut_in", "targets"]);
-  const saved = JSON.parse(JSON.stringify(srv.state.gates["extra/gate_01"]));
-  delete saved._rev;
-  assert.deepEqual(saved, { ...row, shut_in: true });
-  assert.equal(ctx.EM.gates[0].shut_in, true);
-  ctx.emInfo();
-  assert.equal(ctx.$("ged-shut-in").checked, true);
-  assert.match(texts(ctx.$("ged-list").querySelectorAll(".ged-item")[0]), /Shut in/);
-  await ctx.undoRun();
-  assert.equal("shut_in" in srv.state.gates["extra/gate_01"], false, "undo takes the field off again");
-  const refuse = "not saved, the build would refuse it: enemy data: data/gates.json extra/gate_01: refused opens_nothing (refusal 7): it is not held and opens nothing";
-  srv.state.failGateEdit = () => ({ status: 400, error: refuse });
-  await ctx.gedRun("extra/gate_01", { shut_in: true }, "marked the gate shut in");
-  assert.equal(ctx.GED.msg, `Not saved: ${refuse}`);
+  const savedCam = srv.state.gates["extra/gate_01"].cameras.trigger;
+  assert.deepEqual(savedCam, { pos: [10, 5, 12], yaw: 0.75, pitch: -0.25 });
+  ctx.S.t = [0, 0, 0]; ctx.S.yaw = 0; ctx.S.pitch = 0;
+  ctx.gedJumpToCamera(savedCam, "trigger");
+  assert.deepEqual(ctx.S.t, [10, 5, 12]);
+  assert.equal(ctx.S.yaw, 0.75);
+  assert.equal(ctx.S.pitch, -0.25);
+  const autoPt = ctx.gedAutoPlaytest(ctx.EM.gates[0]);
+  assert.ok(autoPt.pos[2] > 6, `auto playtest spawns on far side of trigger (z > 6), got z=${autoPt.pos[2]}`);
+  ctx.GED.cp = { map: "KokiriForest_Child", rows: [], ask: "", msg: "" };
+  await ctx.gedLoadMap("LostWood_Child");
+  assert.equal(ctx.GED.cp, null, "chest picker clears when changing maps");
 });
 
 test("19. right-click context menu is target-aware (ground, enemy, gate) and ignores right-drag", () => {
@@ -1663,8 +1663,13 @@ test("21. moving/deleting enemies rebuilds enemy outline boxes and drawGates con
     fillText() {},
   };
   ctx.drawGates(ctx.frame(), fakeG);
-  assert.ok(dashes.some(d => d.length === 2 && d[0] === 4 && d[1] === 4), "drawGates uses dotted [4, 4] dash for wall-to-zone connector");
+  assert.ok(dashes.some(d => d.length === 2 && d[0] === 6 && d[1] === 5), "drawGates uses subtle [6, 5] dash for wall-to-zone connector");
   assert.ok(lines > 0);
+  const sp = ctx.emWallSpan([[10, 5, 0], [11.5, 2, 0]]);
+  assert.equal(sp.n, 1, "1.5m drag gives 1 panel");
+  assert.deepEqual(Array.from(sp.e0), [10, 5, 0], "panel near edge locks to w[0] and w[0].y");
+  assert.deepEqual(Array.from(sp.e1), [14, 5, 0], "panel far edge extends 4m from w[0] along w[0]->w[1]");
+  assert.deepEqual(Array.from(sp.mid), [12, 5, 0], "wall midpoint sits at center of placed n*4m panels");
 });
 
 test("22. feat: unattached vanilla enemies can be attached and detached watch-only while enemies watched by another gate are blocked", async () => {
@@ -1932,7 +1937,7 @@ test("28. bug: openMapGate focuses camera on selected gate", async () => {
   });
   const ctx = loadApp(srv.fetch);
   await ctx._dom.windowObj.openMapGate("KokiriForest_Child", "extra/gate_02");
-  assert.deepEqual(Array.from(ctx.S.t), [7, 2, 0], "camera target S.t focused on gate anchor");
+  assert.deepEqual(Array.from(ctx.S.t), [8, 2, 0], "camera target S.t focused on gate anchor (center of 1x4m panel starting at x=6)");
 });
 
 test("29. feat: two-click confirmation for Delete gate in panel and context menu with blur and Esc disarm", async () => {
@@ -2249,6 +2254,9 @@ test("34. feat: ? Help modal lists Shortcuts & Editing above Sources", () => {
   assert.match(txt, /Ctrl\+C/);
   assert.match(txt, /Ctrl\+Z/);
   assert.match(txt, /Delete/);
+  assert.match(txt, /Edit guards/);
+  assert.match(txt, /guard_kind/);
+  assert.match(txt, /alt_spot/);
   assert.match(txt, /Try in game/);
 });
 
@@ -2517,4 +2525,129 @@ test("40. feat: View -> Props and other -> Unreferenced classifies unreferenced 
 
   const appSrc = fs.readFileSync(path.join(pageDir, "app.js"), "utf8");
   assert.match(appSrc, /k\.group === "Interesting" \|\| k\.id === "marker"/, "Markers, anchors and events is ticked by default");
+});
+
+test("41. feat: Gate Inspector Unreal-style layout, twin diff badge, clickable guard list, zone lock in Edit guards, and playtest safe drag", () => {
+  const srv = makeServer({ placements: [], gates: {} });
+  const ctx = loadApp(srv.fetch);
+  ctx.S.maps = [{ name: "HyruleField_Child" }, { name: "HyruleField_Adult" }];
+  ctx.S.map = { name: "HyruleField_Child" };
+  ctx.EM.name = "HyruleField_Child";
+  ctx.EM.open = true;
+  ctx.GED.ver = "v1";
+  const childRec = {
+    source: "extra", setting: "enemy_gates", map: "HyruleField",
+    opens: { exits: ["Hyrule Field -> Lon Lon Ranch"], locations: [], entries: [] },
+    watches: [{ placement: "extra/hand/abc1234567890000", reads: ["Dead", "Logic_Alive"], counted: true }],
+    targets: [{ kind: "wall", style: "enemy_counter", name: "Lon Lon North", map: "HyruleField_Child", walls: [[[0, 10, 0], [8, 10, 0]]], sink: 0, radius: 4, loose: [], scale: 1, closed_forest_only: false, spot: [4, 10, 4] }],
+    locks: [],
+    can_have: { enemies: { guard_kind: "Enemy_Stalfos", more_kind: null, zone: { center: [4, 10, 4], half: [10, 10], height: 8, yaw: 0 } } },
+    can_be_used: true, cannot_be_used_reason: null,
+    playtest: { pos: [-200, 10, 800], yaw: 0 },
+  };
+  const adultSame = JSON.parse(JSON.stringify(childRec));
+  adultSame.targets[0].map = "HyruleField_Adult";
+  ctx.GED.recs = { "extra/gate_20": childRec, "extra/gate_28": adultSame };
+  ctx.EM.gates = [ctx.gedRow("extra/gate_20", childRec)];
+  ctx.EM.rows = [{ id: "extra/hand/abc1234567890000", kind: "Enemy_Peahat", pos: [3, 10, 5], gate: "extra/gate_20", origin: "hand" }];
+  ctx.EM.gsel = "extra/gate_20";
+  ctx.gedRefresh();
+
+  const badge1 = ctx.$("ged-copy-age-status");
+  assert.ok(badge1, "shows twin status badge next to Copy to adult");
+  assert.match(badge1.textContent, /Matches gate_28/);
+
+  adultSame.targets[0].walls = [[[0, 10, 0], [12, 10, 0]]];
+  ctx.gedRefresh();
+  const badge2 = ctx.$("ged-copy-age-status");
+  assert.match(badge2.textContent, /Differs \(walls\)/);
+
+  const guardList = ctx.$("ged-guard-list");
+  const guardItems = guardList.querySelectorAll(".ged-guard-li");
+  assert.equal(guardItems.length, 1, "renders 1 clickable guard item");
+  assert.match(guardItems[0].textContent, /Peahat/);
+  assert.equal(ctx.$("ged-del-guard"), null, "no Delete guard button");
+
+  assert.match(ctx.$("ged-pt-pos").textContent, /away/);
+  assert.ok(ctx.$("ged-pt-reset"), "shows Reset button for custom playtest spawn");
+
+  ctx.GED.mg = "extra/gate_20";
+  assert.equal(ctx.gedHandle(100, 100), null, "gedHandle returns null in Edit guards mode");
+  ctx.GED.mg = "";
+});
+
+test("42. bug: wall panel count round-trips over all 360 angles, wall ground-snap flattens w[1].y, and Sync sends unset for cleared cameras/playtest", async () => {
+  const srv = makeServer({ placements: [], gates: {} });
+  const ctx = loadApp(srv.fetch, { pickGround: () => [0, 12.5, 0] });
+  for (let deg = 0; deg < 360; deg++) {
+    const rad = deg * Math.PI / 180;
+    const base = [[10, 5, 10], [10 + Math.sin(rad) * 4, 5, 10 + Math.cos(rad) * 4]];
+    for (let n = 1; n <= 10; n++) {
+      const w = ctx.gedWallWithPanels(base, n);
+      assert.equal(ctx.gedWallPanels(w), n, `angle=${deg} n=${n} round-trips cleanly`);
+    }
+  }
+  const childRec = {
+    source: "extra", setting: "enemy_gates", map: "HyruleField",
+    opens: { exits: ["Hyrule Field -> Lon Lon Ranch"], locations: [], entries: [] },
+    watches: [{ placement: "extra/hand/a1", reads: ["Dead", "Logic_Alive"], counted: true }],
+    targets: [{ kind: "wall", style: "enemy_counter", name: "Lon Lon", map: "HyruleField_Child", walls: [[[0, 10, 0], [3.98, 8, 0]]], sink: 0, radius: 4, loose: [], scale: 1, closed_forest_only: false, spot: [2, 10, 2] }],
+    locks: [],
+    can_have: { enemies: { guard_kind: "Enemy_Stalfos", more_kind: null, zone: { center: [2, 10, 2], half: [5, 5], height: 8, yaw: 0 } } },
+    can_be_used: true, cannot_be_used_reason: null,
+  };
+  const adultRec = JSON.parse(JSON.stringify(childRec));
+  adultRec.targets[0].map = "HyruleField_Adult";
+  adultRec.cameras = { trigger: { pos: [1, 2, 3], yaw: 0, pitch: 0 } };
+  adultRec.playtest = { pos: [4, 5, 6], yaw: 90 };
+  srv.state.gates = { "extra/gate_20": childRec, "extra/gate_30": adultRec };
+  ctx.S.maps = [{ name: "HyruleField_Child" }, { name: "HyruleField_Adult" }];
+  ctx.S.map = { name: "HyruleField_Child" };
+  ctx.EM.name = "HyruleField_Child";
+  ctx.EM.open = true;
+  ctx.GED.ver = "gv1";
+  ctx.GED.revs = { "extra/gate_20": "r1", "extra/gate_30": "r1" };
+  ctx.GED.recs = { "extra/gate_20": childRec, "extra/gate_30": adultRec };
+  ctx.EM.gates = [ctx.gedRow("extra/gate_20", childRec)];
+  ctx.EM.gsel = "extra/gate_20";
+  await ctx.gedCopyToAge(ctx.EM.gates[0]);
+  assert.equal("cameras" in srv.state.gates["extra/gate_30"], false, "Sync clears cameras via unset");
+  assert.equal("playtest" in srv.state.gates["extra/gate_30"], false, "Sync clears playtest via unset");
+});
+
+test("43. feat: Copy to lists all map variations (e.g. GerudoValley FixedBridge) and copies to chosen variant", async () => {
+  const srv = makeServer({ placements: [], gates: {} });
+  const ctx = loadApp(srv.fetch);
+  const gvRec = {
+    source: "extra", setting: "enemy_gates", map: "GerudoValley",
+    opens: { exits: ["Gerudo Valley -> Gerudo Fortress"], locations: [], entries: [] },
+    watches: [],
+    targets: [{ kind: "wall", style: "enemy_counter", name: "GV Bridge", map: "GerudoValley_Adult", walls: [[[0, 10, 0], [8, 10, 0]]], sink: 0, radius: 4, loose: [], scale: 1, closed_forest_only: false, spot: [4, 10, 4] }],
+    locks: [],
+    can_have: { enemies: { guard_kind: "Enemy_Stalfos", more_kind: null, zone: { center: [4, 10, 4], half: [5, 5], height: 8, yaw: 0 } } },
+    can_be_used: true, cannot_be_used_reason: null,
+  };
+  srv.state.gates = { "extra/gate_12": gvRec };
+  ctx.S.maps = [
+    { name: "GerudoValley_Child", age: "child" },
+    { name: "GerudoValley_Adult", age: "adult" },
+    { name: "GerudoValley_Adult_FixedBridge", age: "adult" },
+  ];
+  ctx.S.map = { name: "GerudoValley_Adult" };
+  ctx.EM.name = "GerudoValley_Adult";
+  ctx.EM.open = true;
+  ctx.GED.ver = "gv1";
+  ctx.GED.revs = { "extra/gate_12": "r1" };
+  ctx.GED.recs = { "extra/gate_12": gvRec };
+  ctx.EM.gates = [ctx.gedRow("extra/gate_12", gvRec)];
+  ctx.EM.gsel = "extra/gate_12";
+
+  const twins = ctx.gedTwinMaps("GerudoValley_Adult");
+  assert.deepEqual(twins.map(t => t.to), ["GerudoValley_Child", "GerudoValley_Adult_FixedBridge"]);
+  assert.equal(twins[1].label, "FixedBridge");
+
+  await ctx.gedCopyToAge(ctx.EM.gates[0], twins[1]);
+  const addedId = Object.keys(srv.state.gates).find(k => k !== "extra/gate_12");
+  assert.ok(addedId, "created copied gate");
+  assert.equal(srv.state.gates[addedId].targets[0].map, "GerudoValley_Adult_FixedBridge");
 });

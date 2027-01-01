@@ -248,13 +248,14 @@ fn apply_extra_in_place_filtered(
             },
             None => recipe,
         };
-        let resolved: Recipe = match combined.resolve_layers(None, enhanced, true, &[]) {
+        let mut resolved: Recipe = match combined.resolve_layers(None, enhanced, true, &[]) {
             Ok(r) => r,
             Err(e) => {
                 record_skip(strict, skipped, warnings, &label, &enemy, e.to_string())?;
                 continue;
             }
         };
+        ensure_friendly_fire(rf, &mut resolved);
         let mut recs: Vec<StageRecord> = Vec::new();
         let cards_ref: &Cards = &loaded.cards;
         let res: Res<usize> = pk::write_staged(rf, pk, rst, "extra behaviors: no size table", |rf, have, t| {
@@ -320,7 +321,7 @@ fn is_default_friendly_fire_target(k: &crate::enemy_rando::data::Kind) -> bool {
         .is_some_and(|r| r.contains("not an enemy") || r.contains("out of scope"))
 }
 
-fn friendly_fire_op() -> crate::fight::recipe::Change {
+pub(crate) fn friendly_fire_op() -> crate::fight::recipe::Change {
     crate::fight::recipe::Change::Behavior {
         id: "can_hurt_other_enemies".to_string(),
         card: "can_hurt_other_enemies".to_string(),
@@ -331,8 +332,40 @@ fn friendly_fire_op() -> crate::fight::recipe::Change {
     }
 }
 
-fn has_friendly_fire_op(changes: &[crate::fight::recipe::Change]) -> bool {
+pub(crate) fn has_friendly_fire_op(changes: &[crate::fight::recipe::Change]) -> bool {
     changes.iter().any(|c| matches!(c, crate::fight::recipe::Change::Behavior { card, .. } if card == "can_hurt_other_enemies"))
+}
+
+pub(crate) fn base_opted_out_friendly_fire(r: &Recipe) -> bool {
+    if !r.inherit_base_layers || r.enemy == r.base {
+        return false;
+    }
+    let Ok(shipped) = ce::shipped_in_place() else {
+        return false;
+    };
+    let Some(base) = shipped.iter().find(|b| b.enemy == r.base) else {
+        return false;
+    };
+    base.changes.iter().any(|c| {
+        matches!(
+            c,
+            crate::fight::recipe::Change::Behavior { card, values, .. }
+                if card == "can_hurt_other_enemies"
+                    && values.iter().any(|(k, v)| k == "enabled" && *v == crate::json::Json::Bool(false))
+        )
+    })
+}
+
+pub(crate) fn ensure_friendly_fire(rf: &mut Romfs, r: &mut Recipe) {
+    let is_boss: bool = r.enemy.starts_with("Enemy_DungeonBoss_") || r.base.starts_with("Enemy_DungeonBoss_");
+    if r.format >= crate::fight::recipe::FORMAT_V2
+        && !is_boss
+        && !has_friendly_fire_op(&r.changes)
+        && !base_opted_out_friendly_fire(r)
+        && pack_supports_friendly_fire(rf, &r.base)
+    {
+        r.changes.push(friendly_fire_op());
+    }
 }
 
 fn pack_supports_friendly_fire(rf: &mut Romfs, enemy: &str) -> bool {
@@ -376,10 +409,7 @@ fn apply_shipped_in_place_filtered(
             continue;
         }
         let mut resolved: Recipe = recipe.resolve_layers(None, enhanced, false, &[]).map_err(|e| E::Msg(e.to_string()))?;
-        let is_boss: bool = resolved.enemy.starts_with("Enemy_DungeonBoss_");
-        if !is_boss && !has_friendly_fire_op(&resolved.changes) && pack_supports_friendly_fire(rf, &resolved.enemy) {
-            resolved.changes.insert(0, friendly_fire_op());
-        }
+        ensure_friendly_fire(rf, &mut resolved);
         if resolved.changes.is_empty() {
             continue;
         }
@@ -456,6 +486,118 @@ fn pad_actor_rstb(
         }
     }
     Ok(())
+}
+
+pub fn sync_in_place_parents(
+    rf: &mut Romfs,
+    pk: &Pack,
+    rst: &mut Option<Rst>,
+    actors: &BM<String, ManifestActor>,
+) -> Res<usize> {
+    let parents: Vec<&str> = actors.iter().filter(|(_, m)| m.in_place).map(|(k, _)| k.as_str()).collect();
+    if parents.is_empty() {
+        return Ok(0);
+    }
+    let staged_root: PB = pk.work.join("romfs");
+    let mut updates: BM<String, (Vec<u8>, Vec<crate::sarc::Entry>)> = BM::new();
+    for parent in &parents {
+        let pack_path: String = pk::pack_of(parent);
+        let Some(st_z) = crate::staging::staged(&staged_root, &pack_path)? else {
+            continue;
+        };
+        let van_raw: Vec<u8> = rf.read_zs(&pack_path)?;
+        let van_es: Vec<crate::sarc::Entry> = crate::sarc::parse(&van_raw)?;
+        let st_raw: Vec<u8> = rf.zs.decompress(&st_z)?;
+        let st_es: Vec<crate::sarc::Entry> = crate::sarc::parse(&st_raw)?;
+        let actor_path: String = pk::actor_file(parent);
+        let Some(actor_entry) = st_es.iter().find(|e| e.name == actor_path) else {
+            continue;
+        };
+        let companions: Vec<crate::sarc::Entry> = st_es
+            .iter()
+            .filter(|e| {
+                e.name != actor_path
+                    && match van_es.iter().find(|v| v.name == e.name) {
+                        Some(v) => v.data != e.data,
+                        None => true,
+                    }
+            })
+            .cloned()
+            .collect();
+        updates.insert(actor_path, (actor_entry.data.clone(), companions));
+    }
+    if updates.is_empty() {
+        return Ok(0);
+    }
+    let mut candidates: BS<String> = BS::new();
+    for p in rf.list("Pack/Actor")? {
+        if let Some(stem) = p.strip_prefix("Pack/Actor/").and_then(|s| s.strip_suffix(".pack.zs"))
+            && stem.starts_with("Enemy_")
+        {
+            candidates.insert(stem.to_string());
+        }
+    }
+    let staged_dir: PB = staged_root.join("Pack").join("Actor");
+    if staged_dir.is_dir() {
+        for ent in std::fs::read_dir(&staged_dir)? {
+            let ent: std::fs::DirEntry = ent?;
+            let fname: String = ent.file_name().to_string_lossy().into_owned();
+            if let Some(stem) = fname.strip_suffix(".pack.zs") {
+                candidates.insert(stem.to_string());
+            }
+        }
+    }
+    let mut targets: Vec<String> = Vec::new();
+    for class in candidates {
+        let own_actor: String = pk::actor_file(&class);
+        let pack_path: String = pk::pack_of(&class);
+        let raw: Vec<u8> = match crate::staging::staged(&staged_root, &pack_path)? {
+            Some(z) => rf.zs.decompress(&z)?,
+            None => rf.read_zs(&pack_path)?,
+        };
+        let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&raw)?;
+        let needs: bool = updates.iter().any(|(ap, (bytes, _))| {
+            *ap != own_actor && es.iter().any(|e| e.name == *ap && e.data != *bytes)
+        });
+        if needs {
+            targets.push(class);
+        }
+    }
+    if targets.is_empty() {
+        return Ok(0);
+    }
+    pk::write_staged(rf, pk, rst, "parent sync: no size table", |rf, have, t| {
+        let mut m: pk::Made = pk::Made::default();
+        let mut tbl: pk::Tables = pk::Tables::load(rf, have)?;
+        for class in &targets {
+            let own_actor: String = pk::actor_file(class);
+            pk::stage_in_place_with_peers_heap(rf, have, t, &mut m, &mut tbl, class, &[], 0, |base, _| {
+                let mut es: Vec<crate::sarc::Entry> = base.to_vec();
+                for (ap, (bytes, companions)) in &updates {
+                    if *ap == own_actor {
+                        continue;
+                    }
+                    let Some(pos) = es.iter().position(|e| e.name == *ap) else {
+                        continue;
+                    };
+                    if es[pos].data == *bytes {
+                        continue;
+                    }
+                    es[pos].data = bytes.clone();
+                    for c in companions {
+                        if let Some(cp) = es.iter().position(|e| e.name == c.name) {
+                            es[cp].data = c.data.clone();
+                        } else {
+                            es.push(c.clone());
+                        }
+                    }
+                }
+                Ok(es)
+            })?;
+        }
+        tbl.outs(&mut m.outs)?;
+        Ok(m)
+    })
 }
 
 fn write_standalone_mod_toml(root: &P, name: &str) -> Res<PB> {
@@ -628,6 +770,7 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
         &mut projectiles,
         &mut gamedata_flags,
     )?;
+    let _: usize = ce::hookshot_shock::write(&mut rf, &pk, &mut rst, only_set.as_ref(), &mut actors)?;
 
     let _: usize = write_gamedata_flags(&mut rf, &pk, &mut rst, &gamedata_flags)?;
 
@@ -1072,5 +1215,34 @@ mod tests {
         let _ = fs::remove_dir_all(&extra);
         let _ = fs::remove_dir_all(&load_unpadded);
         let _ = fs::remove_dir_all(&load_padded);
+    }
+
+    #[test]
+    fn feat_build_enemies_always_adds_the_hookshot_shock_to_the_picked_enemies() {
+        let Some(romfs) = romfs_dir() else { return };
+        for enhanced in [true, false] {
+            let load: PB = temp_dir(&format!("hookshock-{enhanced}"));
+            let built: BuiltEnemies = build_enemies(
+                &romfs,
+                &load,
+                "hookshock",
+                &BuildEnemiesOpts {
+                    enhanced,
+                    extra_behaviors: None,
+                    strict_behaviors: true,
+                    actors: Vec::new(),
+                    only: vec!["Enemy_Biri".to_string(), "Enemy_Tentacle_Blue".to_string()],
+                    rstb_pad_kb: 0,
+                    host: Host::Longshot,
+                },
+            )
+            .unwrap();
+            let with: Vec<&str> = built.manifest.actors.iter().filter(|(_, a)| a.layers.iter().any(|l| l == "base")).map(|(n, _)| n.as_str()).collect();
+            let want: Vec<&str> = vec!["Enemy_Biri", "Enemy_Tentacle_Blue", "Enemy_Tentacle_Green", "Enemy_Tentacle_Red"];
+            assert_eq!(with, want);
+            assert!(built.root.join("romfs").join(ce::leevers::GLOBAL).is_file());
+            assert!(!built.root.join("romfs").join(pk::pack_of("Enemy_DungeonBoss_Barinade")).is_file());
+            let _ = fs::remove_dir_all(&load);
+        }
     }
 }

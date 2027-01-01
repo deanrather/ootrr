@@ -6,18 +6,18 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// still imports, with a warning that its value is ignored, and no setting may reuse them.
 /// 55 and 92 (remake only chests and pots) now follow Chests, Pots and Crates. 53 (the trade hand
 /// ins gave one extra item, the trade items stayed) turns 171 on instead
-/// (crate::open_world::trade_shuffle::merge_old). 52 (Gold Skulltulas with confident or pooled
-/// matches) became 220 (crate::slice::skulls::merge_old). 153 (More owl rides) is gone and always off.
-pub const RETIRED: [(u16, &str); 19] = [
+pub const RETIRED: [(u16, &str); 22] = [
     (crate::difficulty::GOHMA_LASER_NUM, crate::difficulty::GOHMA_LASER),
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
     (crate::difficulty::BEAN_PITCH_NUM, crate::difficulty::BEAN_PITCH),
     (crate::difficulty::SIZES_NUM, crate::difficulty::SIZES),
     (crate::difficulty::SIZES_HEALTH_NUM, crate::difficulty::SIZES_HEALTH),
+    (crate::difficulty::FIREBALLS_NUM, crate::difficulty::FIREBALLS),
+    (crate::difficulty::VOLVAGIA_NUM, crate::difficulty::VOLVAGIA),
+    crate::difficulty::enhance_enemies::OLD_FEINTS,
     crate::open_world::trade_shuffle::OLD,
     crate::slice::skulls::OLD,
-    (crate::qol::owl::NUM, crate::qol::owl::SETTING),
     (55, "shuffle_remake_chests"),
     (63, "shop_deal_gear"),
     (92, "shuffle_remake_pots"),
@@ -28,6 +28,7 @@ pub const RETIRED: [(u16, &str); 19] = [
     crate::shops::plan::OLD[3],
     crate::enemy_rando::swap_mix::OLD,
     crate::skull_repeat::OLD,
+    (212, "sanity_logic_fix"),
 ];
 
 pub fn retired_num(num: u16) -> Option<&'static str> {
@@ -222,7 +223,7 @@ fn difficulty() -> Vec<Setting> {
             .tip("Enemy and boss health, from 0.5x to 5x. Insta-Kill sets every enemy and boss to 1 health."),
         Setting::number(d::DAMAGE_NUM, d::DAMAGE, "difficulty", "Enemy Damage", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
             .multiplier(d::STAT_STEP, d::NORMAL)
-            .tip("How hard enemies hit, including grabs, from 0.5x to 5x. Untested in game."),
+            .tip("How hard enemies hit, including grabs, from 0.5x to 5x."),
         Setting::choice(d::HURT_NUM, d::HURT, "difficulty", "Damage Link Takes", "normal")
             .opt("normal", "Normal", "Usual damage.")
             .opt("double", "Double", "Twice the damage.")
@@ -234,7 +235,7 @@ fn difficulty() -> Vec<Setting> {
             .multiplier(d::SPEED_STEP, d::NORMAL)
             .tip("How fast most enemies move and attack, from 0.75x to 2x. Bosses and minibosses keep their usual speed. Untested in game."),
         Setting::toggle(d::REGEN_NUM, d::REGEN, "difficulty", "Enemy Health Regen", false)
-            .tip("Enemies heal if you stop hitting them."),
+            .tip("Enemies heal if you stop hitting them. Stronger enemies wait longer and heal faster in combat, and enemies out of combat start healing right away."),
         Setting::toggle(d::BACKUP_NUM, d::BACKUP, "difficulty", "Enemy Backup", false)
             .tip("An enemy you fight too long calls in one weaker helper."),
         Setting::toggle(d::NO_HEARTS_NUM, d::NO_HEARTS, "difficulty", "No Heart Drops", false)
@@ -250,7 +251,7 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::NO_TARGET_NUM, d::NO_TARGET, "difficulty", "No Z-Targeting", false)
             .tip("You can't lock on to enemies."),
         Setting::toggle(d::NO_DUPES_NUM, d::NO_DUPES, "difficulty", "No Duplicate Bottle Items", false)
-            .tip("Two bottles can't hold the same thing."),
+            .tip("Two bottles can't hold the same thing, except bugs."),
         Setting::number(d::MORE_NUM, d::MORE, "difficulty", "More Enemies", d::NORMAL, d::MORE_RANGE.0, d::MORE_RANGE.1)
             .multiplier(d::MORE_STEP, d::NORMAL)
             .tip("More enemies in each area, up to 10x, including special encounters and enemies hiding in pots and grass. Towns and boss rooms stay unchanged. With Random Enemies, extras are also randomized. Untested in game."),
@@ -268,12 +269,11 @@ fn difficulty() -> Vec<Setting> {
             .tip("Bombchu Bowling grass can't be broken."),
         Setting::toggle(d::TALON_NUM, d::TALON, "difficulty", "Harder Talon's Cucco Game", false)
             .tip("Talon's cucco game has more cuccos and only 20 seconds."),
-        Setting::toggle(d::FIREBALLS_NUM, d::FIREBALLS, "difficulty", "Fireball Storms", false)
-            .tip("Fireballs rain down in parts of Hyrule Field, the desert, Death Mountain Trail and the castle garden."),
+        Setting::number(d::EXTRA_HAZARDS_NUM, d::EXTRA_HAZARDS, "difficulty", "Extra Hazards", 0, d::EXTRA_HAZARDS_RANGE.0, d::EXTRA_HAZARDS_RANGE.1)
+            .step(d::EXTRA_HAZARDS_STEP)
+            .tip("Percentage of added traps, fireball storms and roaming hazards placed in the world."),
         Setting::toggle(d::SPAWN_COMBO_NUM, d::SPAWN_COMBO, "difficulty", "Enemy Spawn Combo", false)
             .tip("Hold both sticks in and press D-pad Down to spawn a random enemy, or Up for the same kind again."),
-        Setting::toggle(d::VOLVAGIA_NUM, d::VOLVAGIA, "difficulty", "Volvagia Roams Hyrule Field", false)
-            .tip("As an adult, Volvagia roams Hyrule Field and drops a Purple Rupee when beaten. She returns each visit until defeated in the Fire Temple. Untested in game."),
         Setting::toggle(d::MEGA_LIKE_NUM, d::MEGA_LIKE, "difficulty", "Shield-Storage Like Likes", false)
             .tip("Small green Like Likes near the Deku Tree store your shield for a shieldless run. They stay where they are and fall to one hit. Beat one to get your shield back. Untested in game."),
         Setting::toggle(d::FUSES_NUM, d::FUSES, "difficulty", "Random Fuses", false)
@@ -338,6 +338,8 @@ fn difficulty() -> Vec<Setting> {
             .tip("Using a fairy heals every awake enemy and boss too."),
         Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)
             .tip("For testing. Every boss has 1 health, so one hit wins the fight."),
+        Setting::number(d::EXTRA_DARKNESS_NUM, d::EXTRA_DARKNESS, "difficulty", "Extra Darkness", 0, d::DARKNESS_RANGE.0, d::DARKNESS_RANGE.1)
+            .tip("How many areas are cursed with darkness, spooky music and roaming Dead Hand hands. Defeating the area's Dead Hands lifts the darkness step by step and restores normal weather and music for the run."),
         Setting::toggle(d::enhance_enemies::NUM, d::enhance_enemies::SETTING, "difficulty", d::enhance_enemies::TITLE, false)
             .tip(d::enhance_enemies::TIP),
     ]
@@ -356,6 +358,7 @@ pub fn build() -> Schema {
             .disabled_as(Value::Bool(false)),
         Setting::toggle(crate::dungeon_blockages::NUM, crate::dungeon_blockages::SETTING, "world", crate::dungeon_blockages::LABEL, false).tip(crate::dungeon_blockages::TIP),
         Setting::toggle(crate::winter::NUM, crate::winter::SETTING, "world", crate::winter::LABEL, false).tip(crate::winter::TIP),
+        Setting::toggle(crate::new_year::NUM, crate::new_year::SETTING, "world", crate::new_year::LABEL, false).tip(crate::new_year::TIP),
     ];
     s.push(
         Setting::choice(2, "starting_age", "world", "Starting age", "child")
@@ -578,7 +581,6 @@ pub fn build() -> Schema {
     s.extend(crate::door_gate::settings());
     s.extend(crate::nocturne_gate::settings());
     s.extend(crate::prelude_gate::settings());
-    s.extend(crate::pot_slice::strict::settings());
     s.push(
         Setting::toggle(30, crate::ganon_trials::SKIP, "goal", "Skip Ganon's Trials", false)
             .tip("The barrier in Ganon's Castle starts dispelled, so the tower is open without clearing any of the six trials. The trial rooms stay open and their chests and pots can still be checked. Experimental."),
@@ -820,6 +822,10 @@ pub fn build() -> Schema {
             .tip("Gossip Stones tell you which areas you need, which hold nothing useful, and where some items are. No Mask of Truth needed."),
     );
     s.push(
+        Setting::toggle(crate::kaepora::NUM, crate::kaepora::SETTING, "world", "Kaepora hint", false)
+            .tip("Speak to Kaepora Gaebora on Death Mountain Trail or at Lake Hylia to make him perch at a random spot in Kokiri Forest as a child. He tells you where the next item you need lies."),
+    );
+    s.push(
         Setting::multi(80, crate::npc_hints::SETTING, "world", "Character hints")
             .tip("Picked characters tell you where an item is or what a reward will be.")
             .opt("altar", "Temple of Time altar", "Tells where each Medallion is.")
@@ -839,6 +845,10 @@ pub fn build() -> Schema {
     s.push(
         Setting::toggle(141, crate::qol::blocks::SETTING, "world", "Faster sliding blocks", false)
             .tip("Blocks and Goron statues slide twice as fast."),
+    );
+    s.push(
+        Setting::toggle(crate::qol::owl::NUM, crate::qol::owl::SETTING, "world", "More owl rides", false)
+            .tip(crate::qol::owl::NOTE),
     );
     s.push(
         Setting::choice(45, crate::chest_size::SETTING, "world", "Loot appearance hints", crate::loot_hints::RANDOM)
@@ -1127,8 +1137,9 @@ mod tests {
         let sc: Schema = build();
         assert!(sc.settings.iter().all(|s| !matches!(s.id.as_str(), "enemy_feints" | "gohma_laser_poc")));
         assert_eq!(retired_num(790), Some("gohma_laser_poc"));
+        assert_eq!(retired_num(166), Some("enemy_feints"));
         let s: &Setting = sc.settings.iter().find(|s| s.id == d::enhance_enemies::SETTING).unwrap();
-        assert_eq!(s.num, 166);
+        assert_eq!(s.num, 776);
         assert_eq!(s.label, "Enhanced Enemies");
         assert_eq!(s.tip, d::enhance_enemies::TIP);
         assert_eq!(s.default, Value::Bool(false));
@@ -1145,5 +1156,15 @@ mod tests {
         let mut off: S = S::default();
         off.set(d::enhance_enemies::SETTING, Value::Bool(false)).unwrap();
         assert_eq!(off.encode().unwrap(), S::default().encode().unwrap());
+    }
+
+    #[test]
+    fn feat_enemy_damage_tip_notes_grabs_and_is_tested() {
+        let s: &Setting = schema().get(crate::difficulty::DAMAGE).unwrap();
+        let t: &str = s.tip.as_str();
+        assert!(t.contains("grabs"), "{t}");
+        assert!(t.contains("0.5x to 5x"), "{t}");
+        assert!(!t.contains("Untested in game."), "{t}");
+        assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
     }
 }

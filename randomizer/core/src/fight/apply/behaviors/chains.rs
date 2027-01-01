@@ -1,4 +1,5 @@
 use super::*;
+use crate::ainb::build::ROLE;
 use crate::fight::recipe::{Change as Op, Recipe as R};
 
 struct Chain {
@@ -58,6 +59,8 @@ chains! {
 
 pub const MAX_CHAIN_FRAMES: i32 = 480;
 const EST_STEP_FRAMES: i32 = 90;
+const PLAY_ALL: i32 = 1;
+const ENTRY: u8 = 4;
 
 pub fn estimate_frames(step_count: usize, gap: i32, recovery: i32) -> i32 {
     let n: i32 = i32::try_from(step_count).unwrap_or(i32::MAX);
@@ -116,12 +119,10 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "move", title: "Sequence", unit: Unit::Text, ty: Type::Str, default: CHOICES[0], tried: Tried::No, choices: CHOICES, note: "Use one sequence per attack. Any requires a basic attack." },
         ParamDef { key: "trigger", title: "Trigger action", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Action command that starts a custom JSON chain." },
         ParamDef { key: "steps", title: "Chain steps", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Ordered list of ActionRoot commands to run in sequence." },
-        ParamDef { key: "gap", title: "Between actions", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(6), tried: Tried::No, choices: &[], note: "0 to 30 frames after each action except the last." },
+        ParamDef { key: "gap", title: "Between actions", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(6), tried: Tried::No, choices: &[], note: "0 to 90 frames after each action except the last." },
         ParamDef { key: "gap_as", title: "Between-action AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played during each inter-step gap (for example Attack)." },
-        ParamDef { key: "gap_verb", title: "Between-action verb", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional separate ActionVerb for each inter-step gap (for example PreLaunch) so verb-driven effects stop cleanly between steps." },
         ParamDef { key: "recovery", title: "Opening", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(36), tried: Tried::No, choices: &[], note: "12 to 120 extra frames after the last action." },
         ParamDef { key: "recover_as", title: "Opening AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played during the opening instead of holding the last pose (for example Wait)." },
-        ParamDef { key: "recover_verb", title: "Opening action verb", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional separate ActionVerb for the opening (for example Wait) so verb-driven effects stop cleanly during recovery." },
         ParamDef { key: "rush_from", title: "Rush from frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames into each non-last step before speeding up." },
         ParamDef { key: "rush_rate", title: "Rush rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.2 to 4.0 playback rate applied after Rush from on each non-last step." },
         ParamDef { key: "cut", title: "Step cut frame", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to disable, or 1 to 300 frames to cut each non-last step short." },
@@ -129,8 +130,6 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "lead_rate", title: "Follow-up lead rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::No, choices: &[], note: "0.5 to 4.0 playback rate applied to the start of follow-up steps when Lead frames is set." },
         ParamDef { key: "lead_as", title: "Lead pose AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand played for Lead frames before the first step (for example Intimidation). Cannot be used with Follow-up lead rate." },
         ParamDef { key: "lead_frames", title: "Lead frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "With a Lead pose, its length: 0 to skip it, or 12 to 120 frames. Without one, 0 to disable, or 1 to 120 frames to speed up the start of each step after the first." },
-        ParamDef { key: "lead_partial_as", title: "Lead cue AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional ASCommand started once on Lead cue slot before the first step, while the body waits for Lead frames (for example MaterialAnim_Awake). Cannot be used with Lead pose AS command or Follow-up lead rate." },
-        ParamDef { key: "lead_partial", title: "Lead cue slot", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("MaterialAnim"), tried: Tried::No, choices: &[], note: "Partial animation slot that plays Lead cue AS command. With a Lead cue, Lead frames is 0 to 60." },
         ParamDef { key: "variation", title: "Variation name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional variation suffix (<verb>:<variation>, any variation in the trigger is replaced) so the vanilla attack stays in the move pool." },
         ParamDef { key: "track", title: "Re-aim each step", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Aim at the target's current position instead of where it stood when the chain began. Needs a variation name and a fight graph that invokes the attack itself." },
         ParamDef { key: "tune", title: "Last step tuning", unit: Unit::Text, ty: Type::StrList, default: ParamDefault::StrList(&[]), tried: Tried::No, choices: &[], note: "Optional list of <property>=<0 to 300> values set on a private copy of the last step's modules (for example CurvePlayFrame=34)." },
@@ -138,6 +137,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "require_bool", title: "Require blackboard bool", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional BlackboardParamTable bool key gating the trigger command in ActionRoot (for example HasArmor)." },
         ParamDef { key: "require_value", title: "Required bool value", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Required bool value when Require blackboard bool is set." },
         ParamDef { key: "in_action_root", title: "Dispatch in ActionRoot", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Pick variation inside ActionRoot instead of editing LandBattle." },
+        ParamDef { key: "ignore_fail", title: "Continue on step failure", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Continue running later steps even if an earlier step returns Failure (for example a missed grab)." },
         ParamDef { key: "retreat_step", title: "Retreat step", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::No, choices: &[], note: "Optional entry of Chain steps to fly away from the target on a private copy (for example Walk:AfterAttack)." },
         ParamDef { key: "retreat_speed", title: "Retreat speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(6.0), tried: Tried::No, choices: &[], note: "0.5 to 20 when Retreat step is set." },
         ParamDef { key: "retreat_distance", title: "Retreat distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(7.0), tried: Tried::No, choices: &[], note: "1 to 20 metres from the target when Retreat step is set." },
@@ -155,8 +155,6 @@ const RETREAT_HEAP: i32 = 0x8000;
 const ORBIT_HEAP: i32 = 0x10000;
 const BACK_HOP_HEAP: i32 = 0x8000;
 const HOP_DISTANCE: &str = "MoveDistance";
-const MAX_CUE_FRAMES: i32 = 60;
-pub(super) const CUE_SLOT: &str = "MaterialAnim";
 
 pub(super) fn heap_extra(values: &[(String, J)]) -> i32 {
     let extra = |key: &str, room: i32| if str_or_empty(values, key).is_empty() { 0 } else { room };
@@ -205,35 +203,6 @@ pub(super) fn pose(a: &mut Ainb, seed: &str, frames: i32, command: &str) -> Res<
     a.add_node(&super::feints::timed(seed, &[t, mv]))
 }
 
-pub(super) fn cue_fault(command: &str, partial: &str, frames: i32) -> Option<String> {
-    if command.is_empty() {
-        return None;
-    }
-    let bad = |s: &str| s.is_empty() || s.len() > 64 || !s.bytes().all(|b| b.is_ascii_graphic());
-    if bad(command) || bad(partial) {
-        return Some(format!("Invalid lead_partial_as {command:?} or lead_partial {partial:?}"));
-    }
-    (!(0..=MAX_CUE_FRAMES).contains(&frames)).then(|| format!("Use 0 to {MAX_CUE_FRAMES} for lead_frames with lead_partial_as"))
-}
-
-pub(super) fn lead_cue(a: &mut Ainb, seed: &str, command: &str, partial: &str, frames: i32) -> Res<usize> {
-    let cmd: Vec<u8> = a.pool.add(command).to_le_bytes().to_vec();
-    let slot: Vec<u8> = a.pool.add(partial).to_le_bytes().to_vec();
-    let play: usize = a.add_node(
-        &Spec::node(ONE_SHOT_AS, &format!("{seed} play"))
-            .prop(1, "ExecuteEveryFrame", hook::flag(false))
-            .prop(1, "IsIgnoreSameCommand", hook::flag(false))
-            .prop(2, "PlayRate", 1.0f32.to_le_bytes().to_vec())
-            .prop(3, AS_CMD, cmd)
-            .prop(3, "Partial", slot),
-    )?;
-    if frames == 0 {
-        return Ok(play);
-    }
-    let body: usize = pose(a, &format!("{seed} body"), frames, "Wait")?;
-    a.add_node(&super::feints::timed(seed, &[body, play]))
-}
-
 pub(super) fn bool_gate(a: &mut Ainb, seed: &str, key: &str, want: bool, yes: usize, no: usize) -> Res<usize> {
     let bb_key: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
     let q: usize = a.add_node(
@@ -262,7 +231,7 @@ pub(super) fn unbusy<'a>(seed: &'a str, kid: usize) -> Spec<'a> {
         .kid(kid, "Execute")
 }
 
-pub(super) fn read_s32_or(values: &[(String, J)], key: &str, default: i32) -> i32 {
+fn read_s32_or(values: &[(String, J)], key: &str, default: i32) -> i32 {
     match raw_val(values, key) {
         Some(J::Int(i)) => i32::try_from(*i).unwrap_or(i32::MAX),
         Some(J::Num(f)) if f.fract() == 0.0 && f.abs() < 2e9 => *f as i32,
@@ -290,6 +259,9 @@ pub(super) fn tuned_copy(a: &mut Ainb, step: usize, tune: &[(&str, f32)], seed: 
     let ids: Vec<usize> = super::feints::input_closure(&snap, step);
     let lone: Ainb = super::feints::trim_plugs(&snap, &ids)?;
     let copied: Vec<usize> = crate::ainb::graft::graft(a, &lone, &ids, seed)?;
+    for &i in &copied {
+        a.els[i][ROLE] &= !ENTRY;
+    }
     for &(key, v) in tune {
         let hits: Vec<usize> = copied.iter().copied().filter(|&i| a.prop_f32(i, key).is_some()).collect();
         if hits.is_empty() {
@@ -335,8 +307,8 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     let lead_rate: f32 = read_f32_or(values, "lead_rate", 1.0);
     let lead_frames: i32 = read_s32_or(values, "lead_frames", 0);
     let lead_as: &str = str_or_empty(values, "lead_as");
-    if !(0..=30).contains(&gap) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) {
-        return Err(refuse("Use 0 to 30 frames between actions, 12 to 120 for the opening, and 0 to 100 for chance".into()));
+    if !(0..=90).contains(&gap) || !(12..=120).contains(&recovery) || !(0..=100).contains(&chance) {
+        return Err(refuse("Use 0 to 90 frames between actions, 12 to 120 for the opening, and 0 to 100 for chance".into()));
     }
     if !(0..=300).contains(&rush_from) || !(0..=300).contains(&cut) || !(0..=300).contains(&cut_last) || !(0.2..=4.0).contains(&rush_rate) {
         return Err(refuse("Use 0 to 300 for rush_from, cut, and cut_last, and 0.2 to 4.0 for rush_rate".into()));
@@ -355,17 +327,6 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
             return Err(refuse("lead_as and lead_rate both use lead_frames, so set only one of them".into()));
         }
     }
-    let cue: &str = str_or_empty(values, "lead_partial_as");
-    let cue_slot: &str = match raw_val(values, "lead_partial") {
-        Some(J::Str(s)) => s.as_str(),
-        _ => CUE_SLOT,
-    };
-    if let Some(why) = cue_fault(cue, cue_slot, lead_frames) {
-        return Err(refuse(why));
-    }
-    if !cue.is_empty() && (!lead_as.is_empty() || (lead_rate - 1.0).abs() > 1e-4) {
-        return Err(refuse("lead_partial_as, lead_as and lead_rate all use lead_frames, so set only one of them".into()));
-    }
     if cut > 0 && rush_from > 0 && rush_from >= cut {
         return Err(refuse("rush_from must be less than cut".into()));
     }
@@ -376,24 +337,11 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     if !recover_as.is_empty() && (recover_as.len() > 64 || !recover_as.bytes().all(|b| b.is_ascii_graphic())) {
         return Err(refuse(format!("Invalid recover_as command {recover_as:?}")));
     }
-    let gap_verb: &str = str_or_empty(values, "gap_verb");
-    let recover_verb: &str = str_or_empty(values, "recover_verb");
-    for (k, v) in [("gap_verb", gap_verb), ("recover_verb", recover_verb)] {
-        if !v.is_empty() && super::feints::verb_id(v).is_none() {
-            return Err(refuse(format!("Unsupported {k} {v:?}")));
-        }
-    }
-    let variation: &str = match raw_val(values, "variation") {
+    let require_bool: &str = match raw_val(values, "require_bool") {
         Some(J::Str(s)) => s.as_str(),
         _ => "",
     };
-    if (!gap_verb.is_empty() || !recover_verb.is_empty()) && variation.is_empty() {
-        return Err(refuse("gap_verb and recover_verb require a non-empty variation name".into()));
-    }
-    if (!gap_verb.is_empty() || !recover_verb.is_empty()) && matches!(raw_val(values, "in_action_root"), Some(J::Bool(true))) {
-        return Err(refuse("gap_verb and recover_verb cannot be combined with in_action_root".into()));
-    }
-    let require_bool: &str = match raw_val(values, "require_bool") {
+    let variation: &str = match raw_val(values, "variation") {
         Some(J::Str(s)) => s.as_str(),
         _ => "",
     };
@@ -466,7 +414,7 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
         };
         m.steps.len()
     };
-    let lead_pose: i32 = if lead_as.is_empty() && cue.is_empty() { 0 } else { lead_frames };
+    let lead_pose: i32 = if lead_as.is_empty() { 0 } else { lead_frames };
     let total: i32 = estimate_frames(step_count, gap, recovery).saturating_add(lead_pose);
     if total > MAX_CHAIN_FRAMES {
         return Err(refuse(format!("attack_chain estimated {total} frames exceeds {MAX_CHAIN_FRAMES} frame (8 s) cap")));
@@ -487,10 +435,8 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     check_values(values).map_err(|e| e.at_change(at))?;
     let gap: i32 = param_s32(&CARD, values, "gap", at)?;
     let gap_as: String = param_str(&CARD, values, "gap_as", at)?;
-    let gap_verb: String = param_str(&CARD, values, "gap_verb", at)?;
     let recovery: i32 = param_s32(&CARD, values, "recovery", at)?;
     let recover_as: String = param_str(&CARD, values, "recover_as", at)?;
-    let recover_verb: String = param_str(&CARD, values, "recover_verb", at)?;
     let rush_from: i32 = param_s32(&CARD, values, "rush_from", at)?;
     let rush_rate: f32 = param_f32(&CARD, values, "rush_rate", at)?;
     let cut: i32 = param_s32(&CARD, values, "cut", at)?;
@@ -498,8 +444,6 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let lead_rate: f32 = param_f32(&CARD, values, "lead_rate", at)?;
     let lead_frames: i32 = param_s32(&CARD, values, "lead_frames", at)?;
     let lead_as: String = param_str(&CARD, values, "lead_as", at)?;
-    let cue: String = param_str(&CARD, values, "lead_partial_as", at)?;
-    let cue_slot: String = param_str(&CARD, values, "lead_partial", at)?;
     let track: bool = param_bool(&CARD, values, "track", at)?;
     let tune_in: Vec<String> = param_str_list(&CARD, values, "tune", at)?;
     let tune: Vec<(&str, f32)> = tune_in.iter().filter_map(|s| parse_tune(s)).collect();
@@ -508,6 +452,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let require_bool: String = param_str(&CARD, values, "require_bool", at)?;
     let require_value: bool = param_bool(&CARD, values, "require_value", at)?;
     let in_action_root: bool = param_bool(&CARD, values, "in_action_root", at)?;
+    let ignore_fail: bool = param_bool(&CARD, values, "ignore_fail", at)?;
     let trigger_in: String = param_str(&CARD, values, "trigger", at)?;
     let steps_in: Vec<String> = param_str_list(&CARD, values, "steps", at)?;
     let (label, trigger, step_cmds): (String, String, Vec<String>) = if !trigger_in.is_empty() || !steps_in.is_empty() {
@@ -571,8 +516,18 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     }
     let step_roots: Vec<usize> = step_cmds.iter().map(|cmd| resolve_root(a, cmd)).collect::<Result<Vec<usize>, Refusal>>()?;
     let last_idx: usize = step_cmds.len().saturating_sub(1);
-    let mut built_steps: Vec<usize> = Vec::with_capacity(step_cmds.len());
+    let mut steps: Vec<usize> = Vec::new();
+    if !lead_as.is_empty() && lead_frames > 0 {
+        steps.push(pose(a, &format!("{label} lead pose"), lead_frames, &lead_as)?);
+    }
     for (i, cmd) in step_cmds.iter().enumerate() {
+        if i > 0 && gap > 0 {
+            if gap_as.is_empty() {
+                steps.push(hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?);
+            } else {
+                steps.push(pose(a, &format!("{label} gap {i}"), gap, &gap_as)?);
+            }
+        }
         let mut step_node: usize = step_roots[i];
         if *cmd == retreat_cmd {
             if !super::flight::can_retreat(a, step_node) {
@@ -616,136 +571,24 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
                 let rush_seq: usize = a.add_node(&super::feints::run_of(&format!("{label} step {i} rush"), &[wait_rush, fast], false))?;
                 kids.push(rush_seq);
             }
-            built_steps.push(a.add_node(&super::feints::timed(&format!("{label} step {i} timed"), &kids))?);
+            steps.push(a.add_node(&super::feints::timed(&format!("{label} step {i} timed"), &kids))?);
         } else if i == last_idx && cut_last > 0 {
             let cap: usize = a.add_node(&super::feints::counter(&format!("{label} last cut"), cut_last as f32))?;
-            built_steps.push(a.add_node(&super::feints::timed(&format!("{label} last timed"), &[cap, step_node]))?);
+            let capped: usize = a.add_node(&unbusy(&format!("{label} last unbusy"), step_node))?;
+            steps.push(a.add_node(&super::feints::timed(&format!("{label} last timed"), &[cap, capped]))?);
         } else {
-            built_steps.push(step_node);
+            steps.push(step_node);
         }
     }
-    let open_node: usize = if recover_as.is_empty() {
-        hook::counter_node(a, &format!("{label} opening"), recovery as f32)?
+    if recover_as.is_empty() {
+        steps.push(hook::counter_node(a, &format!("{label} opening"), recovery as f32)?);
     } else {
-        pose(a, &format!("{label} opening"), recovery, &recover_as)?
-    };
-    if !gap_verb.is_empty() || !recover_verb.is_empty() {
-        let base_verb: &str = trigger.split_once(':').map(|(v, _)| v).unwrap_or(trigger.as_str());
-        let full_cmd: String = format!("{base_verb}:{variation}");
-        if !crate::ainb::graft::valid_command_name(&full_cmd) || variation.contains(':') {
-            return Err(refuse(format!("Invalid chain variation name {full_cmd:?}")).into());
-        }
-        if a.cmd_root(&full_cmd).is_some() {
-            return Err(refuse(format!("{full_cmd} already exists in ActionRoot")).into());
-        }
-        let mut post_phases: Vec<(i32, String)> = Vec::new();
-        if !gap_verb.is_empty() {
-            let gap_vid: i32 = super::feints::verb_id(&gap_verb).ok_or_else(|| refuse(format!("Unsupported gap_verb {gap_verb:?}")))?;
-            let mut first_seq: Vec<usize> = Vec::new();
-            if !lead_as.is_empty() && lead_frames > 0 {
-                first_seq.push(pose(a, &format!("{label} lead pose"), lead_frames, &lead_as)?);
-            }
-            if !cue.is_empty() {
-                first_seq.push(lead_cue(a, &format!("{label} lead cue"), &cue, &cue_slot, lead_frames)?);
-            }
-            first_seq.push(built_steps[0]);
-            if built_steps.len() == 1 && recover_verb.is_empty() {
-                first_seq.push(open_node);
-            }
-            let first_entry: usize = hook::sequence(a, &label, &first_seq)?;
-            crate::ainb::graft::add_command(a, &full_cmd, first_entry, &format!("{label} cmd"))?;
-            for (i, &step_node) in built_steps.iter().enumerate().skip(1) {
-                if gap > 0 {
-                    let gnode: usize = if gap_as.is_empty() {
-                        hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?
-                    } else {
-                        pose(a, &format!("{label} gap {i}"), gap, &gap_as)?
-                    };
-                    let gvar: String = format!("{variation}Gap{i}");
-                    let gcmd: String = format!("{gap_verb}:{gvar}");
-                    if a.cmd_root(&gcmd).is_some() {
-                        return Err(refuse(format!("{gcmd} already exists in ActionRoot")).into());
-                    }
-                    let gentry: usize = hook::sequence(a, &format!("{label} gap {i} seq"), &[gnode])?;
-                    crate::ainb::graft::add_command(a, &gcmd, gentry, &format!("{label} gap {i} cmd"))?;
-                    post_phases.push((gap_vid, gvar));
-                }
-                let step_verb: &str = step_cmds[i].split_once(':').map(|(v, _)| v).unwrap_or(step_cmds[i].as_str());
-                let step_vid: i32 = super::feints::verb_id(step_verb).ok_or_else(|| refuse(format!("Unsupported step verb {step_verb:?}")))?;
-                let svar: String = format!("{variation}Step{i}");
-                let scmd: String = format!("{step_verb}:{svar}");
-                if a.cmd_root(&scmd).is_some() {
-                    return Err(refuse(format!("{scmd} already exists in ActionRoot")).into());
-                }
-                let mut sseq: Vec<usize> = vec![step_node];
-                if i == last_idx && recover_verb.is_empty() {
-                    sseq.push(open_node);
-                }
-                let sentry: usize = hook::sequence(a, &format!("{label} step {i} seq"), &sseq)?;
-                crate::ainb::graft::add_command(a, &scmd, sentry, &format!("{label} step {i} cmd"))?;
-                post_phases.push((step_vid, svar));
-            }
-        } else {
-            let mut steps: Vec<usize> = Vec::new();
-            if !lead_as.is_empty() && lead_frames > 0 {
-                steps.push(pose(a, &format!("{label} lead pose"), lead_frames, &lead_as)?);
-            }
-            if !cue.is_empty() {
-                steps.push(lead_cue(a, &format!("{label} lead cue"), &cue, &cue_slot, lead_frames)?);
-            }
-            for (i, &step_node) in built_steps.iter().enumerate() {
-                if i > 0 && gap > 0 {
-                    if gap_as.is_empty() {
-                        steps.push(hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?);
-                    } else {
-                        steps.push(pose(a, &format!("{label} gap {i}"), gap, &gap_as)?);
-                    }
-                }
-                steps.push(step_node);
-            }
-            let entry: usize = hook::sequence(a, &label, &steps)?;
-            crate::ainb::graft::add_command(a, &full_cmd, entry, &format!("{label} cmd"))?;
-        }
-        if !recover_verb.is_empty() {
-            let rec_vid: i32 = super::feints::verb_id(&recover_verb).ok_or_else(|| refuse(format!("Unsupported recover_verb {recover_verb:?}")))?;
-            let rvar: String = format!("{variation}Cool");
-            let rcmd: String = format!("{recover_verb}:{rvar}");
-            if a.cmd_root(&rcmd).is_some() {
-                return Err(refuse(format!("{rcmd} already exists in ActionRoot")).into());
-            }
-            let rentry: usize = hook::sequence(a, &format!("{label} cool seq"), &[open_node])?;
-            crate::ainb::graft::add_command(a, &rcmd, rentry, &format!("{label} cool cmd"))?;
-            post_phases.push((rec_vid, rvar));
-        }
-        let specs: Vec<(String, i32, f32)> = vec![(variation.clone(), 0, 1.0)];
-        if !super::feints::patch_dispatch(es, rf, n, st, &trigger, &variation, &specs, chance, None, track, None)? {
-            return Err(refuse(format!("LandBattle has no {trigger} invoke or ActionVerbContainerSelector entry")).into());
-        }
-        let post_refs: Vec<(i32, &str)> = post_phases.iter().map(|(v, s)| (*v, s.as_str())).collect();
-        if !post_refs.is_empty() && !super::spin::chain_land_battle_verbs(st, &path, &variation, &label, &[], &post_refs)? {
-            return Err(refuse(format!("Could not wire split verbs after {full_cmd} in LandBattle")).into());
-        }
-        return Ok(());
+        steps.push(pose(a, &format!("{label} opening"), recovery, &recover_as)?);
     }
-    let mut steps: Vec<usize> = Vec::new();
-    if !lead_as.is_empty() && lead_frames > 0 {
-        steps.push(pose(a, &format!("{label} lead pose"), lead_frames, &lead_as)?);
-    }
-    if !cue.is_empty() {
-        steps.push(lead_cue(a, &format!("{label} lead cue"), &cue, &cue_slot, lead_frames)?);
-    }
-    for (i, &step_node) in built_steps.iter().enumerate() {
-        if i > 0 && gap > 0 {
-            if gap_as.is_empty() {
-                steps.push(hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?);
-            } else {
-                steps.push(pose(a, &format!("{label} gap {i}"), gap, &gap_as)?);
-            }
-        }
-        steps.push(step_node);
-    }
-    steps.push(open_node);
     let entry: usize = hook::sequence(a, &label, &steps)?;
+    if ignore_fail {
+        a.set_prop_s32(entry, "PlayPolicy", PLAY_ALL)?;
+    }
     if variation.is_empty() {
         let cmd_entry: usize = if require_bool.is_empty() {
             entry
@@ -780,7 +623,118 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fight::recipe::{check, parse, Recipe};
+    use crate::fight::apply::{apply as apply_recipe, Applied};
+    use crate::fight::recipe::{check, parse, Layers, Recipe};
+
+    #[test]
+    fn feat_dark_link_enhanced_moves_apply_cleanly_to_vanilla_and_clone() {
+        let Some(dir): Option<std::path::PathBuf> = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.is_dir()) else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_MiddleBoss_DarkLink")).unwrap()).unwrap();
+        let layers: Layers = Layers::enhanced(true);
+        for raw in [
+            include_str!("../../../../../../data/behaviors/Enemy_MiddleBoss_DarkLink.json"),
+            include_str!("../../../../../../data/behaviors/Enemy_C_DarkLink.json"),
+        ] {
+            let r: Recipe = layers.resolve(&parse(raw).unwrap()).unwrap();
+            let enemy: &str = &r.enemy;
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            let action_path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+            let action: Ainb = Ainb::parse(&find_entry(&ap.entries, action_path).unwrap().data).unwrap();
+            let findings: Vec<String> = audit(&action);
+            assert!(findings.is_empty(), "{enemy} action audit: {findings:?}");
+            let selectors: Vec<By> = ap
+                .entries
+                .iter()
+                .filter(|e| ap.own.contains(&e.name) && e.name.starts_with("Game/BSA/ActionVerbContainerSelector/"))
+                .map(|e| By::parse(&e.data).unwrap())
+                .collect();
+            for (trigger, variation) in [
+                ("Charge", "FlankLeft"),
+                ("Charge", "FlankRight"),
+                ("Charge", "RollCut"),
+                ("BasicAttack", "Spin"),
+                ("BasicAttack", "Fade"),
+                ("BasicAttack", "FadeLeap"),
+            ] {
+                let command: String = format!("{trigger}:{variation}");
+                assert!(action.cmd_root(&command).is_some(), "{enemy} missing {command}");
+                let hash: u32 = murmur3_32(trigger.as_bytes(), 0);
+                let picked: bool = selectors
+                    .iter()
+                    .filter_map(|y| y.root.get("ActionVerbContainers").and_then(Nd::as_arr))
+                    .flatten()
+                    .filter_map(|c| c.get("ActionList").and_then(Nd::as_arr))
+                    .flatten()
+                    .any(|item| {
+                        let verb: Option<u32> = match item.get("ActionVerb") {
+                            Some(Nd::U32(v)) => Some(*v),
+                            Some(Nd::I32(v)) => Some(*v as u32),
+                            _ => None,
+                        };
+                        verb == Some(hash) && item.get("ActionVerbVariation").and_then(Nd::as_str) == Some(variation)
+                    });
+                assert!(picked, "{enemy} selectors never pick {command}");
+            }
+            let dmg_entry: &Entry = ap
+                .entries
+                .iter()
+                .find(|e| ap.own.contains(&e.name) && e.name.starts_with("Life/DamageParameters/"))
+                .unwrap();
+            let dmg_doc: By = By::parse(&dmg_entry.data).unwrap();
+            let Nd::Hash(rates) = dmg_doc
+                .root
+                .get("ExternalDamageParameters")
+                .unwrap()
+                .get("DamageRates")
+                .unwrap()
+            else {
+                panic!("{enemy} DamageRates is not a hash map");
+            };
+            for (weapon, expected) in [
+                ("SlingshotBullet", 0.0f32),
+                ("Boomerang", 0.0f32),
+                ("Arrow", 1.0f32),
+                ("Hookshot", 1.0f32),
+            ] {
+                let key: u32 = murmur3_32(weapon.as_bytes(), 0);
+                let val: Option<&Nd> = rates.iter().find(|(k, _)| *k == key).map(|(_, v)| v);
+                assert_eq!(val, Some(&Nd::F32(expected)), "{enemy} DamageRates/{weapon}");
+            }
+        }
+        let normal_layers: Layers = Layers::enhanced(false);
+        let clone_normal: Recipe = normal_layers
+            .resolve(&parse(include_str!("../../../../../../data/behaviors/Enemy_C_DarkLink.json")).unwrap())
+            .unwrap();
+        let ap_clone_normal: Applied = apply_recipe(&es, &clone_normal, &mut rf).unwrap();
+        let dmg_entry: &Entry = ap_clone_normal
+            .entries
+            .iter()
+            .find(|e| ap_clone_normal.own.contains(&e.name) && e.name.starts_with("Life/DamageParameters/"))
+            .unwrap();
+        let dmg_doc: By = By::parse(&dmg_entry.data).unwrap();
+        let Nd::Hash(rates) = dmg_doc
+            .root
+            .get("ExternalDamageParameters")
+            .unwrap()
+            .get("DamageRates")
+            .unwrap()
+        else {
+            panic!("Enemy_C_DarkLink (normal) DamageRates is not a hash map");
+        };
+        for (weapon, expected) in [
+            ("SlingshotBullet", 0.0f32),
+            ("Boomerang", 0.0f32),
+            ("Arrow", 1.0f32),
+            ("Hookshot", 1.0f32),
+        ] {
+            let key: u32 = murmur3_32(weapon.as_bytes(), 0);
+            let val: Option<&Nd> = rates.iter().find(|(k, _)| *k == key).map(|(_, v)| v);
+            assert_eq!(val, Some(&Nd::F32(expected)), "Enemy_C_DarkLink (normal) DamageRates/{weapon}");
+        }
+    }
 
     #[test]
     fn feat_json_attack_chain_parses_and_checks_trigger_and_steps() {
@@ -908,25 +862,6 @@ mod tests {
         check_values(&chain(2, &[("lead_frames", J::Int(1)), ("lead_rate", J::Num(2.0))])).unwrap();
         check_values(&chain(4, &pose_of(84))).unwrap();
         assert!(check_values(&chain(4, &pose_of(85))).unwrap_err().text.contains("481"));
-        let cue = |frames: i64, more: Option<(&'static str, J)>| -> Vec<(&'static str, J)> {
-            let mut v: Vec<(&'static str, J)> = vec![("lead_partial_as", J::from("MaterialAnim_Awake")), ("lead_frames", J::Int(frames))];
-            v.extend(more);
-            v
-        };
-        for frames in [0, 1, 14, 60] {
-            check_values(&chain(3, &cue(frames, None))).unwrap();
-        }
-        for bad in [
-            cue(-1, None),
-            cue(61, None),
-            cue(14, Some(("lead_partial", J::from("")))),
-            cue(14, Some(("lead_as", J::from("Wait")))),
-            cue(14, Some(("lead_rate", J::Num(2.0)))),
-        ] {
-            assert_eq!(check_values(&chain(3, &bad)).unwrap_err().kind, Kind::BadValue, "{bad:?}");
-        }
-        let long: Vec<(&'static str, J)> = cue(60, Some(("recovery", J::Int(61))));
-        assert!(check_values(&chain(4, &long)).unwrap_err().text.contains("481"));
     }
 
     #[test]

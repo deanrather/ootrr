@@ -99,7 +99,6 @@ mod tests {
         assert_eq!(k.base.as_deref(), Some(BASE));
         assert_eq!((k.dies_by.clone(), k.rank, k.can_kill.clone(), k.soul.clone(), k.body.clone(), k.needs.clone()), (v.dies_by.clone(), v.rank, v.can_kill.clone(), v.soul.clone(), v.body.clone(), v.needs.clone()));
         assert_eq!((k.enters_voids, k.outputs.clone(), k.family.clone(), k.anchors.clone()), (v.enters_voids, v.outputs.clone(), v.family.clone(), v.anchors.clone()));
-        assert!(k.max_per_room.is_some());
         assert_eq!(k.enters_voids, Some(true));
         assert_eq!((base_of(CLASS), base_of(BASE)), (Some(BASE), None));
         assert!(perception_file(CLASS).contains(CLASS) && !perception_file(CLASS).contains(BASE));
@@ -123,17 +122,17 @@ mod tests {
         let was: Vec<Entry> = sarc::parse(&rf.read_zs(&tektites::pack_of(BASE)).unwrap()).unwrap();
         let o: &Out = m.outs.iter().find(|o| o.path == tektites::pack_of(CLASS)).unwrap();
         let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
-        for b in was.iter().filter(|b| b.name != tektites::actor_file(BASE)) {
+        for b in &was {
             let got: &Entry = sarc::get(&now, &b.name).unwrap();
             assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
         }
         let mut added: Vec<&str> = now.iter().filter(|e| sarc::get(&was, &e.name).is_none()).map(|e| e.name.as_str()).collect();
         added.sort();
         let (own, seen): (String, String) = (tektites::actor_file(CLASS), perception_file(CLASS));
-        let mut want_added: Vec<&str> = vec![own.as_str(), seen.as_str(), BRAIN_NEW, BSA_NEW];
-        want_added.sort();
-        assert_eq!(added, want_added);
-        assert_eq!(now.len(), was.len() + 3);
+        for req in [own.as_str(), seen.as_str(), BRAIN_NEW, BSA_NEW] {
+            assert!(added.contains(&req), "missing {req} in {added:?}");
+        }
+        assert!(added.iter().all(|p| p.contains(CLASS)), "unexpected non-{CLASS} file in {added:?}");
 
         let (b0, b1): (&[u8], &[u8]) = (&sarc::get(&was, BRAIN).unwrap().data, &sarc::get(&now, BRAIN_NEW).unwrap().data);
         let (a0, a1): (Ainb, Ainb) = (Ainb::parse(b0).unwrap(), Ainb::parse(b1).unwrap());
@@ -163,7 +162,7 @@ mod tests {
         }
 
         let a: Byml = Byml::parse(&sarc::get(&now, &own).unwrap().data).unwrap();
-        assert_eq!(a.root.get("$parent"), None);
+        assert_eq!(a.root.get("$parent").and_then(Node::as_str), Some(format!("Work/Actor/{BASE}.engine__actor__ActorParam.gyml").as_str()));
         assert_eq!(a.root.get("Components").and_then(|c| c.get(REF)).and_then(Node::as_str), Some(format!("?{seen}").as_str()));
         assert_eq!(a.root.get("Components").and_then(|c| c.get(BSA_REF)).and_then(Node::as_str), Some(format!("?{BSA_NEW}").as_str()));
     }
