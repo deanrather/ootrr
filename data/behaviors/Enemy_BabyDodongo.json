@@ -40,30 +40,6 @@
     },
     {
       "op": "behavior",
-      "id": "ember_spit",
-      "card": "projectile_attack",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "EmberSpit",
-        "chance": 25,
-        "donor_actor": "Enemy_Poe_Hyrule",
-        "donor_projectile": "PoeHyrule_Bullet_FireBall",
-        "slot": "EmberSpit",
-        "elink_user": "Twinrova_Bullet_FireBullet",
-        "element": "fire",
-        "damage": 4,
-        "bone": "Head",
-        "charge": 40,
-        "charge_as": "Eat",
-        "face_frames": 16,
-        "speed": 11.0,
-        "follow": 6,
-        "recovery": 45,
-        "recover_as": "MissWait"
-      }
-    },
-    {
-      "op": "behavior",
       "id": "magma_pool",
       "card": "ground_field",
       "values": {
@@ -73,32 +49,10 @@
         "donor_actor": "Twinrova_Bullet_FireBeam",
         "donor_projectile": "Twinrova_Bullet_FireField",
         "slot": "MagmaPool",
-        "charge": 42,
+        "charge": 100,
         "charge_as": "ExplosionSign",
         "life": 120,
         "damage": 2,
-        "recovery": 48,
-        "recover_as": "MissWait"
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "tremor_slam",
-      "card": "projectile_attack",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "TremorSlam",
-        "chance": 50,
-        "donor_actor": "Enemy_Moblin_Club",
-        "donor_projectile": "Enemy_MoblinClub_ShockWave",
-        "slot": "TremorSlam",
-        "bone": "Root",
-        "charge": 38,
-        "charge_as": "Jump",
-        "face_frames": 14,
-        "speed": 10.0,
-        "damage": 2,
-        "follow": 6,
         "recovery": 48,
         "recover_as": "MissWait"
       }

@@ -4381,14 +4381,14 @@ mod tests {
             if e.name.ends_with(".ainb") {
                 let a: Ainb = Ainb::parse(&e.data).unwrap();
                 assert!(audit(&a).is_empty(), "{} audit findings: {:?}", e.name, audit(&a));
-                for cmd in ["BasicAttack:DoubleLunge", "BasicAttack:EmberSpit", "BasicAttack:MagmaPool", "BasicAttack:TremorSlam"] {
+                for cmd in ["BasicAttack:DoubleLunge", "BasicAttack:MagmaPool"] {
                     if a.cmd_root(cmd).is_some() && !found.contains(&cmd) {
                         found.push(cmd);
                     }
                 }
             }
         }
-        assert_eq!(found.len(), 4, "found commands: {found:?}");
-        assert!(ap.extra_packs.len() >= 3, "expected cloned projectile/field packs, got {}", ap.extra_packs.len());
+        assert_eq!(found.len(), 2, "found commands: {found:?}");
+        assert_eq!(ap.extra_packs.len(), 1, "expected only the cloned field pack");
     }
 }
