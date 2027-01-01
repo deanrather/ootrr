@@ -86,7 +86,7 @@ fn idx(n: usize) -> Res<u16> {
     u16::try_from(n).ok().filter(|v| *v != NONE).ok_or(Error::Format("area intros: too many events in the flow"))
 }
 
-fn set_bool(f: &mut Flow, name: &str) -> Res<Kind> {
+pub fn set_bool(f: &mut Flow, name: &str) -> Res<Kind> {
     let (a, x) = crate::start_state::slot(f, "GameDataActor", "EventTriggerSetGameDataBool")?;
     let items: Vec<(String, Val)> = vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), Val::Str(name.to_string())), ("Value".to_string(), Val::Bool(TRUE))];
     Ok(Kind::Action { next: NONE, actor: a, act: x, params: Some(Cont { items }) })
