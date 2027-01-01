@@ -1,0 +1,49 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Octorok",
+  "base": "Enemy_Octorok",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "double_spit",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DoubleSpit",
+        "chance": 28,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 8,
+        "recovery": 48
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "pump_fake",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "PumpFake",
+        "chance": 35,
+        "at": 6,
+        "hold": 30,
+        "mode": "sway"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "dive_pop",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DivePop",
+        "chance": 45,
+        "steps": ["BasicAttack"],
+        "lead_as": "Down",
+        "lead_frames": 67,
+        "gap": 4,
+        "recovery": 48
+      }
+    }
+  ]
+}

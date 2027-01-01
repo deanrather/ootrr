@@ -1299,6 +1299,65 @@ mod tests {
         assert!(matches!(apply_recipe(&es, &make(6.0, 0.0), &mut rf), Err(Fail::Refused(_))));
     }
 
+    fn shipped_octorok() -> Recipe {
+        crate::custom_enemies::shipped_in_place().unwrap().into_iter().find(|r| r.enemy == OCTOROK).unwrap()
+    }
+
+    #[test]
+    fn feat_octorok_moveset_changes_nothing_when_enhanced_is_off() {
+        let shipped: Recipe = shipped_octorok();
+        assert_eq!(shipped.enhanced.len(), 3);
+        assert!(crate::fight::recipe::Layers::enhanced(false).resolve(&shipped).unwrap().changes.is_empty());
+    }
+
+    #[test]
+    fn feat_octorok_moveset_reaches_every_move_from_its_fight_graph() {
+        let Some(mut rf) = romfs() else { return };
+        let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&shipped_octorok()).unwrap();
+        assert_eq!(r.changes.len(), 3);
+        let es: Vec<Entry> = pack_of(&mut rf, OCTOROK);
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        assert!(ap.notes.is_empty(), "{:?}", ap.notes);
+        assert_audited(&ap.entries);
+        for p in &ap.extra_packs {
+            assert_audited(&p.entries);
+        }
+        let own = |tail: &str| -> Ainb {
+            let e: &Entry = ap.entries.iter().find(|e| ap.own.contains(&e.name) && e.name.ends_with(tail)).unwrap();
+            Ainb::parse(&e.data).unwrap()
+        };
+        let root: Ainb = own(".action.root.ainb");
+        let fight: Ainb = own(".actionseq.root.ainb");
+        let invokes: Vec<usize> = fight.find_els("ExecuteBSAInvokeActionVerbWithArgs");
+        for variation in ["", "DoubleSpit", "PumpFake", "DivePop"] {
+            let command: String = if variation.is_empty() { "BasicAttack".to_string() } else { format!("BasicAttack:{variation}") };
+            assert!(root.cmd_root(&command).is_some(), "{command}");
+            let hits: Vec<usize> = invokes
+                .iter()
+                .copied()
+                .filter(|&i| fight.in_s32(i, "ActionVerb") == Some(112) && fight.in_str(i, "ActionVerbVariation") == Some(variation))
+                .collect();
+            assert_eq!(hits.len(), 1, "{command}");
+            assert!(!fight.parents_of(hits[0]).is_empty(), "{command} is unreachable");
+            assert_eq!(fight.queries_listed(hits[0]), fight.queries_read(hits[0]), "{command}");
+        }
+        let commands: Vec<&str> = r
+            .changes
+            .iter()
+            .filter_map(|c| match c {
+                Change::Behavior { values, .. } => Some(values),
+                _ => None,
+            })
+            .flatten()
+            .flat_map(|(k, v)| match (k.as_str(), v) {
+                ("tell_step", J::Str(s)) => vec![s.as_str()],
+                ("steps", J::Arr(xs)) => xs.iter().filter_map(J::as_str).collect(),
+                _ => Vec::new(),
+            })
+            .collect();
+        assert_eq!(commands, ["BasicAttack"; 3], "GetUp and Sleep travel to the height of the attack target when an attack plays them");
+    }
+
     #[test]
     fn feat_projectile_attack_refuses_a_slot_name_the_enemy_already_has() {
         let Some(mut rf) = romfs() else { return };
