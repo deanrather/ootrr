@@ -23,6 +23,7 @@ mod overhead;
 mod poe;
 mod projectile;
 mod retreat;
+mod selector_equalize;
 mod selector_row;
 mod skulltula;
 mod spike;
@@ -345,7 +346,7 @@ const SKULL_KID_STAY_IN_FIGHT_PARAMS: &[ParamDef] = &[
     ParamDef { key: "replacement_brain_verb", title: "Replacement Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "lost_sight_brain_verb", title: "Lost Sight Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "territory_outside_brain_verb", title: "Territory Outside Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes, choices: &[], note: "" },
-    ParamDef { key: "wait_sense_type", title: "Wait Target Search SenseType", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "wait_sense_type", title: "Wait Target Search SenseType", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "disable_hit_dodge", title: "Disable Hit-Dodge Vanish", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "enable_environmental_deaths", title: "Use Private Death Procedures", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
 ];
@@ -910,6 +911,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     flying_aggression::CARD,
     ground_field::CARD,
     selector_row::CARD,
+    selector_equalize::CARD,
     taunt_lure::CARD,
     donor_selector::CARD,
     turn::CARD,
@@ -988,7 +990,7 @@ pub fn category_of(id: &str) -> &'static str {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
         "Movement & Terrain"
-    } else if id == "feint" || id == "timed_action" || id == "selector_row" || id == "taunt_lure" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id == "weapon_vfx" || id == "retreat_on_hit" || id == "spike_arsenal" || id == "armos_tactics" || id == "no_reaction_actions" || id == "donor_selector" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
+    } else if id == "feint" || id == "timed_action" || id == "selector_row" || id == "selector_equalize" || id == "taunt_lure" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id == "weapon_vfx" || id == "retreat_on_hit" || id == "spike_arsenal" || id == "armos_tactics" || id == "no_reaction_actions" || id == "donor_selector" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
     } else if id.contains("boss") || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
         "Boss & Miniboss"
@@ -1152,6 +1154,7 @@ pub(super) fn apply(
         "flying_aggression" => flying_aggression::apply(base_pack, rf, n, st, at, values),
         "ground_field" => ground_field::apply(base_pack, rf, n, st, at, values),
         "selector_row" => selector_row::apply(base_pack, rf, n, st, at, values),
+        "selector_equalize" => selector_equalize::apply(base_pack, n, st, at, values),
         "weapon_vfx" => weapon_vfx::apply(base_pack, rf, n, st, at, values),
         "taunt_lure" => taunt_lure::apply(base_pack, rf, n, st, at, values),
         "donor_selector" => donor_selector::apply(base_pack, rf, n, st, at, values),
@@ -4233,7 +4236,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 105);
+        assert_eq!(all.len(), 106);
         assert_eq!(find("timed_action").unwrap().params.len(), 5);
         assert_eq!(category_of("timed_action"), "Combat & Attacks");
         assert_eq!(find("no_reaction_actions").unwrap().params.len(), 3);
@@ -4255,6 +4258,8 @@ mod tests {
         assert_eq!(find("armos_tactics").unwrap().params.len(), 12);
         assert_eq!(find("arrow_dodge").unwrap().params.len(), 3);
         assert_eq!(find("selector_row").unwrap().params.len(), 9);
+        assert_eq!(find("selector_equalize").unwrap().params.len(), 3);
+        assert_eq!(category_of("selector_equalize"), "Combat & Attacks");
         assert_eq!(find("taunt_lure").unwrap().params.len(), 9);
         assert_eq!(category_of("taunt_lure"), "Combat & Attacks");
         assert_eq!(find("element_immunity").unwrap().params.len(), 1);
