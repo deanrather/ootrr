@@ -495,14 +495,16 @@ export function field_el(f, terms = []) {
     return row(f, terms, box);
   }
   if (f.id === "battle_music") {
-    const need = !!(state.schema && effective(state.schema, state.vals).no_bottles_in_combat);
-    const box = h("input", { type: "checkbox", id: "f_battle_music", checked: need || cos.battle !== false, disabled: need, title: need ? "Kept on while No bottles in combat is on" : null });
+    const vals = state.schema ? effective(state.schema, state.vals) : {};
+    const need = !!(vals.no_bottles_in_combat || vals.mask_effects);
+    const why = `Kept on while ${vals.no_bottles_in_combat ? "No bottles in combat" : "Mask effects"} is on`;
+    const box = h("input", { type: "checkbox", id: "f_battle_music", checked: need || cos.battle !== false, disabled: need, title: need ? why : null });
     box.addEventListener("change", () => {
       if (need) return;
       cos.battle = box.checked;
       touch();
     });
-    return row(f, terms, box, need ? [h("div", { class: "why" }, "Kept on while No bottles in combat is on.")] : []);
+    return row(f, terms, box, need ? [h("div", { class: "why" }, `${why}.`)] : []);
   }
   if (f.id === "now_playing") {
     const box = h("input", { type: "checkbox", id: "f_now_playing", checked: cos.now_playing === true });

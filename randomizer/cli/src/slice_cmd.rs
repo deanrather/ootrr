@@ -115,8 +115,10 @@ pub fn generate(a: &[String]) -> Res<()> {
 
 fn check_cosmetics(seed: &SeedFile, cos: &Cosmetics) -> Res<()> {
     let l: Loaded = seed.settings()?;
-    if !cos.battle_music && l.settings.flag(ootrr_core::difficulty::NO_BOTTLES).unwrap_or(false) {
-        return Err(Error::Msg("Battle music: keep Battle music on while No bottles in combat is on, so ordinary fights know you are in combat.".into()));
+    if !cos.battle_music
+        && let Some(why) = ootrr_core::difficulty::battle_bgm::refusal(&l.settings)
+    {
+        return Err(Error::Msg(why.into()));
     }
     Ok(())
 }

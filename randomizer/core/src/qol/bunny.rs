@@ -31,7 +31,7 @@ use crate::ainb::build::Spec;
 use crate::ainb::{audit, Ainb, Plug};
 use crate::byml::{Byml, Node};
 use crate::error::{Error, Res};
-use crate::qol::{edit_zs, Have};
+use crate::qol::{edit_zs, mask_effects, Have};
 use crate::romfs::Romfs;
 use crate::sarc;
 use crate::staging::Out;
@@ -108,20 +108,12 @@ fn linked_or(seed: &str, cond: usize, inner: usize, off: f32) -> Spec<'_> {
 
 /// Adds the hood-scaled speed node as the next child after the move node.
 pub fn patch_graph(raw: &[u8], s: &Site) -> Res<Vec<u8>> {
-    let mut a: Ainb = Ainb::parse(raw)?;
-    if !a.find_els(MARK).is_empty() {
-        return Err(Error::Format("bunny hood: the graph is already patched"));
-    }
-    let mv: usize = match a.find_els(s.node).as_slice() {
-        [one] => *one,
-        _ => return Err(Error::Msg(format!("bunny hood: {} does not have exactly one {}", s.file, s.node))),
-    };
-    let (parent, plug): (usize, usize) = a.parent_of(mv)?;
-    if a.el_type(parent) != 3 {
-        return Err(Error::Msg(format!("bunny hood: {} no longer sits in a parallel", s.node)));
-    }
+    patch_graph_gated(raw, s, false)
+}
+
+fn scale(a: &mut Ainb, s: &Site) -> Res<(usize, usize)> {
     let seed = |n: &str| format!("ootrr bunny hood {} {n}", s.file);
-    let (s1, s2, s3, s4, s5, s6, s7, s8) = (seed("head"), seed("check"), seed("rate"), seed("limit"), seed("speed"), seed("mul"), seed("cap"), seed("set"));
+    let (s1, s2, s3, s4) = (seed("head"), seed("check"), seed("rate"), seed("limit"));
     let (s9, s10, s11, s12, s13) = (seed("worn"), seed("worn rate"), seed("worn limit"), seed("is child"), seed("form cap"));
     let head: usize = a.add_node(&Spec::query("QueryEquipmentUserGetStaticEquipmentGameActorLink", &s1).constant(0, "Slot", vec![0; 4]).out_ptr("Actor", LINK))?;
     let name: Vec<u8> = a.pool.add(MASK).to_le_bytes().to_vec();
@@ -142,6 +134,38 @@ pub fn patch_graph(raw: &[u8], s: &Site) -> Res<Vec<u8>> {
     let hood_limit: usize = a.add_node(&linked_or(&s4, check, form_cap, OPEN))?;
     let rate: usize = a.add_node(&linked_or(&s10, worn, hood_rate, 1.0))?;
     let limit: usize = a.add_node(&linked_or(&s11, worn, hood_limit, OPEN))?;
+    Ok((rate, limit))
+}
+
+fn calm_scale(a: &mut Ainb, s: &Site) -> Res<(usize, usize)> {
+    let prefix: String = format!("ootrr bunny hood {}", s.file);
+    let (s1, s2, s3, s4, s5) = (format!("{prefix} gate"), format!("{prefix} is child"), format!("{prefix} form cap"), format!("{prefix} rate"), format!("{prefix} limit"));
+    let worn: usize = mask_effects::add_mask_worn_check(a, MASK, &prefix)?;
+    let calm: usize = mask_effects::add_calm_gate(a, &prefix)?;
+    let gate: usize = a.add_node(&Spec::query(mask_effects::BOTH, &s1).linked(1, "ValueA", worn, 0).linked(1, "ValueB", calm, 0).out(1, "Result"))?;
+    let child: usize = a.add_node(&Spec::query(IS_CHILD, &s2).out(1, "IsChild"))?;
+    let form_cap: usize = a.add_node(&pick(&s3, child, s.cap, s.adult_cap))?;
+    let rate: usize = a.add_node(&pick(&s4, gate, RATE, 1.0))?;
+    let limit: usize = a.add_node(&linked_or(&s5, gate, form_cap, OPEN))?;
+    Ok((rate, limit))
+}
+
+pub fn patch_graph_gated(raw: &[u8], s: &Site, out_of_combat: bool) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    if !a.find_els(MARK).is_empty() {
+        return Err(Error::Format("bunny hood: the graph is already patched"));
+    }
+    let mv: usize = match a.find_els(s.node).as_slice() {
+        [one] => *one,
+        _ => return Err(Error::Msg(format!("bunny hood: {} does not have exactly one {}", s.file, s.node))),
+    };
+    let (parent, plug): (usize, usize) = a.parent_of(mv)?;
+    if a.el_type(parent) != 3 {
+        return Err(Error::Msg(format!("bunny hood: {} no longer sits in a parallel", s.node)));
+    }
+    let seed = |n: &str| format!("ootrr bunny hood {} {n}", s.file);
+    let (s5, s6, s7, s8) = (seed("speed"), seed("mul"), seed("cap"), seed("set"));
+    let (rate, limit): (usize, usize) = if out_of_combat { calm_scale(&mut a, s)? } else { scale(&mut a, s)? };
     let speed: usize = a.add_node(&Spec::query("QueryPhysicsCctGetForwardSpeedMps", &s5).out(2, "SpeedMps"))?;
     let mul: usize = a.add_node(&Spec::query("QueryMathMulF32", &s6).linked(2, "InputA", speed, 0).linked(2, "InputB", rate, 0).out(2, "Result"))?;
     let cap: usize = a.add_node(&Spec::query("QueryMathF32Min2", &s7).linked(2, "a", mul, 0).linked(2, "b", limit, 0).out(2, "F32"))?;
@@ -162,10 +186,14 @@ pub fn patch_graph(raw: &[u8], s: &Site) -> Res<Vec<u8>> {
 }
 
 pub fn patch_pack(raw: &[u8], m: Mode) -> Res<Vec<u8>> {
+    patch_pack_gated(raw, m, false)
+}
+
+pub fn patch_pack_gated(raw: &[u8], m: Mode, out_of_combat: bool) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     for s in sites(m) {
         let g: Vec<u8> = sarc::get(&es, s.file).ok_or(Error::Msg(format!("bunny hood: the player pack has no {}", s.file)))?.data.clone();
-        sarc::set(&mut es, s.file, patch_graph(&g, &s)?);
+        sarc::set(&mut es, s.file, patch_graph_gated(&g, &s, out_of_combat)?);
     }
     sarc::write(&es)
 }
@@ -180,11 +208,15 @@ pub fn heap_of(y: &Byml, actor: &str) -> Option<i32> {
 
 /// Grows the heap of every player actor in PACKS.
 pub fn grow_heap(raw: &[u8]) -> Res<Vec<u8>> {
+    grow_heap_by(raw, HEAP_EXTRA)
+}
+
+pub fn grow_heap_by(raw: &[u8], extra: i32) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     let mut want: Vec<(&str, i32)> = Vec::new();
     for (_, actor) in PACKS {
         let old: i32 = heap_of(&y, actor).ok_or(Error::Msg(format!("bunny hood: the actor table has no {actor} heap size")))?;
-        let new: i32 = old.checked_add(HEAP_EXTRA).ok_or(Error::Format("bunny hood: the heap size does not fit"))?;
+        let new: i32 = old.checked_add(extra).ok_or(Error::Format("bunny hood: the heap size does not fit"))?;
         let rows: &mut Vec<Node> = y.root.as_arr_mut().ok_or(Error::Format("bunny hood: the actor table is not a row list"))?;
         let row: &mut Node = rows.iter_mut().find(|r| crate::pickup_pack::rows::id(r) == Some(actor)).ok_or(Error::Msg(format!("bunny hood: no {actor} row")))?;
         let v: Node = match row.get(crate::pickup_pack::rows::HEAP) {
@@ -203,14 +235,19 @@ pub fn grow_heap(raw: &[u8]) -> Res<Vec<u8>> {
 }
 
 pub fn stage(rf: &mut Romfs, m: Mode, have: Have) -> Res<Vec<Out>> {
+    stage_gated(rf, m, false, have)
+}
+
+pub fn stage_gated(rf: &mut Romfs, m: Mode, out_of_combat: bool, have: Have) -> Res<Vec<Out>> {
     if m == Mode::Off {
         return Ok(Vec::new());
     }
+    let extra: i32 = if out_of_combat { mask_effects::HEAP_EXTRA } else { HEAP_EXTRA };
     let mut outs: Vec<Out> = Vec::new();
     for (file, _) in PACKS {
-        outs.push(edit_zs(rf, have, file, |raw| patch_pack(raw, m))?);
+        outs.push(edit_zs(rf, have, file, |raw| patch_pack_gated(raw, m, out_of_combat))?);
     }
-    outs.push(edit_zs(rf, have, ACTOR_INFO, grow_heap)?);
+    outs.push(edit_zs(rf, have, ACTOR_INFO, |raw| grow_heap_by(raw, extra))?);
     Ok(outs)
 }
 

@@ -197,8 +197,10 @@ pub fn pack_zip(root: &std::path::Path, load: &std::path::Path, name: &str, zip_
 }
 
 pub fn check_battle_music(cos: &Cosmetics, s: &ootrr_core::settings::Settings) -> Hr<()> {
-    if !cos.battle_music && s.flag(ootrr_core::difficulty::NO_BOTTLES).unwrap_or(false) {
-        return Err(refuse("Battle music: keep Battle music on while No bottles in combat is on, so ordinary fights know you are in combat."));
+    if !cos.battle_music
+        && let Some(why) = ootrr_core::difficulty::battle_bgm::refusal(s)
+    {
+        return Err(refuse(why));
     }
     Ok(())
 }

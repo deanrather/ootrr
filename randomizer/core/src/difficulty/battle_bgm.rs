@@ -1,9 +1,12 @@
 use crate::byml::{Byml, Node};
+use crate::difficulty::NO_BOTTLES;
 use crate::error::{Error, Res};
 use crate::pickup_pack::sizes;
+use crate::qol::mask_effects::SETTING as MASKS;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
+use crate::settings::Settings;
 
 pub const DIR: &str = "Component/BattlePresentationParam/";
 pub const ACTOR_DIR: &str = "Actor/";
@@ -16,6 +19,13 @@ pub const THEME: &str = "BGM_EnemyBattle";
 pub const MAX_DEPTH: usize = 8;
 pub const OWN: &str = "Ootrr";
 pub const SIZE_FROM: &str = "Pack/Actor/Enemy_Leever.pack.zs";
+
+pub const REFUSE_BOTTLES: &str = "Battle music: keep Battle music on while No bottles in combat is on, so ordinary fights know you are in combat.";
+pub const REFUSE_MASKS: &str = "Battle music: keep Battle music on while Mask effects is on, so ordinary fights know you are in combat.";
+
+pub fn refusal(s: &Settings) -> Option<&'static str> {
+    [(NO_BOTTLES, REFUSE_BOTTLES), (MASKS, REFUSE_MASKS)].into_iter().find(|(id, _)| s.flag(id).unwrap_or(false)).map(|(_, why)| why)
+}
 
 pub fn own(name: &str) -> String {
     match name.strip_prefix(DIR) {

@@ -1018,7 +1018,7 @@ pub fn build_data_held_with(
             crate::difficulty::bowling::size(&mut rf, t)?;
         }
     }
-    if p.difficulty.no_bottles {
+    if p.difficulty.battle_music() {
         if rst.is_none() {
             rst = Some(rsizetable::load(&mut rf)?);
         }

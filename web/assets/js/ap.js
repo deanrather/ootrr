@@ -243,7 +243,7 @@ async function build() {
       hud_icon: state.cosmetic.icon !== false,
       flair: state.cosmetic.flair === true,
       ...music_request(state.cosmetic),
-      battle_music: effective(state.schema, state.vals).no_bottles_in_combat ? true : state.cosmetic.battle !== false,
+      battle_music: effective(state.schema, state.vals).no_bottles_in_combat || effective(state.schema, state.vals).mask_effects ? true : state.cosmetic.battle !== false,
       fanfares: state.cosmetic.fanfares !== false,
       sfx: state.cosmetic.sfx,
       ...color_request(state.cosmetic),

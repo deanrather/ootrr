@@ -9,6 +9,7 @@ pub mod gear_cycle;
 pub mod item_button;
 pub mod hook_probe;
 pub mod low_health;
+pub mod mask_effects;
 pub mod night_skulls;
 pub mod scarecrow;
 pub mod skull_kid_session;
@@ -67,6 +68,7 @@ pub struct Opts {
     pub dampe_day: bool,
     pub gear_cycle: bool,
     pub low_health: bool,
+    pub mask_effects: bool,
     pub enemy_health_bars: crate::enemy_health_bars::Mode,
 }
 
@@ -78,7 +80,7 @@ impl Opts {
     }
 
     pub fn any(&self) -> bool {
-        self.skip != Skip::Off || self.anju || self.poe || self.navi != navi_return::Mode::Off || self.bunny != bunny::Mode::Off || self.big_chests || self.blocks || self.owls || self.low_health || self.dampe_day
+        self.skip != Skip::Off || self.anju || self.poe || self.navi != navi_return::Mode::Off || self.bunny != bunny::Mode::Off || self.big_chests || self.blocks || self.owls || self.low_health || self.dampe_day || self.mask_effects
     }
 
     pub fn logic(&self) -> Vec<(&'static str, &'static str)> {
@@ -123,6 +125,7 @@ impl Opts {
             navi_return::Mode::Everywhere => out.push(navi_return::NOTE_EVERYWHERE.to_string()),
         }
         match self.bunny {
+            m if self.mask_effects => out.push(mask_effects::note(m).to_string()),
             bunny::Mode::Off => {}
             bunny::Mode::Speed => out.push(bunny::NOTE_SPEED.to_string()),
             bunny::Mode::Jump => out.push(bunny::NOTE_JUMP.to_string()),
@@ -210,6 +213,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let dampe_day: bool = flag(dampe_day::SETTING);
     let gear_cycle: bool = true;
     let low_health: bool = flag(low_health::SETTING);
+    let mask_effects: bool = flag(mask_effects::SETTING);
     let enemy_health_bars: crate::enemy_health_bars::Mode = crate::enemy_health_bars::read(s, bad);
     let navi: navi_return::Mode = match s.text(NAVI) {
         Ok("off") => navi_return::Mode::Off,
@@ -237,7 +241,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             bunny::Mode::Off
         }
     };
-    Opts { skip, anju, poe, navi, homes: navi_return::Homes::default(), bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, dampe_day, gear_cycle, low_health, enemy_health_bars }
+    Opts { skip, anju, poe, navi, homes: navi_return::Homes::default(), bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, dampe_day, gear_cycle, low_health, mask_effects, enemy_health_bars }
 }
 
 pub fn settings() -> Vec<crate::settings::Setting> {
@@ -254,6 +258,7 @@ pub fn settings() -> Vec<crate::settings::Setting> {
         Setting::toggle(dampe_day::NUM, dampe_day::SETTING, "world", "Dampé's Tour by Day", false)
             .tip("Dampé runs his Heart-Pounding Gravedigging Tour by day as well as by night."),
         crate::enemy_health_bars::setting(),
+        mask_effects::setting(),
     ]
 }
 
@@ -306,7 +311,8 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
         outs.push(poe::stage(rf, have)?);
     }
     outs.extend(navi_return::stage_to(rf, o.navi, &o.homes, have)?);
-    outs.extend(bunny::stage(rf, o.bunny, have)?);
+    let hood: bunny::Mode = if o.mask_effects { mask_effects::hood(o.bunny) } else { o.bunny };
+    outs.extend(bunny::stage_gated(rf, hood, o.mask_effects, have)?);
     if o.big_chests {
         outs.extend(chest_anim::stage(rf, have)?);
     }
