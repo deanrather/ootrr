@@ -42,6 +42,8 @@ const CONTROLLERS: &str = "ControllerSensorNamePathAry";
 const S32: usize = 0;
 const BOOL: usize = 1;
 const F32: usize = 2;
+const SHIELDS: [&str; 2] = ["Weapon_Shield_Hylian", "Weapon_Shield_Mirror"];
+const GUARD: &str = "BadConditionAttackGuard";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Target {
@@ -85,7 +87,7 @@ pub const TARGETS: [Target; 8] = [
 ];
 
 pub fn sources() -> Vec<String> {
-    TARGETS.iter().map(|t| pk::pack_of(t.actor)).chain([GLOBAL.to_string()]).collect()
+    TARGETS.iter().map(|t| t.actor).chain(SHIELDS).map(pk::pack_of).chain([GLOBAL.to_string()]).collect()
 }
 
 pub fn is_shape(path: &str) -> bool {
@@ -372,12 +374,50 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
     Ok(m)
 }
 
+fn shield_file(actor: &str) -> String {
+    format!("Component/ShieldParam/{actor}.game__component__ShieldParam.bgyml")
+}
+
+fn conduct(raw: &[u8], who: &str) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let miss = || E::Msg(format!("electric shock: {who} has no electric guard"));
+    let Some(Node::Hash(rows)) = y.root.get_mut(GUARD) else {
+        return Err(miss());
+    };
+    let (_, guard): &mut (u32, Node) = rows.iter_mut().find(|(h, _)| *h == ELECTRIC).ok_or_else(miss)?;
+    if *guard != Node::Bool(true) {
+        return Err(miss());
+    }
+    *guard = Node::Bool(false);
+    y.write()
+}
+
+fn stage_shields(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, m: &mut Made) -> Res<()> {
+    for actor in SHIELDS {
+        let path: String = pk::pack_of(actor);
+        let (raw, id): (Vec<u8>, u32) = pk::current(rf, have, &path)?;
+        let mut es: Vec<Entry> = sarc::parse(&raw)?;
+        let file: String = shield_file(actor);
+        let e: &mut Entry = es.iter_mut().find(|e| e.name == file).ok_or_else(|| E::Msg(format!("electric shock: the pack of {actor} has no {file}")))?;
+        e.data = conduct(&e.data, actor)?;
+        let out: Vec<u8> = sarc::write(&es)?;
+        m.outs.push(Out { path, z: zs::compress_raw(&out, Some(id))?, old: raw.len(), new: out.len() });
+    }
+    Ok(())
+}
+
 pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, only: Option<&BS<String>>, actors: &mut BM<String, ManifestActor>) -> Res<usize> {
     let targets: Vec<&'static Target> = chosen(only);
     if targets.is_empty() {
         return Ok(0);
     }
-    let n: usize = pk::write_staged(rf, pack, rst, "electric shock: no size table", |rf, have, t| stage(rf, have, t, &targets))?;
+    let n: usize = pk::write_staged(rf, pack, rst, "electric shock: no size table", |rf, have, t| {
+        let mut m: Made = stage(rf, have, t, &targets)?;
+        if only.is_none() {
+            stage_shields(rf, have, &mut m)?;
+        }
+        Ok(m)
+    })?;
     for t in targets {
         let a: &mut ManifestActor = actors.entry(t.actor.to_string()).or_insert_with(|| ManifestActor { base: t.actor.to_string(), in_place: true, layers: Vec::new() });
         if !a.layers.iter().any(|l| l == LAYER) {
@@ -489,6 +529,7 @@ mod tests {
         }
         assert_eq!(moved, ["Enemy_Tailpasaran", "Enemy_Biri", "Enemy_Bari"]);
         write(&mut rf, &pack, &mut rst, None, &mut actors).unwrap();
+        assert!(SHIELDS.iter().all(|a| !actors.contains_key(*a) && work.join(pk::pack_of(a)).is_file()));
         let global: Vec<Entry> = own(&mut rf, GLOBAL);
         for t in &TARGETS {
             assert_loads_the_shock(&own(&mut rf, &pk::pack_of(t.actor)), &global, t.actor, t.family);
@@ -677,7 +718,7 @@ mod tests {
         }
         let mut t: Rst = rsizetable::load(&mut rf).unwrap();
         pk::sized(&mut rf, &mut t, &m).unwrap();
-        for path in sources() {
+        for path in TARGETS.iter().map(|t| pk::pack_of(t.actor)).chain([GLOBAL.to_string()]) {
             assert!(t.get(&path).unwrap() > old.get(&path).unwrap(), "{path}");
             let before: Vec<Entry> = entries(&mut rf, &path);
             for e in staged(&mut rf, &m, &path) {
@@ -730,10 +771,57 @@ mod tests {
         assert!(seen > 0);
     }
 
+    fn guards(es: &[Entry], actor: &str) -> Vec<(u32, Node)> {
+        match Byml::parse(&sarc::get(es, &shield_file(actor)).unwrap().data).unwrap().root.get(GUARD) {
+            Some(Node::Hash(rows)) => rows.clone(),
+            other => panic!("{actor} {other:?}"),
+        }
+    }
+
+    #[test]
+    fn feat_metal_shields_do_not_guard_electric_shock_and_deku_shield_still_does() {
+        let Some(mut rf) = game() else { return };
+        let mut m: Made = Made::default();
+        stage_shields(&mut rf, &none, &mut m).unwrap();
+        let paths: Vec<&str> = m.outs.iter().map(|o| o.path.as_str()).collect();
+        assert_eq!(paths, ["Pack/Actor/Weapon_Shield_Hylian.pack.zs", "Pack/Actor/Weapon_Shield_Mirror.pack.zs"]);
+        for actor in SHIELDS {
+            let old: Vec<Entry> = entries(&mut rf, &pk::pack_of(actor));
+            let new: Vec<Entry> = staged(&mut rf, &m, &pk::pack_of(actor));
+            let mut want: Vec<(u32, Node)> = guards(&old, actor);
+            let row: &mut (u32, Node) = want.iter_mut().find(|r| r.0 == ELECTRIC).unwrap();
+            assert_eq!(row.1, Node::Bool(true), "{actor}");
+            row.1 = Node::Bool(false);
+            assert_eq!(guards(&new, actor), want, "{actor}");
+            assert_eq!(new.len(), old.len(), "{actor}");
+            let file: String = shield_file(actor);
+            for (a, b) in old.iter().zip(&new) {
+                assert_eq!((&a.name, a.data.len()), (&b.name, b.data.len()), "{actor}");
+                let changed: Vec<(u8, u8)> = a.data.iter().zip(&b.data).filter(|(x, y)| x != y).map(|(x, y)| (*x, *y)).collect();
+                let expected: Vec<(u8, u8)> = if a.name == file { vec![(1, 0)] } else { Vec::new() };
+                assert_eq!(changed, expected, "{actor} {}", a.name);
+            }
+            let once: &[u8] = &sarc::get(&new, &file).unwrap().data;
+            assert!(conduct(once, actor).is_err(), "{actor}");
+        }
+        let deku: &str = "Weapon_Shield_Deku";
+        assert!(guards(&entries(&mut rf, &pk::pack_of(deku)), deku).contains(&(ELECTRIC, Node::Bool(true))));
+    }
+
+    #[test]
+    fn a_shield_without_a_true_electric_guard_is_refused() {
+        let file = |rows: Vec<(u32, Node)>| bytes(Node::Map(vec![k(GUARD, Node::Hash(rows))])).unwrap();
+        assert!(conduct(&file(vec![(1, Node::Bool(true)), (ELECTRIC, Node::Bool(true))]), "x").is_ok());
+        for bad in [file(vec![(1, Node::Bool(true))]), file(vec![(ELECTRIC, Node::I32(1))]), bytes(Node::Map(vec![k("Other", Node::Bool(true))])).unwrap()] {
+            assert!(conduct(&bad, "x").unwrap_err().to_string().contains("x has no electric guard"));
+        }
+    }
+
     #[test]
     fn the_sources_name_every_pack_the_build_reads() {
         let s: Vec<String> = sources();
-        assert_eq!(s.len(), 9);
+        assert_eq!(s.len(), 11);
+        assert!(SHIELDS.iter().all(|a| s.contains(&pk::pack_of(a))));
         assert!(TARGETS.iter().all(|t| s.contains(&pk::pack_of(t.actor))) && s.contains(&GLOBAL.to_string()));
         assert!(is_shape(&shape_file("Enemy_Biri")) && !is_shape("Phive/ShapeParam/Enemy_Biri_Atk_Body.phive__ShapeParam.bgyml"));
         assert_eq!(murmur3_32(SENSOR.as_bytes(), 0), 3317227756);

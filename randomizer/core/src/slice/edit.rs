@@ -2462,4 +2462,46 @@ mod tests {
             let _ = std::fs::remove_dir_all(&load);
         }
     }
+
+    #[test]
+    fn feat_metal_shields_conduct_in_a_seed_build_with_and_without_ageless_shields() {
+        use crate::ageless::{equip::FOR_ADULT, DEKU_SHIELD, HYLIAN_SHIELD};
+        use crate::byml::Byml;
+        use crate::custom_enemies::electric_shock::ELECTRIC;
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        for ageless in [true, false] {
+            let mut s: crate::settings::Settings = crate::settings::Settings::default();
+            for id in [HYLIAN_SHIELD, DEKU_SHIELD] {
+                s.set(id, crate::settings::Value::Bool(ageless)).unwrap();
+            }
+            let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "metal shields", &crate::slice::generate::GenOpts::default()).unwrap();
+            let load: PB = std::env::temp_dir().join(format!("ootrr-metal-shields-{ageless}"));
+            let _ = std::fs::remove_dir_all(&load);
+            let b: Built = build_for(&g.seed_file, &root, &load, "shields", Host::Longshot).unwrap();
+            let mut param = |from: Option<&PB>, actor: &str| -> Byml {
+                let p: String = format!("Pack/Actor/{actor}.pack.zs");
+                let z: Vec<u8> = from.map(|r| r.join("romfs").join(&p)).filter(|f| f.is_file()).map_or_else(|| rf.read(&p).unwrap(), |f| std::fs::read(f).unwrap());
+                let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
+                Byml::parse(&crate::sarc::get(&es, &format!("Component/ShieldParam/{actor}.game__component__ShieldParam.bgyml")).unwrap().data).unwrap()
+            };
+            for (actor, strips) in [("Weapon_Shield_Hylian", ageless), ("Weapon_Shield_Mirror", false)] {
+                let mut want: Byml = param(None, actor);
+                let Some(Node::Hash(rows)) = want.root.get_mut("BadConditionAttackGuard") else { panic!("{actor}") };
+                rows.iter_mut().find(|r| r.0 == ELECTRIC).unwrap().1 = Node::Bool(false);
+                if strips {
+                    want.root.get_mut("SubType").and_then(Node::as_arr_mut).unwrap().retain(|x| *x != Node::U32(FOR_ADULT));
+                }
+                assert_eq!(param(Some(&b.root), actor), want, "{actor} with ageless shields {ageless}");
+            }
+            let deku: Byml = param(Some(&b.root), "Weapon_Shield_Deku");
+            let stock: Byml = param(None, "Weapon_Shield_Deku");
+            assert_eq!(deku.root.get("BadConditionAttackGuard"), stock.root.get("BadConditionAttackGuard"));
+            assert_eq!(deku == stock, !ageless);
+            let _ = std::fs::remove_dir_all(&load);
+        }
+    }
 }

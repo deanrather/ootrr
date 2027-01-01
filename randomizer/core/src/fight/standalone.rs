@@ -1099,7 +1099,9 @@ mod tests {
             let want: Vec<&str> = vec!["Enemy_Biri", "Enemy_Tentacle_Blue", "Enemy_Tentacle_Green", "Enemy_Tentacle_Red"];
             assert_eq!(with, want);
             assert!(built.root.join("romfs").join(ce::leevers::GLOBAL).is_file());
-            assert!(!built.root.join("romfs").join(pk::pack_of("Enemy_DungeonBoss_Barinade")).is_file());
+            for left_out in ["Enemy_DungeonBoss_Barinade", "Weapon_Shield_Hylian", "Weapon_Shield_Mirror"] {
+                assert!(!built.root.join("romfs").join(pk::pack_of(left_out)).is_file(), "{left_out}");
+            }
             let _ = fs::remove_dir_all(&load);
         }
     }
