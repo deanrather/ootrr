@@ -1,21 +1,22 @@
 use crate::ageless::utility::selector;
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::graft::clone_leaf;
-use crate::ainb::{audit, Ainb};
+use crate::ainb::{audit, Ainb, Plug};
 use crate::difficulty::battle_bgm::THEME;
 use crate::difficulty::flows::{BOSS_FLAG, MINIBOSS_BGM};
 use crate::error::{Error as E, Res};
-use crate::qol::bunny::{Mode, WORN};
+use crate::qol::bunny::{Mode, ADULT_SCALE, IS_CHILD, OPEN, WORN};
 use crate::sarc;
 use crate::settings::Setting;
 
 pub const NUM: u16 = 774;
 pub const SETTING: &str = "mask_effects";
 pub const LABEL: &str = "Mask effects";
-pub const TIP: &str = "Wearing a mask grants a unique ability. Bunny Hood: run faster out of combat. Goron Mask: keep rolling while you run.";
+pub const TIP: &str = "Wearing a mask grants a unique ability. Bunny Hood: run faster out of combat. Goron Mask: keep rolling while you run. Zora Mask: swim faster.";
 pub const NOTE_SPEED: &str = "Wearing the Bunny Hood out of combat makes Link run 1.5 times as fast. Leevers and Moblins now start the battle music.";
 pub const NOTE_JUMP: &str = "Wearing the Bunny Hood out of combat makes Link run 1.5 times as fast and jump 1.5 times as far. Leevers and Moblins now start the battle music.";
 pub const NOTE_ROLL: &str = "Wearing the Goron Mask makes Link keep rolling while he runs.";
+pub const NOTE_SWIM: &str = "Wearing the Zora Mask makes Link swim and dive up to 1.75 times as fast.";
 pub const HEAP_EXTRA: i32 = 0x40000;
 
 pub const GORON: &str = "Armor_Child_Mask_Goron";
@@ -31,6 +32,15 @@ pub const SPEED_MIN: f32 = 2.5;
 pub const LESS: &str = "QueryMathLessF32";
 pub const WALL: &str = "QueryPhysicsCctCheckWallHit";
 pub const WALL_ANGLE: f32 = 70.0;
+
+pub const ZORA: &str = "Armor_Child_Mask_Zora";
+pub const SWIM: &str = "AI/Player.action.swim.module.ainb";
+pub const SWIM_RATE: f32 = 1.75;
+pub const STROKES: [(&str, f32); 3] = [("ExecutePlayerSwimMove", 3.3), ("ExecutePlayerSwimDash", 5.0), ("ExecutePlayerSwimDive", 3.0)];
+pub const SET_SPEED: &str = "ExecutePhysicsCctSetForwardSpeedMps";
+pub const MUL: &str = "QueryMathMulF32";
+pub const MIN: &str = "QueryMathF32Min2";
+pub const SELECT: &str = "QuerySelectF32ByBool";
 
 pub const HEAD: &str = "QueryEquipmentUserGetStaticEquipmentGameActorLink";
 pub const IS_ACTOR: &str = "QueryCheckActorFileName";
@@ -128,7 +138,20 @@ fn add_roll_gate(a: &mut Ainb, seed_prefix: &str) -> Res<usize> {
     join(a, BOTH, &format!("{seed_prefix} gate"), worn, free)
 }
 
-fn branch(a: &Ainb, top: usize, name: &str, verb: i32) -> Res<(usize, usize)> {
+fn checked(a: &Ainb, who: &str) -> Res<Vec<u8>> {
+    let bad: Vec<String> = audit(a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("{who}: {}", bad.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params || back.ins != a.ins || back.outs != a.outs || back.qids != a.qids {
+        return Err(E::Msg(format!("{who}: the written graph does not read back")));
+    }
+    Ok(out)
+}
+
+fn branch(a: &Ainb,top: usize, name: &str, verb: i32) -> Res<(usize, usize)> {
     let b: usize = a.params[top].pl[2][1] as usize;
     let at: usize = a.params[top].group(2).iter().position(|p| a.pool.get(p.b) == Some(name)).ok_or_else(|| E::Msg(format!("goron mask: {WALK_SCHEDULER} has no {name} branch")))?;
     let el: usize = a.params[top].plugs[b + at].a as usize;
@@ -151,22 +174,75 @@ pub fn roll_graph(raw: &[u8]) -> Res<Vec<u8>> {
     let roll: usize = clone_leaf(&mut a, manual, &format!("{prefix} roll"))?;
     let pick: usize = selector(&mut a, &format!("{prefix} pick"), gate, roll, walk)?;
     a.params[top].plugs[plug].a = pick as u32;
-    let bad: Vec<String> = audit(&a);
-    if !bad.is_empty() {
-        return Err(E::Msg(format!("goron mask: {}", bad.join("; "))));
-    }
-    let out: Vec<u8> = a.write()?;
-    let back: Ainb = Ainb::parse(&out)?;
-    if back.write()? != out || back.params != a.params || back.ins != a.ins || back.outs != a.outs || back.qids != a.qids {
-        return Err(E::Format("goron mask: the written graph does not read back"));
-    }
-    Ok(out)
+    checked(&a, "goron mask")
 }
 
 pub fn roll_pack(raw: &[u8]) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let g: Vec<u8> = roll_graph(&sarc::get(&es, WALK_SCHEDULER).ok_or(E::Format("goron mask: the player pack has no walk scheduler"))?.data)?;
     sarc::set(&mut es, WALK_SCHEDULER, g);
+    sarc::write(&es)
+}
+
+fn stroke(a: &Ainb, name: &str) -> Res<(usize, usize)> {
+    let node: usize = match a.find_els(name).as_slice() {
+        [one] => *one,
+        _ => return Err(E::Msg(format!("zora mask: {SWIM} does not have exactly one {name}"))),
+    };
+    let (parent, plug): (usize, usize) = a.parent_of(node)?;
+    if a.el_type(parent) != 3 {
+        return Err(E::Msg(format!("zora mask: {name} no longer sits in a parallel")));
+    }
+    Ok((parent, plug))
+}
+
+pub fn swim_graph(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    if !a.find_els(SET_SPEED).is_empty() {
+        return Err(E::Format("zora mask: the graph already sets the swim speed"));
+    }
+    let prefix: &str = "ootrr zora mask";
+    let worn: usize = add_mask_worn_check(&mut a, ZORA, prefix)?;
+    let child: usize = a.add_node(&Spec::query(IS_CHILD, &format!("{prefix} is child")).out(BOOL, "IsChild"))?;
+    let rate: usize = a.add_node(
+        &Spec::query(SELECT, &format!("{prefix} rate"))
+            .linked(BOOL, "Bool", worn, 0)
+            .constant(F32, "A", SWIM_RATE.to_le_bytes().to_vec())
+            .constant(F32, "B", 1f32.to_le_bytes().to_vec())
+            .out(F32, "F32"),
+    )?;
+    let speed: usize = a.add_node(&Spec::query(SPEED, &format!("{prefix} speed")).out(F32, "SpeedMps"))?;
+    let fast: usize = a.add_node(&Spec::query(MUL, &format!("{prefix} fast")).linked(F32, "InputA", speed, 0).linked(F32, "InputB", rate, 0).out(F32, "Result"))?;
+    for (name, max) in STROKES {
+        let (parent, plug): (usize, usize) = stroke(&a, name)?;
+        let top: f32 = max * SWIM_RATE;
+        let form: usize = a.add_node(
+            &Spec::query(SELECT, &format!("{prefix} {name} form cap"))
+                .linked(BOOL, "Bool", child, 0)
+                .constant(F32, "A", top.to_le_bytes().to_vec())
+                .constant(F32, "B", (top * ADULT_SCALE).to_le_bytes().to_vec())
+                .out(F32, "F32"),
+        )?;
+        let limit: usize = a.add_node(
+            &Spec::query(SELECT, &format!("{prefix} {name} limit"))
+                .linked(BOOL, "Bool", worn, 0)
+                .linked(F32, "A", form, 0)
+                .constant(F32, "B", OPEN.to_le_bytes().to_vec())
+                .out(F32, "F32"),
+        )?;
+        let cap: usize = a.add_node(&Spec::query(MIN, &format!("{prefix} {name} cap")).linked(F32, "a", fast, 0).linked(F32, "b", limit, 0).out(F32, "F32"))?;
+        let set: usize = a.add_node(&Spec::node(SET_SPEED, &format!("{prefix} {name} set")).linked(F32, "SpeedMps", cap, 0))?;
+        let b: usize = a.params[parent].pl[2][1] as usize;
+        let label: u32 = a.params[parent].plugs[plug].b;
+        a.params[parent].add_plug(2, plug - b + 1, Plug { a: set as u32, b: label, extra: Vec::new() })?;
+    }
+    checked(&a, "zora mask")
+}
+
+pub fn swim_pack(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
+    let g: Vec<u8> = swim_graph(&sarc::get(&es, SWIM).ok_or(E::Format("zora mask: the player pack has no swim graph"))?.data)?;
+    sarc::set(&mut es, SWIM, g);
     sarc::write(&es)
 }
 
@@ -219,6 +295,8 @@ mod tests {
         assert!(o.mask_effects && o.any());
         assert!(o.notes().contains(&NOTE_SPEED.to_string()));
         assert!(o.notes().contains(&NOTE_ROLL.to_string()));
+        assert!(o.notes().contains(&NOTE_SWIM.to_string()));
+        assert!(NOTE_SWIM.contains(&format!("{SWIM_RATE} times")));
         let d: difficulty::Opts = difficulty::read(&on, &mut bad);
         assert!(d.battle_bgm && d.packs() && !d.no_bottles);
         assert!(bad.is_empty());
@@ -336,6 +414,70 @@ mod tests {
             let after: [u32; 2] = [path, WALK_SCHEDULER].map(|p| t.get(p).unwrap());
             assert!(after[0] > before[0] && after[1] > before[1], "{actor} {before:?} {after:?}");
         }
+    }
+
+    #[test]
+    fn the_zora_mask_speeds_up_every_swim_stroke_while_worn() {
+        let Some(mut rf) = game() else { return };
+        let o: qol::Opts = qol::Opts { mask_effects: true, gear_cycle: true, low_health: true, ..qol::Opts::default() };
+        let outs: Vec<Out> = qol::stage(&mut rf, &o, &|_: &str| None).unwrap();
+        let plain: qol::Opts = qol::Opts { gear_cycle: true, low_health: true, bunny: Mode::Jump, ..qol::Opts::default() };
+        let off: Vec<Out> = qol::stage(&mut rf, &plain, &|_: &str| None).unwrap();
+        let mut copies: Vec<Vec<u8>> = Vec::new();
+        for (path, actor) in bunny::PACKS {
+            let hits: Vec<&Out> = outs.iter().filter(|x| x.path == path).collect();
+            assert_eq!(hits.len(), 1, "{path} is staged once");
+            let raw: Vec<u8> = rf.read_zs(path).unwrap();
+            let vanilla: Vec<u8> = sarc::get(&sarc::parse(&raw).unwrap(), SWIM).unwrap().data.clone();
+            let without: Vec<Entry> = sarc::parse(&rf.zs.decompress(&off.iter().find(|x| x.path == path).unwrap().z).unwrap()).unwrap();
+            assert_eq!(sarc::get(&without, SWIM).unwrap().data, vanilla, "{actor} without the setting");
+            let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&hits[0].z).unwrap()).unwrap();
+            let data: Vec<u8> = sarc::get(&es, SWIM).unwrap().data.clone();
+            let a: Ainb = Ainb::parse(&data).unwrap();
+            let v: Ainb = Ainb::parse(&vanilla).unwrap();
+            assert!(audit(&a).is_empty(), "{actor}");
+            assert_eq!(a.write().unwrap(), data, "{actor} round trip");
+            assert!(v.find_els(SET_SPEED).is_empty());
+            assert_eq!([SET_SPEED, IS_ACTOR, GET_BOOL, SPEED, MUL, MIN, SELECT].map(|n| a.find_els(n).len() - v.find_els(n).len()), [3, 1, 1, 1, 1, 3, 7], "{actor}");
+
+            let mut parents: Vec<usize> = Vec::new();
+            for (name, max) in STROKES {
+                let node: usize = a.find_els(name)[0];
+                let (parent, at): (usize, usize) = a.parent_of(node).unwrap();
+                assert_eq!(a.parent_of(node).unwrap().0, v.parent_of(v.find_els(name)[0]).unwrap().0, "{name}");
+                assert_eq!(a.params[parent].group(2).len(), 3, "{name}");
+                let set: usize = a.params[parent].plugs[at + 1].a as usize;
+                assert_eq!(a.el_name(set), SET_SPEED, "the speed is set right after {name}");
+                let cap: usize = number(&a, set, "SpeedMps").0 as usize;
+                let (fast, limit): (usize, usize) = (number(&a, cap, "a").0 as usize, number(&a, cap, "b").0 as usize);
+                assert_eq!([cap, fast, limit].map(|i| a.el_name(i)), [MIN, MUL, SELECT]);
+                let rate: usize = number(&a, fast, "InputB").0 as usize;
+                assert_eq!(a.el_name(number(&a, fast, "InputA").0 as usize), SPEED);
+                assert_eq!((number(&a, rate, "A"), number(&a, rate, "B")), ((-1, SWIM_RATE), (-1, 1.0)));
+                assert_eq!(number(&a, limit, "B"), (-1, OPEN));
+                let form: usize = number(&a, limit, "A").0 as usize;
+                assert_eq!(a.el_name(source(&a, form, "Bool")), IS_CHILD);
+                assert_eq!((number(&a, form, "A"), number(&a, form, "B")), ((-1, max * SWIM_RATE), (-1, max * SWIM_RATE * ADULT_SCALE)));
+                let worn: usize = source(&a, rate, "Bool");
+                assert_eq!(source(&a, limit, "Bool"), worn, "{name}");
+                assert_eq!(a.el_name(worn), BOTH);
+                assert_eq!(a.in_str(source(&a, worn, "ValueA"), "ActorFileName"), Some(ZORA));
+                assert_eq!(a.in_str(source(&a, worn, "ValueB"), "GameDataFullName"), Some(WORN));
+                parents.push(parent);
+            }
+            let grown: Vec<usize> = (0..v.params.len()).filter(|i| a.params[*i].group(2).len() != v.params[*i].group(2).len()).collect();
+            parents.sort_unstable();
+            assert_eq!(grown, parents, "{actor} changes only the three strokes");
+
+            assert!(swim_graph(&data).is_err(), "a second patch is refused");
+            let mut t: Rst = rsizetable::load(&mut rf).unwrap();
+            let before: [u32; 2] = [path, SWIM].map(|p| t.get(p).unwrap());
+            staging::grow_out(&mut rf, &mut t, hits[0]).unwrap();
+            let after: [u32; 2] = [path, SWIM].map(|p| t.get(p).unwrap());
+            assert!(after[0] > before[0] && after[1] > before[1], "{actor} {before:?} {after:?}");
+            copies.push(data);
+        }
+        assert_eq!(copies[0], copies[1], "both packs carry the same swim graph");
     }
 
     #[test]
