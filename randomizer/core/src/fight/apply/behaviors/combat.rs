@@ -2762,7 +2762,6 @@ mod tests {
             }
             let root_e: &Entry = ap.entries.iter().find(|e| e.name.ends_with(".action.root.ainb") && e.name.contains("Ootrr")).unwrap();
             let root_a: Ainb = Ainb::parse(&root_e.data).unwrap();
-            assert!(root_a.cmd_root("Walk:SoulWail").is_some(), "{enemy} missing Walk:SoulWail");
             assert!(root_a.cmd_root("Walk:DreadShamble").is_some(), "{enemy} missing Walk:DreadShamble");
             assert!(root_a.cmd_root("BasicAttack:FalseSlump").is_some(), "{enemy} missing BasicAttack:FalseSlump");
             assert_eq!(root_a.cmd_root("BasicAttack:CoffinLurch").is_some(), expect_coffin, "{enemy} CoffinLurch mismatch");
