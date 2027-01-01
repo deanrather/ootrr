@@ -329,16 +329,18 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
         for (file, _) in bunny::PACKS {
             stack(rf, &mut outs, have, file, mask_effects::roll_pack)?;
             stack(rf, &mut outs, have, file, mask_effects::swim_pack)?;
-            stack(rf, &mut outs, have, file, mask_effects::scheduler_pack)?;
+            stack(rf, &mut outs, have, file, |raw| mask_effects::scheduler_pack(raw, o.god))?;
             stack(rf, &mut outs, have, file, mask_effects::float_pack)?;
             stack(rf, &mut outs, have, file, mask_effects::drift_pack)?;
+            stack(rf, &mut outs, have, file, mask_effects::fine_pack)?;
             if !o.god {
                 stack(rf, &mut outs, have, file, mask_effects::weakness_pack)?;
             }
             stack(rf, &mut outs, have, file, mask_effects::thorns_pack)?;
             stack(rf, &mut outs, have, file, mask_effects::warrior_pack)?;
         }
-        stack(rf, &mut outs, have, mask_effects::BASE_FILE, mask_effects::scheduler_pack)?;
+        stack(rf, &mut outs, have, crate::chest_slot::LIST, mask_effects::data_list)?;
+        stack(rf, &mut outs, have, mask_effects::BASE_FILE, |raw| mask_effects::scheduler_pack(raw, o.god))?;
         stack(rf, &mut outs, have, mask_effects::BASE_FILE, |raw| bunny::patch_pack_gated(raw, bunny::Mode::Speed, true))?;
         stack(rf, &mut outs, have, mask_effects::BASE_FILE, mask_effects::drift_pack)?;
     }
