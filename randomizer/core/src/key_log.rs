@@ -686,14 +686,14 @@ mod tests {
             let mut sim: Sim = Sim::new(Db::from_list(&y).unwrap(), Box::new(mem), Opts::default());
             let need: usize = usize::from(bridge.n());
             for n in [0, need - 1, need] {
-                for (grown, crossed, played) in (0..8).map(|i| (i & 1 != 0, i & 2 != 0, i & 4 != 0)) {
+                for (crossed, played) in [(false, false), (true, false), (false, true), (true, true)] {
                     let mut st: State = State::new();
                     if bridge.is_triforce() {
                         st.v.insert(hash_name(crate::triforce::COUNTER), V::I(n as i64));
                     } else {
                         st.v.extend(bridge.flags().iter().take(n).map(|f| (hash_name(f), V::B(true))));
                     }
-                    st.v.insert(hash_name(crate::sot_swap::TRAVELED), V::B(grown));
+                    st.v.insert(hash_name("IsVisitLocation.GanonCastle"), V::B(true));
                     st.v.insert(hash_name(crate::rainbow_bridge::PLAYED), V::B(crossed));
                     st.v.insert(hash_name(crate::medal_gate::LACS_PLAYED), V::B(played));
                     let ids: [&str; 2] = ["OOTRR_RainbowBridge", "OOTRR_LightArrows"];
@@ -703,13 +703,13 @@ mod tests {
                         let fins: Vec<Fin> = sim.explore(m);
                         let [fin] = fins.as_slice() else { panic!("{entry} has {} ways", fins.len()) };
                         assert_eq!(fin.end, End::Done, "{entry}");
-                        for (id, done) in ids.into_iter().zip([grown && crossed, played]) {
+                        for (id, done) in ids.into_iter().zip([crossed, played]) {
                             let want: V = V::E(hash_name(if done { DONE } else { STEP }));
-                            assert_eq!(sim.db.get(&fin.m.st, hash_name(&flag(id))), Some(want), "{id} {bridge:?} {n} {grown} {crossed} {entry}");
+                            assert_eq!(sim.db.get(&fin.m.st, hash_name(&flag(id))), Some(want), "{id} {bridge:?} {n} {crossed} {entry}");
                         }
                         let card: &Card = v.iter().find(|c| c.id == ids[0]).unwrap();
-                        let shut: Vec<bool> = card.gates().iter().map(|g| expr::truth(&sim.db, &fin.m.st, hash_name(g), 0).unwrap()).collect();
-                        assert_eq!(shut, [false, grown, crossed, true, true], "{bridge:?} {n} {entry}");
+                        let shown: Vec<bool> = card.gates().iter().map(|g| expr::truth(&sim.db, &fin.m.st, hash_name(g), 0).unwrap()).collect();
+                        assert_eq!(shown, [true], "{bridge:?} {n} {entry}");
                         let goal: &str = if bridge.is_triforce() { "OOTRR_Pieces_Bridge_Goal_Exp" } else { "OOTRR_Tally_Bridge_Goal_Exp" };
                         assert_eq!(expr::truth(&sim.db, &fin.m.st, hash_name(goal), 0), Some(n >= need), "{bridge:?} {n} {entry}");
                     }
@@ -747,13 +747,14 @@ mod tests {
                 id: format!("{OURS}{id}"),
                 name: id.to_string(),
                 description: "Body.".to_string(),
+                heading: None,
                 intro: false,
                 unlock: None,
                 done_override: None,
                 tallies: Vec::new(),
                 any: Vec::new(),
                 least: Vec::new(),
-                objectives: flags.iter().enumerate().map(|(i, f)| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Part {i}"), tasks: vec![task(f)] }).collect(),
+                objectives: flags.iter().enumerate().map(|(i, f)| Objective { id: format!("{OURS}{id}_{i}"), name: format!("Part {i}"), heading: None, tasks: vec![task(f)] }).collect(),
             }
         };
         quest::lower(&[quest("One", &[ANY_FLAG]), quest("Three", &[ANY_FLAG, crate::bool_exp::TEMPLATE, "IsGet.Item_Melody_TimeSong"])]).unwrap()
@@ -928,15 +929,17 @@ mod tests {
     fn feat_the_game_has_every_minigame_flag_and_each_open_game_keeps_its_region_and_the_quest_open() {
         use crate::flow_sim::{db::Db, expr, state::{State, V}};
         const INGO: &str = "Get_Epona_IsAfter_AfterWonGambleRace_Exp";
+        const FROGS: &str = "OOTRR_Tally_MinigamesFrogs_Goal_Exp";
         let Some(mut rf) = real() else { return };
         let base: Byml = rf.read_byml(LIST).unwrap();
         let state = |f: &str, on: bool| -> (u32, V) {
             match f {
                 INGO => (hash_name("Step_Get_Epona"), V::E(hash_name(if on { "Complete" } else { "AfterWonGambleRace" }))),
+                FROGS => (hash_name("OOTRR_Tally_MinigamesFrogs"), V::I(if on { 2 } else { 1 })),
                 _ => (hash_name(f), V::B(on)),
             }
         };
-        for (skip_epona_race, n) in [(false, 25), (true, 24)] {
+        for (skip_epona_race, n) in [(false, 24), (true, 23)] {
             let all: Vec<Card> = cards(&Plan { rewards: true, skip_epona_race, ..Plan::default() }).unwrap();
             let v: Vec<Card> = all.into_iter().filter(|c| c.id.starts_with("OOTRR_Minigames")).collect();
             assert_eq!(v.len(), 6);
@@ -948,7 +951,8 @@ mod tests {
             let need: Vec<String> = wants(&v[0]);
             assert_eq!(need.iter().collect::<BS<&String>>().len(), n);
             let bools: Vec<u32> = hashes(&base, "Bool");
-            assert!(need.iter().all(|f| f == INGO || bools.contains(&hash_name(f))));
+            let counted: Vec<&String> = v[0].tallies.iter().flat_map(|t| &t.flags).collect();
+            assert!(need.iter().filter(|f| *f != FROGS).chain(counted).all(|f| f == INGO || bools.contains(&hash_name(f))));
             for open in need.iter().map(Some).chain([None]) {
                 let mut st: State = State::new();
                 st.v.extend(need.iter().map(|f| state(f, Some(f) != open)));
@@ -968,7 +972,8 @@ mod tests {
         let files = |v: &[Card]| -> Vec<String> { v.iter().flat_map(|c| [row_id(&c.id), text_file(&c.id)]).collect() };
         assert_eq!((ours.len(), on.len()), (6, off.len() + 6));
         assert!(files(&ours).iter().all(|f| !files(&off).contains(f)));
-        assert!(added_hashes(&ours).iter().all(|h| !added_hashes(&off).contains(h)));
+        let shared: BS<u32> = added_hashes(&ours).into_iter().filter(|h| added_hashes(&off).contains(h)).collect();
+        assert_eq!(shared, BS::from([hash_name(card::ALWAYS)]));
     }
 
     #[test]
@@ -1083,13 +1088,16 @@ mod tests {
         }
     }
 
-    const UNLOCKS: [(&str, &[&str]); 2] = [
+    const UNLOCKS: [(&str, &[&str]); 5] = [
+        ("MasterSword", &["IsVisitLocation.TimeTemple"]),
+        ("RainbowBridge", &["IsVisitLocation.GanonCastle"]),
+        ("SkulltulasCurse", &["GatheringTokenGold_FirstTalk"]),
         ("Trading", &["IsGet.Item_PocketCucco", "IsGet.Item_ClaimCheck", "OOTRR_TradeGiven_PocketCucco"]),
         ("Beans", &["Get_MagicBeans", "IsPlantedMagicBean_SmallFarm.176409868210268833", "OOTRR_BeanGold_ZoraRiver", "Gimmick_MagicBeanSoil_KokiriForest", "Gimmick_MagicBeanSoil_ZoraRiver02"]),
     ];
 
     #[test]
-    fn feat_only_trading_and_beans_hide_and_each_shows_with_its_first_find() {
+    fn feat_only_five_quests_hide_and_each_shows_with_its_first_visit_talk_or_find() {
         use crate::flow_sim::{run::{End, Fin, Mach, Sim}, state::{State, V}};
         let Some(mut rf) = real() else { return };
         let v: Vec<Card> = everything();
@@ -1764,7 +1772,10 @@ mod tests {
             } else {
                 at = match &f.events[usize::from(at)].kind {
                     Kind::Action { next, .. } => *next,
-                    Kind::Switch { cases, .. } => cases.iter().find(|c| c.val == FALSE).unwrap().ev,
+                    Kind::Switch { cases, params, .. } => {
+                        let on: bool = matches!(params.as_ref().and_then(|p| p.get("GameDataName")), Some(Val::Str(n)) if done.contains(n));
+                        cases.iter().find(|c| c.val == if on { TRUE } else { FALSE }).unwrap().ev
+                    }
                     k => panic!("{entry} has {k:?}"),
                 };
             }
@@ -1987,8 +1998,8 @@ mod tests {
 
     fn tally_card(t: &Tally) -> Vec<Card> {
         let task: Task = Task::Counter { done: tally::goal_name(t), text: format!("Medallions: {}/4", tally::tag(t).unwrap()) };
-        let objectives: Vec<Objective> = vec![Objective { id: format!("{OURS}Tallied_0"), name: "Medallions".to_string(), tasks: vec![task] }];
-        quest::lower(&[Quest { id: format!("{OURS}Tallied"), name: "Tallied".to_string(), description: "Body.".to_string(), intro: false, unlock: None, done_override: None, tallies: vec![t.clone()], any: Vec::new(), least: Vec::new(), objectives }]).unwrap()
+        let objectives: Vec<Objective> = vec![Objective { id: format!("{OURS}Tallied_0"), name: "Medallions".to_string(), heading: None, tasks: vec![task] }];
+        quest::lower(&[Quest { id: format!("{OURS}Tallied"), name: "Tallied".to_string(), description: "Body.".to_string(), heading: None, intro: false, unlock: None, done_override: None, tallies: vec![t.clone()], any: Vec::new(), least: Vec::new(), objectives }]).unwrap()
     }
 
     #[test]

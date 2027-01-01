@@ -99,9 +99,9 @@ mod tests {
         for p in &mixes() {
             let v: Vec<Card> = cards(p).unwrap();
             let tops: Vec<(&str, Kind)> = v.iter().filter(|c| c.kind != Kind::Child).map(|c| (c.title.as_str(), c.kind)).collect();
-            let mut want: Vec<(&str, Kind)> = vec![("Great Fairies", Kind::Single),("Master Sword", Kind::Single)];
+            let mut want: Vec<(&str, Kind)> = vec![("Great Fairies", Kind::Single), ("Temple of Time", Kind::Single)];
             want.extend(p.lacs.map(|_| ("Light Arrows", Kind::Single)));
-            want.extend(p.bridge.map(|_| ("Rainbow Bridge", Kind::Single)));
+            want.extend(p.bridge.map(|_| ("Access Ganon's Castle", Kind::Single)));
             want.push(("Skulltula's Curse", Kind::Single));
             want.extend(p.adult_trade_shuffle.then_some(("Trading", Kind::Single)));
             want.extend(p.rewards.then_some(("Minigames", Kind::Header)));
@@ -134,6 +134,15 @@ mod tests {
                 let lines: Vec<&String> = texts.keys().filter(|k| k.contains("_NextActionContent_")).collect();
                 let want: Vec<String> = (0..c.slots().len()).map(|i| format!("Tracking_NextActionContent_0{i}")).collect();
                 assert_eq!(lines, want.iter().collect::<Vec<&String>>(), "{}", c.id);
+            }
+        }
+    }
+
+    #[test]
+    fn feat_every_count_reads_x_of_y_and_every_header_names_its_own_list() {
+        for p in &mixes() {
+            for c in cards(p).unwrap() {
+                assert!(c.labels().iter().all(|(_, t)| !t.contains('/') && !t.contains("Select an objective")), "{}", c.id);
             }
         }
     }

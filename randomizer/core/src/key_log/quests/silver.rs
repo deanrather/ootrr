@@ -26,13 +26,13 @@ const SILVER: [Row; 5] = [
 ];
 
 fn task(r: &Row) -> Res<Task> {
-    Ok(Task::Left { done: r.solved.to_string(), text: format!("{}: {}/{SPOTS}", r.label, number_tag(&count_flag(r.tag)?)?) })
+    Ok(Task::Left { done: r.solved.to_string(), text: format!("{}: {} of {SPOTS}", r.label, number_tag(&count_flag(r.tag)?)?) })
 }
 
 fn objective(rows: &[Row]) -> Res<Objective> {
     let data: &str = rows[0].data;
     let pl: &Place = PLACES.iter().find(|x| x.data == data).ok_or_else(|| E::Msg(format!("key log: no place {data}")))?;
-    Ok(Objective { id: format!("OOTRR_Silver_{data}"), name: pl.title.to_string(), tasks: rows.iter().map(task).collect::<Res<Vec<Task>>>()? })
+    Ok(Objective { id: format!("OOTRR_Silver_{data}"), name: pl.title.to_string(), heading: None, tasks: rows.iter().map(task).collect::<Res<Vec<Task>>>()? })
 }
 
 pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
@@ -42,7 +42,8 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
     Ok(vec![Quest {
         id: ID.to_string(),
         name: "Silver Rupees".to_string(),
-        description: "Silver Rupees open the way in certain dungeon rooms.\nFind every one that belongs to a room.".to_string(),
+        description: "Silver Rupees unseal hidden doors in Hyrule's dungeons.\nLink must gather every one that belongs to a room.".to_string(),
+        heading: Some("Sealed rooms across Hyrule:".to_string()),
         intro: false,
         unlock: None,
         done_override: None,
@@ -93,14 +94,14 @@ mod tests {
     fn feat_each_silver_room_count_is_a_line_in_the_box_of_its_dungeon_card() {
         let v: Vec<Card> = made();
         assert_eq!(v.len(), 5);
-        assert!(v.iter().all(|c| !c.intro && c.body == "Silver Rupees open the way in certain dungeon rooms.\nFind every one that belongs to a room."));
-        assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), (ID, Kind::Header, "Silver Rupees", "Select an objective below."));
+        assert!(v.iter().all(|c| !c.intro && c.body == "Silver Rupees unseal hidden doors in Hyrule's dungeons.\nLink must gather every one that belongs to a room."));
+        assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), (ID, Kind::Header, "Silver Rupees", "Sealed rooms across Hyrule:"));
         assert!(v[0].lines.is_empty());
         for (c, (id, name, rooms)) in v[1..].iter().zip(WANT) {
             assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str()), (id, Kind::Child, name, name));
             let lines: Vec<Line> = rooms
                 .iter()
-                .map(|(tag, label, solved)| Line::Left { done: solved.to_string(), text: format!("{label}: {}/5", number_tag(&count_flag(tag).unwrap()).unwrap()) })
+                .map(|(tag, label, solved)| Line::Left { done: solved.to_string(), text: format!("{label}: {} of 5", number_tag(&count_flag(tag).unwrap()).unwrap()) })
                 .collect();
             assert_eq!(c.lines, lines, "{name}");
             let mut gates: Vec<&str> = rooms.iter().map(|r| r.2).collect();

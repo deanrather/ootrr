@@ -14,18 +14,19 @@ const STONES: [(&str, &str); 3] = [
     ("Find the Goron's Ruby", "IsGet.Item_Stone_Fire"),
     ("Find the Zora's Sapphire", "IsGet.Item_Stone_Water"),
 ];
-const BOSSES: [(&str, &str); 2] = [("Defeat King Dodongo", DODONGO), ("Defeat Barinade", BARINADE)];
-const SWORD: [(&str, &str); 1] = [("Find the Master Sword", "IsGet.Weapon_Sword_Master")];
-const CLOSED_BODY: &str = "The Door of Time bars the way to the Master Sword.\nFind what you need to open it.";
-const OPEN_BODY: &str = "The Master Sword is no longer in its pedestal.\nSearch Hyrule for the blade of evil's bane.";
+const BOSSES: [(&str, &str); 2] = [("Clear Dodongo's Cavern", DODONGO), ("Clear Jabu-Jabu's Belly", BARINADE)];
+const SWORD: [(&str, &str); 1] = [("Find the missing blade", "IsGet.Weapon_Sword_Master")];
+const CLOSED_BODY: &str = "The Door of Time stands sealed within the Temple of Time.\nAn ocarina, a sacred song, and three stones hold the key.";
+const OPEN_BODY: &str = "The pedestal behind the Door of Time stands empty.\nLink must search Hyrule for what once rested there.";
 
 fn quest(body: &str, heading: &str, tasks: &[(&str, &str)], any: Vec<AnyOf>) -> Quest {
     Quest {
         id: ID.to_string(),
-        name: "Master Sword".to_string(),
+        name: "Temple of Time".to_string(),
         description: body.to_string(),
+        heading: None,
         intro: false,
-        unlock: None,
+        unlock: Some("IsVisitLocation.TimeTemple".to_string()),
         done_override: None,
         tallies: Vec::new(),
         any,
@@ -33,6 +34,7 @@ fn quest(body: &str, heading: &str, tasks: &[(&str, &str)], any: Vec<AnyOf>) -> 
         objectives: vec![Objective {
             id: format!("{ID}_Objective"),
             name: heading.to_string(),
+            heading: None,
             tasks: tasks.iter().map(|(text, done)| Task::Left { done: done.to_string(), text: text.to_string() }).collect(),
         }],
     }
@@ -55,7 +57,7 @@ fn closed(door: &Opts) -> Option<Quest> {
 
 pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
     let made: Option<Quest> = if p.time_door.open {
-        p.master_sword.then(|| quest(OPEN_BODY, "Claim the Sword", &SWORD, Vec::new()))
+        p.master_sword.then(|| quest(OPEN_BODY, "Search for the Blade", &SWORD, Vec::new()))
     } else {
         closed(&p.time_door)
     };
@@ -72,14 +74,14 @@ mod tests {
     use crate::key_log::quest::lower;
     use crate::settings::{Settings, Value};
 
-    const DOOR: &str = "The Door of Time bars the way to the Master Sword.\nFind what you need to open it.";
+    const DOOR: &str = "The Door of Time stands sealed within the Temple of Time.\nAn ocarina, a sacred song, and three stones hold the key.";
     const OCARINA: (&str, &str) = ("Find an Ocarina", "OOTRR_HasOcarina_Exp");
     const SONG: (&str, &str) = ("Learn the Song of Time", "IsGet.Item_Melody_TimeSong");
     const EMERALD: (&str, &str) = ("Find the Kokiri's Emerald", "IsGet.Item_Stone_Forest");
     const RUBY: (&str, &str) = ("Find the Goron's Ruby", "IsGet.Item_Stone_Fire");
     const SAPPHIRE: (&str, &str) = ("Find the Zora's Sapphire", "IsGet.Item_Stone_Water");
-    const DODONGO_TASK: (&str, &str) = ("Defeat King Dodongo", "OOTRR_DefeatedDodongo_Exp");
-    const BARINADE_TASK: (&str, &str) = ("Defeat Barinade", "OOTRR_DefeatedBarinade_Exp");
+    const DODONGO_TASK: (&str, &str) = ("Clear Dodongo's Cavern", "OOTRR_DefeatedDodongo_Exp");
+    const BARINADE_TASK: (&str, &str) = ("Clear Jabu-Jabu's Belly", "OOTRR_DefeatedBarinade_Exp");
 
     fn plan(door: &str, song: bool, sword: bool) -> Plan {
         let mut s: Settings = Settings::default();
@@ -93,7 +95,8 @@ mod tests {
     fn check(p: &Plan, body: &str, heading: &str, tasks: &[(&str, &str)]) {
         let v: Vec<Card> = lower(&quests(p).unwrap()).unwrap();
         let [c] = v.as_slice() else { panic!("{} cards", v.len()) };
-        assert_eq!((c.kind, c.title.as_str(), c.body.as_str(), c.heading.as_str()), (Kind::Single, "Master Sword", body, heading));
+        assert_eq!((c.kind, c.title.as_str(), c.body.as_str(), c.heading.as_str()), (Kind::Single, "Temple of Time", body, heading));
+        assert_eq!(c.unlock.as_deref(), Some("IsVisitLocation.TimeTemple"));
         assert_eq!(c.lines, tasks.iter().map(|(text, done)| Line::Left { done: done.to_string(), text: text.to_string() }).collect::<Vec<Line>>());
         assert_eq!(c.done, Rule::all(tasks.iter().map(|(_, done)| (done.to_string(), true))));
         let ocarina: usize = usize::from(tasks.contains(&OCARINA));
@@ -128,8 +131,8 @@ mod tests {
 
     #[test]
     fn feat_an_open_door_with_the_sword_shuffled_asks_for_the_sword_only() {
-        let body: &str = "The Master Sword is no longer in its pedestal.\nSearch Hyrule for the blade of evil's bane.";
-        check(&plan("open", true, true), body, "Claim the Sword", &[("Find the Master Sword", "IsGet.Weapon_Sword_Master")]);
+        let body: &str = "The pedestal behind the Door of Time stands empty.\nLink must search Hyrule for what once rested there.";
+        check(&plan("open", true, true), body, "Search for the Blade", &[("Find the missing blade", "IsGet.Weapon_Sword_Master")]);
     }
 
     #[test]
