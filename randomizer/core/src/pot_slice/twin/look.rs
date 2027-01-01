@@ -187,6 +187,8 @@ mod tests {
         }
     }
 
+    const BC4: u32 = 0x1d01;
+
     #[test]
     fn feat_each_look_gets_a_model_that_reads_its_dyed_and_flat_textures() {
         let Some(mut rf) = real() else { return };
@@ -211,6 +213,11 @@ mod tests {
                 assert_eq!(new.len(), old.len(), "{name}");
                 let ts: Vec<bntx::Tex> = bntx::parse(&new).unwrap();
                 assert_eq!(ts[0].name, name);
+                if let Some((_, v)) = l.skin().greys.iter().find(|g| g.0 == t && ts[0].fmt == BC4) {
+                    let blocks: &[u8] = &new[ts[0].off..][..ts[0].w * ts[0].h / 2];
+                    assert!(blocks.chunks_exact(8).all(|c| c[0].abs_diff(*v) <= 1 && (c[0] == c[1] || c[2..] == [0; 6])), "{name} is {v} all over");
+                    continue;
+                }
                 let img: crate::tex::image::Img = surface::decode(&new, &ts[0]).unwrap();
                 if let Some((_, v)) = l.skin().greys.iter().find(|g| g.0 == t) {
                     assert!(img.px.chunks_exact(4).all(|c| c[0].abs_diff(*v) <= 1), "{name} is {v} all over");

@@ -7,6 +7,7 @@
 use super::logic::{self, Member, BOOL, CREATE, DEAD, NAME, STR};
 use crate::ainb::build::{Spec, IDLE, QUERY};
 use crate::ainb::{audit, Ainb, Input, Plug};
+use crate::enemy_insanity::scene::Reveal;
 use crate::error::{Error as E, Res};
 use crate::gerudo_card::{give_queries, multi_node, qpos, queries, rewire, BOOL_IN, OR, TRUE_OUT};
 
@@ -19,6 +20,7 @@ pub const INPUTS: [&str; 3] = [CREATE, "Logic_Delete", "RespawnTrigger"];
 pub struct Steered {
     pub of: String,
     pub member: Member,
+    pub reveal: Option<Reveal>,
 }
 
 /// A graph copied for one logic group: the graph of the game, the file of the copy and its twins.
@@ -83,7 +85,7 @@ pub fn readers(a: &Ainb, of: usize) -> Vec<(usize, usize, Vec<u16>)> {
     out
 }
 
-fn join(a: &mut Ainb, s: &Steered) -> Res<()> {
+fn join(a: &mut Ainb, s: &Steered, quiet: Option<usize>) -> Res<()> {
     let bad = |what: &str| E::Msg(format!("gold twins: the graph node {} {what}, the game files differ", s.of));
     if !can(a, &s.of) {
         return Err(bad("cannot be shared"));
@@ -158,7 +160,7 @@ fn join(a: &mut Ainb, s: &Steered) -> Res<()> {
         }
         give_queries(a, *i, &want)?;
     }
-    logic::reveal(a, twin, &s.member)?;
+    logic::present(a, twin, &s.member, s.reveal.as_ref(), quiet)?;
     gate_orig(a, of, s)
 }
 
@@ -181,8 +183,9 @@ fn gate_orig(a: &mut Ainb, of: usize, s: &Steered) -> Res<()> {
 
 pub fn build(graph: &[u8], twins: &[Steered]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(graph)?;
+    let quiet: Option<usize> = logic::quiet_for(&mut a, twins.iter().map(|t| &t.reveal))?;
     for s in twins {
-        join(&mut a, s)?;
+        join(&mut a, s, quiet)?;
     }
     let bad: Vec<String> = audit(&a);
     if !bad.is_empty() {
@@ -239,7 +242,7 @@ mod tests {
             let ts: Vec<Steered> = rocks
                 .iter()
                 .enumerate()
-                .map(|(i, r)| Steered { of: r.clone(), member: Member { id: format!("Obj_LiftRock_A_01_Gold_{i:04x}"), pick: format!("Obj_Rupee_Red_{i:04x}"), flag: format!("RandoBrk.{i:016x}") } })
+                .map(|(i, r)| Steered { of: r.clone(), member: Member { id: format!("Obj_LiftRock_A_01_Gold_{i:04x}"), pick: format!("Obj_Rupee_Red_{i:04x}"), flag: format!("RandoBrk.{i:016x}") }, reveal: None })
                 .collect();
             let b: Ainb = Ainb::parse(&build(&was, &ts).unwrap()).unwrap();
             assert_eq!(logic::wired(&b), ts.iter().map(|t| t.member.clone()).collect::<Vec<_>>());

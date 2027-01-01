@@ -206,7 +206,7 @@ mod tests {
     }
 
     #[test]
-    fn every_twin_class_and_its_respawning_copy_has_an_empty_drop_table_named_none() {
+    fn every_twin_class_but_the_tall_grass_has_an_empty_drop_table_named_none() {
         let Some(mut rf) = real() else { return };
         let list = |y: &Byml, k: &str| -> Vec<String> { y.root.get(k).and_then(|v| v.as_arr()).unwrap_or(&[]).iter().filter_map(|v| v.as_str()).filter_map(norm).collect() };
         let mut packs: usize = 0;
@@ -223,6 +223,11 @@ mod tests {
             }
             let tables: Vec<Byml> = list(&param, "DropTableResourceList").iter().map(|t| pool.byml(t).unwrap()).collect();
             let none: Vec<&Byml> = tables.iter().filter(|t| t.root.get("DropTableName").and_then(|v| v.as_str()) == Some(crate::enemy_insanity::give::NO_DROP)).collect();
+            if name == crate::pot_slice::rocks::TALL_GRASS {
+                let held: Vec<&str> = tables.iter().filter_map(|t| t.root.get("DropTableName").and_then(|v| v.as_str())).collect();
+                assert!(none.is_empty() && !held.is_empty() && held.iter().all(|t| t.starts_with("DropTable_Bug")), "{name} {held:?}");
+                continue;
+            }
             assert_eq!(none.len(), 1, "{name}");
             let subs: Vec<String> = list(none[0], "SubTableList");
             assert!(!subs.is_empty(), "{name}");
