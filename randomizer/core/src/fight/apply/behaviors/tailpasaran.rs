@@ -15,6 +15,7 @@ const SPEED: &str = "RunSpeed";
 const RAY_AXIS: &str = "ToggleRayVector";
 const RAY_Z: u32 = 883407282;
 const KEEP_PARENT: &str = "IsKeepDependencyAfterShoot";
+const POOL: &str = "MaxActors";
 const ONCE: &str = "OutputOnlyOnEnter";
 const PERMISSION: &str = "SelectorGameBalanceMeleeBattlePermission";
 const FACE: &str = "ExecutePhysicsRigidBodyRotateToTargetForwardDir";
@@ -95,6 +96,19 @@ fn turn_ray(st: &mut State, beam: &str) -> Result<(), Fail> {
     param.root.get_mut("Components").ok_or(E::Format("tailpasaran_laser: the beam has no Components"))?.set("ShootableRef", Nd::Str(format!("?{new}")));
     actor.data = param.write()?;
     pack.entries.push(Entry { name: new, data: shot.write()? });
+    Ok(())
+}
+
+fn one_beam(st: &mut State, beam: &str) -> Result<(), Fail> {
+    let wanted: String = pk::work(&pk::actor_file(beam));
+    let slot: &mut Nd = st
+        .bymls
+        .values_mut()
+        .filter_map(|(_, y)| y.root.get_mut("ShootableActorSettings").and_then(Nd::as_arr_mut))
+        .flatten()
+        .find(|s| s.get("Actor").and_then(Nd::as_str) == Some(wanted.as_str()))
+        .ok_or(E::Format("tailpasaran_laser: the beam has no shooter slot"))?;
+    slot.set(POOL, Nd::I32(1));
     Ok(())
 }
 
@@ -194,6 +208,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     clone_projectile(&CARD, rf, st, at, BEAM, &beam, l.range, 1.0, 1.0, l.damage, &convert)?;
     turn_ray(st, &beam)?;
     append_shooter_slot(&CARD, es, rf, n, st, at, DONOR, BEAM, &beam, Some(SLOT))?;
+    one_beam(st, &beam)?;
     let brain: String = own_brain(&CARD, es, n, st, at)?;
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&brain).ok_or(E::Format("tailpasaran_laser: brain missing"))?;
     let [permission] = a.find_els(PERMISSION)[..] else { return Err(E::Format("tailpasaran_laser: expected one attack permission").into()) };
@@ -463,6 +478,31 @@ mod tests {
         assert_eq!(super::super::combat::slot_hash(slot), Some(murmur3_32(SLOT.as_bytes(), 0)));
         assert!(!super::super::combat::waits_for_request(slot));
         assert!(ap.heap_extra >= CARD.heap_extra);
+    }
+
+    #[test]
+    fn bug_tailpasaran_laser_always_sleeps_the_beam_it_fired() {
+        let Some(mut rf) = romfs() else { return };
+        let pool = |es: &[Entry], owner: &str, beam: &str| -> Option<Nd> {
+            let shooter: String = refd_opt(es, &pk::actor_file(owner), "Components/ShooterRef").unwrap();
+            let y: By = By::parse(&find_entry(es, &shooter).unwrap().data).unwrap();
+            let rows: &[Nd] = y.root.get("ShootableActorSettings").and_then(Nd::as_arr).unwrap();
+            let wanted: String = pk::work(&pk::actor_file(beam));
+            rows.iter().find(|r| r.get("Actor").and_then(Nd::as_str) == Some(wanted.as_str())).unwrap().get("MaxActors").cloned()
+        };
+        assert_eq!(pool(&pack(&mut rf, DONOR), DONOR, BEAM), Some(Nd::I32(3)));
+        assert_eq!(pool(&pack(&mut rf, "Enemy_Beamos"), "Enemy_Beamos", "BeamosBeam"), Some(Nd::I32(1)));
+        let ap: Applied = shipped(&mut rf, true);
+        assert_eq!(pool(&ap.entries, "Enemy_C_Tailpasaran", OWN_BEAM), Some(Nd::I32(1)));
+        let a: Ainb = brain(&ap);
+        for (node, index, name, count) in [(SLEEP, "Index", "ActorName", 3), (HOLD, "ShootableActorIndex", "ShootableActorName", 2)] {
+            let nodes: Vec<usize> = a.find_els(node);
+            assert_eq!(nodes.len(), count, "{node}");
+            for i in nodes {
+                assert_eq!(a.input(0, a.find_in(i, 0, index).unwrap()).unwrap().val, s32_le(0), "{node}");
+                assert_eq!(a.in_str(i, name), Some(SLOT), "{node}");
+            }
+        }
     }
 
     #[test]
