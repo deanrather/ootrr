@@ -304,6 +304,7 @@ pub fn build_data_held_with(
     let gem: bool = p.agony || behaviors.progressive_echo_gem;
     let music: bool = !behaviors.no_battle_music;
     p.difficulty.battle_music = gem && music;
+    p.difficulty.echo_gem = gem;
     let mut rf: Romfs = Romfs::open(romfs)?;
     let have: String = fingerprint(&rf, &d.scan.files)?;
     if have != seed.game {

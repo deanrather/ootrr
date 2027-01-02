@@ -50,6 +50,7 @@ pub const ANY_NEAR: &str = "Ootrr_Agony_AnyNear";
 pub const KEY_FAR: &str = "Ootrr_Agony_KeyFar";
 pub const KEY_NEAR: &str = "Ootrr_Agony_KeyNear";
 pub const RINGS: [&str; 5] = [ANY_MAP, ANY_FAR, ANY_NEAR, KEY_FAR, KEY_NEAR];
+pub const LIT: &str = "Ootrr_Agony_Lit";
 pub const ROOM: f32 = 100.0;
 pub const RADII: [(&str, f32); 3] = [("CalcRadius", 600.0), ("LoadRadius", 700.0), ("DisplayRadius", 600.0)];
 pub const AWAKE: &str = "IgnoreSystemCullingMgr";
@@ -334,7 +335,7 @@ pub fn row(t: &mut By, table: &str, size: &Size) -> Res<()> {
 pub fn flags(y: &mut By) -> Res<()> {
     let bools: &mut Vec<Nd> = y.root.get_mut("Data").and_then(|d| d.get_mut("Bool")).and_then(Nd::as_arr_mut).ok_or_else(|| bad("the game data list has no Bool table".to_string()))?;
     let like: Nd = bools.iter().find(|r| bx::row_hash(r) == Some(u64::from(hn(FORCE)))).and_then(|r| r.get(RESET)).cloned().ok_or_else(|| bad(format!("the game data list has no {FORCE}")))?;
-    for n in RINGS {
+    for n in RINGS.into_iter().chain([LIT]) {
         if bools.iter().any(|r| bx::row_hash(r) == Some(u64::from(hn(n)))) {
             return Err(bad(format!("{n} is already in the game data list")));
         }
@@ -506,6 +507,24 @@ mod tests {
 
     fn entries(rf: &mut Rf, name: &str) -> Vec<En> {
         sarc::parse(&rf.read_zs(&pack_of(name)).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn agony_stone_registers_the_ring_flags_and_the_light_flag_unsaved() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let was: By = rf.read_byml(crate::chest_slot::LIST).unwrap();
+        let mut now: By = rf.read_byml(crate::chest_slot::LIST).unwrap();
+        flags(&mut now).unwrap();
+        let bools = |y: &By| -> Vec<Nd> { y.root.get("Data").and_then(|d| d.get("Bool")).and_then(Nd::as_arr).unwrap().to_vec() };
+        let (old, new): (Vec<Nd>, Vec<Nd>) = (bools(&was), bools(&now));
+        assert_eq!(new[..old.len()], old[..]);
+        let got: Vec<Option<u64>> = new[old.len()..].iter().map(bx::row_hash).collect();
+        let want: Vec<Option<u64>> = [ANY_MAP, ANY_FAR, ANY_NEAR, KEY_FAR, KEY_NEAR, "Ootrr_Agony_Lit"].iter().map(|n| Some(u64::from(hn(n)))).collect();
+        assert_eq!(got, want);
+        assert!(new[old.len()..].iter().all(|r| r.get("SaveFileIndex") == Some(&Nd::I32(-1)) && r.get("DefaultValue") == Some(&Nd::Bool(false))));
+        assert!(flags(&mut now).is_err());
     }
 
     #[test]

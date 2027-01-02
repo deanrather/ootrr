@@ -1361,9 +1361,10 @@ pub(crate) fn stage(
     notes: &mut Vec<String>,
 ) -> Res<Vec<Out>> {
     let layouts: Layouts = lay_out(rf, have, seed, level, false)?;
-    stage_laid(rf, have, seed, level, &layouts, soul_mode, notes)
+    stage_laid(rf, have, seed, level, &layouts, soul_mode, false, notes)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn stage_laid(
     rf: &mut Romfs,
     have: Have,
@@ -1371,6 +1372,7 @@ pub fn stage_laid(
     level: i64,
     layouts: &Layouts,
     soul_mode: crate::enemy_souls::Mode,
+    gem: bool,
     notes: &mut Vec<String>,
 ) -> Res<Vec<Out>> {
     let cfg: &Config = config()?;
@@ -1404,11 +1406,11 @@ pub fn stage_laid(
         let flag_refs: Vec<&str> = p.flags.iter().map(String::as_str).collect();
         outs.push(edit_zs(rf, have, crate::chest_slot::LIST, |raw| saved_flags::register_list(raw, &flag_refs))?);
     }
-    let dyn_outs: Vec<Out> = dynamic::stage_all(rf, have, &p, layouts, soul_mode)?;
+    let dyn_outs: Vec<Out> = dynamic::stage_all(rf, have, &p, layouts, soul_mode, gem)?;
     let dyn_count: usize = dyn_outs.len();
     outs.extend(dyn_outs);
     outs.extend(clear_sky::stage(rf, have)?);
-    outs.extend(navi_light::stage(rf, have)?);
+    outs.extend(navi_light::stage(rf, have, gem)?);
     outs.extend(lantern_light::stage(rf, have)?);
     outs.push(fairy_note::stage(rf, have)?);
     outs.extend(river_picture::stage(rf, have)?);
@@ -1502,6 +1504,7 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, lev
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agony_stone::area::LIT;
     use crate::ainb::{audit, Ainb};
 
     fn mk_byml(entries: Vec<(&str, Node)>) -> Vec<u8> {
@@ -2093,20 +2096,115 @@ mod tests {
             assert_eq!(e.get("PointLightRigHash"), Some(&hash(new_ref)));
             let l: Byml = Byml::parse(&light.z).unwrap();
             let color: &Node = l.root.get("Color").unwrap();
-            assert_eq!(color.get("R"), Some(&Node::F32(navi_light::COLOR[0])));
-            assert_eq!(color.get("G"), Some(&Node::F32(navi_light::COLOR[1])));
-            assert_eq!(color.get("B"), Some(&Node::F32(navi_light::COLOR[2])));
+            assert_eq!(color.get("R"), Some(&Node::F32(navi_light::WARM.color[0])));
+            assert_eq!(color.get("G"), Some(&Node::F32(navi_light::WARM.color[1])));
+            assert_eq!(color.get("B"), Some(&Node::F32(navi_light::WARM.color[2])));
             assert_eq!(l.root.get("Intensity"), Some(&Node::F32(0.0)));
             assert_eq!(l.root.get("IsEnableExposure"), Some(&Node::Bool(false)));
             assert_eq!(l.root.get("IsValidVolumeFog"), Some(&Node::Bool(false)));
             let mut t: Rst = crate::rsizetable::load(&mut rf).unwrap();
             let was: u32 = t.get(navi_light::GROUP_FILE).unwrap();
             assert!(t.get(navi_light::LIGHT_FILE).is_none());
-            navi_light::size_with(&rf, &mut t, &|p| Ok(outs.iter().find(|o| o.path == p).unwrap().new)).unwrap();
+            navi_light::size_with(&rf, &mut t, false, &|p| Ok(outs.iter().find(|o| o.path == p).unwrap().new)).unwrap();
             assert!(t.get(navi_light::GROUP_FILE).unwrap() as usize >= was as usize + group.new - group.old);
             assert!(t.get(navi_light::LIGHT_FILE).unwrap() as usize > light.new);
             let again: Vec<u8> = group.z.clone();
-            assert!(navi_light::stage(&rf, &move |p| (p == navi_light::GROUP_FILE).then(|| again.clone())).is_err());
+            assert!(navi_light::stage(&rf, &move |p| (p == navi_light::GROUP_FILE).then(|| again.clone()), false).is_err());
+        }
+    }
+
+    #[test]
+    fn feat_the_echo_gem_lights_every_dark_map_only_when_the_progressive_gem_is_on() {
+        let dir: PB = ootrr_game::test_romfs::path();
+        if !dir.is_dir() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let none: fn(&str) -> Option<Vec<u8>> = |_| None;
+        let (seed, mode): (&str, crate::enemy_souls::Mode) = ("gem-light", crate::enemy_souls::Mode::Off);
+        let game: Byml = rf.read_byml(crate::chest_slot::LIST).unwrap();
+        assert!(saved_flags::has(&game, dynamic::GEM_WORN) && !saved_flags::has(&game, LIT));
+        let mut notes: Vec<String> = Vec::new();
+        let bright: Vec<Out> = stage_laid(&mut rf, &none, seed, 0, &Layouts::new(), mode, true, &mut notes).unwrap();
+        assert!(bright.is_empty());
+        let layouts: Layouts = lay_out(&mut rf, &none, seed, 10, false).unwrap();
+        let plain: Vec<Out> = stage_laid(&mut rf, &none, seed, 10, &layouts, mode, false, &mut notes).unwrap();
+        let lit: Vec<Out> = stage_laid(&mut rf, &none, seed, 10, &layouts, mode, true, &mut notes).unwrap();
+        let p: DarknessPlan = plan(seed, 10, config().unwrap());
+        let graphs: BS<String> = p.maps.keys().map(|m| dynamic::logic_paths(m).1).collect();
+        for m in ["ShadowTemple", "ForestTemple", "GerudoTrainingGround", "KakarikoVillage_Child", "HyruleField_Adult"] {
+            assert!(p.maps.contains_key(m), "{m}");
+        }
+        for o in &plain {
+            for w in [LIT, navi_light::COOL.name] {
+                assert!(!o.z.windows(w.len()).any(|x| x == w.as_bytes()), "{} names {w}", o.path);
+            }
+        }
+        let same = |path: &str| -> bool { lit.iter().find(|o| o.path == path).unwrap().z == plain.iter().find(|o| o.path == path).unwrap().z };
+        let changed: BS<String> = plain.iter().map(|o| o.path.clone()).filter(|x| !same(x)).collect();
+        let want: BS<String> = graphs.iter().cloned().chain([navi_light::GROUP_FILE.to_string()]).collect();
+        assert_eq!(changed, want);
+        let added: Vec<&str> = lit.iter().map(|o| o.path.as_str()).filter(|x| !plain.iter().any(|o| o.path == *x)).collect();
+        assert_eq!(added, [navi_light::GEM_FILE]);
+
+        let rigs = |outs: &[Out]| -> Vec<Node> {
+            let y: Byml = Byml::parse(&outs.iter().find(|o| o.path == navi_light::GROUP_FILE).unwrap().z).unwrap();
+            y.root.get("LightRigSettingList").and_then(Node::as_arr).unwrap().to_vec()
+        };
+        let (before, after): (Vec<Node>, Vec<Node>) = (rigs(&plain), rigs(&lit));
+        assert_eq!(after[..before.len()], before[..]);
+        let gems: Vec<&str> = after[before.len()..].iter().map(|e| e.get("Actor").and_then(Node::as_str).unwrap()).collect();
+        assert_eq!(gems, ["Work/Actor/Armor_Child_AgonyStone.engine__actor__ActorParam.gyml", "Work/Actor/Armor_Adult_AgonyStone.engine__actor__ActorParam.gyml"]);
+        for e in &after[before.len()..] {
+            let link: &str = e.get("PointLightRigSetting").and_then(Node::as_str).unwrap();
+            assert_eq!(link.replace("Work/", "").replace(".gyml", ".bgyml"), navi_light::GEM_FILE);
+            assert_eq!(e.get("PointLightRigHash"), Some(&Node::U32(crate::murmur::murmur3_32(link.as_bytes(), 0))));
+            assert_eq!(e.get("BonePrefix").and_then(Node::as_str), Some("Root"));
+        }
+        let file: &Out = lit.iter().find(|o| o.path == navi_light::GEM_FILE).unwrap();
+        let l: Byml = Byml::parse(&file.z).unwrap();
+        assert_eq!(l.root.get("Name").and_then(Node::as_str), Some("Ootrr_Gem_Cool"));
+        assert_eq!((l.root.get("Intensity"), l.root.get("SourceRadius")), (Some(&Node::F32(0.0)), Some(&Node::F32(0.4))));
+        assert_eq!((l.root.get("IsEnableExposure"), l.root.get("IsValidVolumeFog")), (Some(&Node::Bool(false)), Some(&Node::Bool(false))));
+        for (k, v) in [("R", 0.70), ("G", 0.82), ("B", 1.0)] {
+            assert_eq!(l.root.get("Color").and_then(|c| c.get(k)), Some(&Node::F32(v)));
+        }
+        let mut sizes: Vec<Option<u32>> = Vec::new();
+        for (outs, gem) in [(&plain, false), (&lit, true)] {
+            let mut t: Rst = crate::rsizetable::load(&mut rf).unwrap();
+            navi_light::size_with(&rf, &mut t, gem, &|p| Ok(outs.iter().find(|o| o.path == p).unwrap().new)).unwrap();
+            sizes.push(t.get(navi_light::GROUP_FILE));
+            assert_eq!(t.get(navi_light::GEM_FILE).is_some_and(|n| n as usize > file.new), gem);
+        }
+        assert!(sizes[1].unwrap() >= sizes[0].unwrap() + 2 * 0x200);
+
+        for map in p.maps.keys() {
+            let (_, path): (String, String) = dynamic::logic_paths(map);
+            let a: Ainb = Ainb::parse(&lit.iter().find(|o| o.path == path).unwrap().z).unwrap();
+            assert!(audit(&a).is_empty(), "{map}: {:?}", audit(&a));
+            let [navi_on, _, on, off]: [usize; 4] = a.find_els(dynamic::RIG_LIGHT).try_into().unwrap();
+            let value = |i: usize, k: usize, name: &str| -> Vec<u8> { a.input(k, a.find_in(i, k, name).unwrap()).unwrap().val };
+            let drive = |i: usize, name: &str| -> (u16, u16) {
+                let x: crate::ainb::Input = a.input(1, a.find_in(i, 1, name).unwrap()).unwrap();
+                (x.src as u16, x.plug as u16)
+            };
+            for (el, power, frames) in [(on, 0.8f32, 15i32), (off, 0.0, 0)] {
+                assert_eq!(a.in_str(el, "LocationalLightRigName"), Some("Ootrr_Gem_Cool"), "{map}");
+                assert_eq!(value(el, 2, "Intensity"), power.to_le_bytes(), "{map}");
+                assert_eq!(value(el, 0, "TransitionFrameNum"), frames.to_le_bytes(), "{map}");
+            }
+            let (ready, yes): (u16, u16) = drive(on, "IsDrive");
+            let (glowing, no): (u16, u16) = drive(off, "IsDrive");
+            assert_eq!((yes, no), (1, 0), "{map}");
+            assert_eq!((a.el_name(ready.into()), a.el_name(glowing.into())), (crate::gerudo_card::AND, crate::gerudo_card::AND), "{map}");
+            let needs: Vec<(u16, u16)> = crate::gerudo_card::multi_of(&a, glowing.into());
+            let flags: Vec<Option<&str>> = needs[..2].iter().map(|n| a.in_str(n.0.into(), "GameDataNameBool")).collect();
+            assert_eq!(flags, [Some("Ootrr_Agony_Lit"), Some("PlayerStatus.IsEquipAgonyStone")], "{map}");
+            assert_eq!(needs[2..], [drive(navi_on, "IsDrive")], "{map}");
+            let waits: Vec<(u16, u16)> = crate::gerudo_card::multi_of(&a, ready.into());
+            assert_eq!(waits[0], (glowing, 1), "{map}");
+            assert_eq!(drive(waits[1].0.into(), "Bool"), (glowing, 1), "{map}");
+            assert_eq!(value(waits[1].0.into(), 2, "Frame"), dynamic::GEM_SETTLE_FRAMES.to_le_bytes(), "{map}");
         }
     }
 
@@ -2127,7 +2225,7 @@ mod tests {
             assert_eq!((x.src, x.flags), (-1, crate::ainb::build::CONST), "{name}");
             x.val
         };
-        let color: Vec<u8> = navi_light::COLOR.iter().flat_map(|c| c.to_le_bytes()).collect();
+        let color: Vec<u8> = navi_light::WARM.color.iter().flat_map(|c| c.to_le_bytes()).collect();
         let none: fn(&str) -> Option<Vec<u8>> = |_| None;
         let mut counts: BS<usize> = BS::new();
         for mode in [crate::enemy_souls::Mode::Off, crate::enemy_souls::Mode::Enemies] {
@@ -2142,7 +2240,7 @@ mod tests {
                 assert!(audit(&a).is_empty(), "{map}: {:?}", audit(&a));
                 let els: Vec<usize> = a.find_els(dynamic::RIG_LIGHT);
                 assert_eq!(els.len(), 2, "{map}");
-                for (el, intensity, frames, plug) in [(els[0], navi_light::ON_INTENSITY, 0i32, 0i16), (els[1], 0.0, 30, 1)] {
+                for (el, intensity, frames, plug) in [(els[0], navi_light::WARM.on, 0i32, 0i16), (els[1], 0.0, 30, 1)] {
                     assert_eq!(a.role(el), vanilla.role(peer), "{map}");
                     assert_eq!(shape(&a, el), shape(&vanilla, peer), "{map}");
                     let name: Vec<u8> = bytes(&a, el, 3, "LocationalLightRigName");

@@ -897,9 +897,9 @@ fn a_default_seed_holds_the_agony_stone_pickups_only_when_the_build_asks_for_the
     for g in worn::GEMS {
         assert!(!plain.contains(&pack_of(g)), "a default build holds {g}");
     }
-    let words: [&str; 14] = [gem::TIER, gem::PLAIN, SECOND, THIRD, gem::GROUND, gem::GROUND_3, FLAG, FLAG_3, area::HEAD, area::EXP, glow::WEAK_CALL, glow::BUNDLES[0].user, glow::BUNDLES[1].user, glow::BUNDLES[2].user];
+    let words: [&str; 15] = [area::LIT, gem::TIER, gem::PLAIN, SECOND, THIRD, gem::GROUND, gem::GROUND_3, FLAG, FLAG_3, area::HEAD, area::EXP, glow::WEAK_CALL, glow::BUNDLES[0].user, glow::BUNDLES[1].user, glow::BUNDLES[2].user];
     assert!(!plain.iter().any(|f| f.contains(area::HEAD)));
-    for f in glow::sources().into_iter().chain(glow::BUNDLES.iter().map(|b| glow::bundle_file(b.user))) {
+    for f in glow::sources().into_iter().chain(glow::BUNDLES.iter().map(|b| glow::bundle_file(b.user))).filter(|f| f != glow::EFFECTS) {
         assert!(!plain.contains(&f), "a default build holds {f}");
     }
     let said: [Vec<u8>; 2] = ["Silver Echo Gem", "Golden Echo Gem"].map(|t| t.encode_utf16().flat_map(u16::to_le_bytes).collect());

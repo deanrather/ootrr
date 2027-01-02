@@ -6,7 +6,9 @@ use crate::byml::{Byml, Node};
 use crate::custom_enemies::dead_hand::{HAND_CLASS, MOB_CLASS, MOB_HAND_CLASS};
 use crate::custom_enemies::pack::{self as pk, Made, Tables};
 use crate::difficulty::ambush::{actor, euler, floats, fresh, link};
-use crate::difficulty::darkness::{clear_sky, navi_light, roam, DarknessPlan, MapPlan, Tier, STORM};
+use crate::agony_stone::area::LIT;
+use crate::difficulty::darkness::navi_light::{Lamp, COOL, OFF_INTENSITY, WARM};
+use crate::difficulty::darkness::{clear_sky, roam, DarknessPlan, MapPlan, Tier, STORM};
 use crate::difficulty::encounters::{dead_hand_nodes, HANDS};
 use crate::difficulty::ground::{self, Ground as Gr};
 use crate::difficulty::pools::Pools;
@@ -80,6 +82,10 @@ const RIDDLE_PARTIAL: i32 = 1;
 pub const RIG_LIGHT: &str = "TriggerRequestSetLocationalLightRigParam";
 pub const NAVI_ON_FRAMES: i32 = 0;
 pub const NAVI_OFF_FRAMES: i32 = 30;
+pub const GEM_ON_FRAMES: i32 = 15;
+pub const GEM_OFF_FRAMES: i32 = 0;
+pub const GEM_SETTLE_FRAMES: f32 = 15.0;
+pub const GEM_WORN: &str = "PlayerStatus.IsEquipAgonyStone";
 const VEC3: usize = 4;
 const ROOM_KEY: &str = "DefaultDungeonRoomIndex";
 
@@ -570,9 +576,9 @@ fn hold_weather_default(a: &mut Ainb, seed: &str, speed: i32, from: usize, plug:
     a.add_node(&s)
 }
 
-fn set_navi_light(a: &mut Ainb, seed: &str, intensity: f32, frames: i32, from: usize, plug: i16) -> Res<usize> {
-    let name: Vec<u8> = a.pool.add(navi_light::LIGHT_NAME).to_le_bytes().to_vec();
-    let color: Vec<u8> = navi_light::COLOR.iter().flat_map(|c| c.to_le_bytes()).collect();
+fn set_rig_light(a: &mut Ainb, seed: &str, lamp: &Lamp, intensity: f32, frames: i32, from: usize, plug: i16) -> Res<usize> {
+    let name: Vec<u8> = a.pool.add(lamp.name).to_le_bytes().to_vec();
+    let color: Vec<u8> = lamp.color.iter().flat_map(|c| c.to_le_bytes()).collect();
     let mut s: Spec = Spec::node(RIG_LIGHT, seed)
         .constant(INT, "TransitionFrameNum", frames.to_le_bytes().to_vec())
         .linked(BOOL, "IsDrive", from, plug)
@@ -635,7 +641,18 @@ fn soul_flag_for(map: &str, mode: crate::enemy_souls::Mode) -> Option<String> {
     }
 }
 
-fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str>) -> Res<()> {
+fn wire_gem_light(a: &mut Ainb, map: &str, cursed: (usize, i16)) -> Res<()> {
+    let lit: usize = saved_flags::logic_get(a, LIT, &format!("{SEED} {map} gem lit"))?;
+    let worn: usize = saved_flags::logic_get(a, GEM_WORN, &format!("{SEED} {map} gem worn"))?;
+    let glowing: usize = multi_node(a, AND, &format!("{SEED} {map} gem glowing"), &[(lit, 0), (worn, 0), (cursed.0, cursed.1 as u16)])?;
+    let settled: usize = delay_node(a, &format!("{SEED} {map} gem settled"), glowing, 1, GEM_SETTLE_FRAMES)?;
+    let ready: usize = multi_node(a, AND, &format!("{SEED} {map} gem ready"), &[(glowing, 1), (settled, 0)])?;
+    set_rig_light(a, &format!("{SEED} {map} gem on"), &COOL, COOL.on, GEM_ON_FRAMES, ready, 1)?;
+    set_rig_light(a, &format!("{SEED} {map} gem off"), &COOL, OFF_INTENSITY, GEM_OFF_FRAMES, glowing, 0)?;
+    Ok(())
+}
+
+fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str>, gem: bool) -> Res<()> {
     let map: &str = &mp.map;
     if mp.flags.is_empty() || mp.flags.len() > 3 {
         return Err(E::Msg(format!("extra darkness: unsupported flag count {} for {map}", mp.flags.len())));
@@ -928,8 +945,11 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
             ((all_cleared, 0), (all_cleared, 1))
         }
     };
-    set_navi_light(a, &format!("{SEED} {map} navi on"), navi_light::ON_INTENSITY, NAVI_ON_FRAMES, cursed.0, cursed.1)?;
-    set_navi_light(a, &format!("{SEED} {map} navi off"), navi_light::OFF_INTENSITY, NAVI_OFF_FRAMES, cleared.0, cleared.1)?;
+    set_rig_light(a, &format!("{SEED} {map} navi on"), &WARM, WARM.on, NAVI_ON_FRAMES, cursed.0, cursed.1)?;
+    set_rig_light(a, &format!("{SEED} {map} navi off"), &WARM, OFF_INTENSITY, NAVI_OFF_FRAMES, cleared.0, cleared.1)?;
+    if gem {
+        wire_gem_light(a, map, cursed)?;
+    }
     if let Some(indoor_pal) = crate::difficulty::darkness::indoor_palette_name(map) {
         hold_indoor_fixed_env_palette(a, &format!("{SEED} {map} env indoor"), &indoor_pal, cursed.0, cursed.1)?;
     }
@@ -1028,7 +1048,7 @@ pub(crate) fn planned_joints(layouts: &Layouts) -> Reserved {
     out
 }
 
-pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan, layouts: &Layouts, soul_mode: crate::enemy_souls::Mode) -> Res<Vec<Out>> {
+pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan, layouts: &Layouts, soul_mode: crate::enemy_souls::Mode, gem: bool) -> Res<Vec<Out>> {
     let base_graph: Vec<u8> = rf.read(GRAPH)?;
     let mut outs: Vec<Out> = Vec::new();
     for mp in plan.maps.values() {
@@ -1179,7 +1199,7 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan, layouts: &Layo
             extra_hands: extra_hand_ids,
             bgms: bgm_ids,
         };
-        wire_logic(&mut a, mp, &ids, soul_flag.as_deref())?;
+        wire_logic(&mut a, mp, &ids, soul_flag.as_deref(), gem)?;
         let graph_bytes: Vec<u8> = a.write()?;
         outs.push(Out { path: graph_path, old: 0, new: graph_bytes.len(), z: graph_bytes });
     }
@@ -1534,7 +1554,7 @@ mod tests {
             extra_hands: Vec::new(),
             bgms: Vec::new(),
         };
-        wire_logic(&mut a, mp, &ids, None).unwrap();
+        wire_logic(&mut a, mp, &ids, None, false).unwrap();
         let want: Vec<u8> = 3i32.to_le_bytes().to_vec();
         for kind in [ENV_HOLD, WEATHER_HOLD, WEATHER_DEFAULT] {
             let els: Vec<usize> = a.find_els(kind);

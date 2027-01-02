@@ -1,6 +1,6 @@
 use std::path::Path as P;
 
-use crate::agony_stone::area::{at_plug, bad, more_heap, ANY_FAR, ANY_MAP, ANY_NEAR, EVERY, KEY_FAR, KEY_NEAR};
+use crate::agony_stone::area::{at_plug, bad, more_heap, ANY_FAR, ANY_MAP, ANY_NEAR, EVERY, KEY_FAR, KEY_NEAR, LIT};
 use crate::agony_stone::glow::{DIM, FAR_GOLD, FAR_SILVER, NEAR_GOLD, NEAR_SILVER, WEAK_CALL};
 use crate::agony_stone::{FLAG, FLAG_3};
 use crate::ainb::build::Spec as Sp;
@@ -9,6 +9,7 @@ use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::kit::Graph as Gr;
 use crate::difficulty::flows::{BATTLE_BGM, BOSS_FLAG, MINIBOSS_BGM};
 use crate::difficulty::saved_flags as sf;
+use crate::enhanced_camera::EVENT as SCENE;
 use crate::error::Res;
 use crate::pickup_pack::pack_of;
 use crate::pickup_pack::rows::{self, ACTOR_INFO};
@@ -22,7 +23,7 @@ pub const GEM_AI: &str = "AI/Armor_Child_AgonyStone.root.ainb";
 pub const BATTLE: [&str; 2] = [BATTLE_BGM, MINIBOSS_BGM];
 pub const ACTIVE: &str = "QuerySoundIsActiveBgm";
 pub const VANILLA: &str = "SelectorAgonyStone";
-pub const HEAP_MORE: i32 = 0x6000;
+pub const HEAP_MORE: i32 = 0x7000;
 const PLAY: &str = "OneShotASPlay";
 const RUMBLE: &str = "OneShotControllerRumble";
 const RESPONSE: &str = "OneShotSetNonStructGameDataEnum";
@@ -82,6 +83,12 @@ fn weak(a: &mut Ai) -> Res<usize> {
     )
 }
 
+fn light(a: &mut Ai, on: bool) -> Res<usize> {
+    let n: usize = sf::write(a, LIT, &format!("{TAG}#lit {on}"), on)?;
+    a.set_prop_bool(n, EVERY, true)?;
+    Ok(n)
+}
+
 fn one(a: &Ai, name: &str) -> Res<usize> {
     let [i] = a.find_els(name)[..] else {
         return Err(bad(format!("{GEM_AI} does not have one {name}")));
@@ -117,18 +124,21 @@ pub fn gem_graph(raw: &[u8], music: bool) -> Res<Vec<u8>> {
     let buzz: usize = weak(&mut a)?;
     let soft_buzz: usize = pick(&mut a, "weak rumble", event, buzz, nothing)?;
     let rings: [(&str, usize, usize); 4] = [(FAR_SILVER, soft, soft_buzz), (NEAR_SILVER, loud, strong), (FAR_GOLD, soft, soft_buzz), (NEAR_GOLD, loud, strong)];
+    let lit: usize = light(&mut a, true)?;
+    let unlit: usize = light(&mut a, false)?;
     let steady: usize = play(&mut a, DIM)?;
     let plays: Vec<usize> = rings.iter().map(|r| play(&mut a, r.0)).collect::<Res<Vec<usize>>>()?;
     let top: usize = root(&a).ok_or_else(|| bad(format!("{GEM_AI} has no root")))?;
     let mut g: Gr = Gr::from_ainb(a);
-    let dim: usize = g.parallel(&format!("{TAG}#dim"), 0, 0, &[quiet, steady])?;
+    let dark: usize = g.parallel(&format!("{TAG}#dark"), 0, 0, &[off, unlit])?;
+    let dim: usize = g.parallel(&format!("{TAG}#dim"), 0, 0, &[quiet, steady, lit])?;
     let mut states: [usize; 4] = [0; 4];
     for ((s, p), (name, reply, shake)) in states.iter_mut().zip(plays).zip(rings) {
-        *s = g.parallel(&format!("{TAG}#{name}"), 0, 0, &[reply, p, shake])?;
+        *s = g.parallel(&format!("{TAG}#{name}"), 0, 0, &[reply, p, shake, lit])?;
     }
     let [far_silver, near_silver, far_gold, near_gold]: [usize; 4] = states;
     let mut a: Ai = g.set_root(top)?;
-    let room: usize = when(&mut a, ANY_MAP, dim, off)?;
+    let room: usize = when(&mut a, ANY_MAP, dim, dark)?;
     let far: usize = when(&mut a, ANY_FAR, far_silver, room)?;
     let near: usize = when(&mut a, ANY_NEAR, near_silver, far)?;
     let key_far: usize = when(&mut a, KEY_FAR, far_gold, near)?;
@@ -142,7 +152,9 @@ pub fn gem_graph(raw: &[u8], music: bool) -> Res<Vec<u8>> {
         calm = pick(&mut a, b, q, room, calm)?;
     }
     let all: usize = when(&mut a, FLAG, calm, old)?;
-    a.params[up].plugs[plug].a = at_plug(all)?;
+    let scene: usize = a.add_node(&Sp::query(SCENE, &format!("{TAG}#scene")).out(BOOL, "IsPlayingMainEvent").spare(STR, "PlayingMainEventName"))?;
+    let top: usize = pick(&mut a, "in a scene", scene, dark, all)?;
+    a.params[up].plugs[plug].a = at_plug(top)?;
     let faults: Vec<String> = audit(&a);
     if !faults.is_empty() {
         return Err(bad(format!("{GEM_AI} does not check out: {}", faults.join(", "))));
@@ -221,10 +233,12 @@ mod tests {
     }
 
     fn reached(a: &Ai, yes: &[&str]) -> usize {
-        let mut n: usize = a.parent_of(one(a, VANILLA).unwrap()).unwrap().0;
+        let flagged: usize = a.parent_of(one(a, VANILLA).unwrap()).unwrap().0;
+        let mut n: usize = a.parent_of(flagged).unwrap().0;
+        assert_eq!(a.el_name(asked(a, n)), SCENE);
         while a.el_name(n) != VANILLA && a.find_in(n, BOOL, "Input").is_some() {
             let q: usize = asked(a, n);
-            let name: &str = a.in_str(q, "GameDataFullName").or_else(|| a.in_str(q, "BgmName")).unwrap();
+            let name: &str = a.in_str(q, "GameDataFullName").or_else(|| a.in_str(q, "BgmName")).unwrap_or(a.el_name(q));
             n = kids(a, n)[usize::from(!yes.contains(&name))];
         }
         n
@@ -246,6 +260,12 @@ mod tests {
         (commands, answers, calls)
     }
 
+    fn lights(a: &Ai, n: usize) -> Vec<bool> {
+        let puts: Vec<usize> = below(a, n).into_iter().filter(|i| a.in_str(*i, "GameDataFullName") == Some(LIT)).collect();
+        assert!(puts.iter().all(|i| a.el_name(*i) == sf::PUT && a.prop_bool(*i, EVERY) == Some(true)));
+        puts.into_iter().map(|i| a.input(BOOL, a.find_in(i, BOOL, "Value").unwrap()).unwrap().val[0] == 1).collect()
+    }
+
     fn want(yes: &[&str], combat: bool) -> (&'static str, &'static str, Option<&'static str>) {
         let on = |f: &str| -> bool { yes.contains(&f) };
         let (key, calm): (bool, bool) = (on(FLAG_3), !combat);
@@ -261,17 +281,21 @@ mod tests {
 
     fn table(a: &Ai, fights: &[&str]) -> usize {
         let mut states: usize = 0;
-        for bits in 0..256u32 {
+        for bits in 0..512u32 {
             let on = |k: u32| -> bool { bits >> k & 1 == 1 };
+            let scene: bool = on(8);
             let mut yes: Vec<&str> = [FLAG, FLAG_3, ANY_MAP, ANY_FAR, ANY_NEAR, KEY_FAR, KEY_NEAR].into_iter().enumerate().filter(|(k, _)| on(*k as u32)).map(|x| x.1).collect();
             let sources: Vec<Option<&str>> = if on(7) { fights.iter().map(|f| Some(*f)).collect() } else { vec![None] };
+            yes.extend(scene.then_some(SCENE));
             for fight in sources {
                 yes.extend(fight);
                 let n: usize = reached(a, &yes);
-                if !on(0) {
+                if !on(0) && !scene {
                     assert_eq!(a.el_name(n), VANILLA, "{yes:?}");
+                    assert!(lights(a, n).is_empty(), "the first gem writes {LIT}");
                 } else {
-                    let (command, reply, call): (&str, &str, Option<&str>) = want(&yes, on(7));
+                    let (command, reply, call): (&str, &str, Option<&str>) = if scene { ("Off", "None", None) } else { want(&yes, on(7)) };
+                    assert_eq!(lights(a, n), [command != "Off"], "{yes:?}");
                     let got: (Vec<String>, Vec<String>, Vec<String>) = shown(a, n);
                     assert_eq!(got, (vec![command.to_string()], vec![reply.to_string()], call.iter().map(|c| c.to_string()).collect()), "{yes:?}");
                 }
@@ -293,7 +317,7 @@ mod tests {
             let a: Ai = Ai::parse(&gem_graph(&vanilla(&mut rf, g), true).unwrap()).unwrap();
             assert!(audit(&a).is_empty());
             assert_eq!(a.find_els(ACTIVE).len(), 2);
-            assert_eq!(table(&a, &[BATTLE[0], BATTLE[1], BOSS_FLAG]), 256);
+            assert_eq!(table(&a, &[BATTLE[0], BATTLE[1], BOSS_FLAG]), 512);
         }
     }
 
@@ -307,7 +331,7 @@ mod tests {
             assert!(audit(&a).is_empty());
             assert!(a.find_els(ACTIVE).is_empty());
             assert_eq!(a.find_els(sf::GET).into_iter().filter(|i| a.in_str(*i, "GameDataFullName") == Some(BOSS_FLAG)).count(), 1);
-            assert_eq!(table(&a, &[BOSS_FLAG]), 256);
+            assert_eq!(table(&a, &[BOSS_FLAG]), 512);
         }
     }
 
