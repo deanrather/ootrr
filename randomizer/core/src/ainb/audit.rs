@@ -15,6 +15,29 @@ fn gaps(v: &mut Vec<String>, tag: &str, k: usize, want: &[(usize, usize)], total
     }
 }
 
+const DEBUG_TYPE: u16 = 10;
+const DEBUG_NAMES: [&str; 4] = ["Debug", "ProgrammerError", "DevelopMonitor", "_LocalModule_fd9440c9851e.module"];
+
+fn debug_only(a: &Ainb, i: usize) -> bool {
+    a.el_type(i) == DEBUG_TYPE || (a.el_type(i) == 0 && DEBUG_NAMES.iter().any(|n| a.el_name(i).contains(n)))
+}
+
+fn reached(a: &Ainb) -> Vec<bool> {
+    let mut seen: Vec<bool> = vec![false; a.els.len()];
+    let mut todo: Vec<usize> = a.cmds.chunks_exact(0x18).flat_map(|c| [u16::from_le_bytes([c[0x14], c[0x15]]) as usize, u16::from_le_bytes([c[0x16], c[0x17]]) as usize]).collect();
+    while let Some(i) = todo.pop() {
+        if i >= seen.len() || seen[i] {
+            continue;
+        }
+        seen[i] = true;
+        todo.extend(a.params[i].group(2).iter().map(|p| p.a as usize));
+        for k in 0..6 {
+            todo.extend(a.input_ids(i, k).into_iter().filter_map(|g| usize::try_from(a.input(k, g)?.src).ok()));
+        }
+    }
+    seen
+}
+
 pub fn audit(a: &Ainb) -> Vec<String> {
     let mut v: Vec<String> = Vec::new();
     for k in 0..6 {
@@ -47,6 +70,13 @@ pub fn audit(a: &Ainb) -> Vec<String> {
                         v.push(format!("element {i} input {g} has a bad name offset"));
                     }
                 }
+            }
+        }
+    }
+    if let Some(limit) = a.repl_limit() {
+        for (i, hit) in reached(a).into_iter().enumerate() {
+            if hit && i >= limit && !debug_only(a, i) {
+                v.push(format!("element {i} is reached but the element limit is {limit}"));
             }
         }
     }

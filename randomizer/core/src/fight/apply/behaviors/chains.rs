@@ -505,6 +505,11 @@ pub(super) fn original_graph(es: &[Entry], rf: &mut Romfs, st: &State, path: &st
     Ok(Ainb::parse(&find_entry(&global, path)?.data)?)
 }
 
+pub(super) fn unwrapped_root(original: &Ainb, graph: &Ainb, cmd: &str) -> Option<usize> {
+    let live: Option<usize> = graph.cmd_root(cmd);
+    live.filter(|&i| i < original.els.len()).or_else(|| original.cmd_root(cmd)).or(live)
+}
+
 pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
     let refuse = |why: String| Refusal::new(Kind::BadValue, why).at_change(at).at_card(CARD.id);
     check_values(values).map_err(|e| e.at_change(at))?;
@@ -587,7 +592,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     };
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("Missing attack graph"))?;
     let resolve_root = |graph: &Ainb, cmd: &str| -> Result<usize, Refusal> {
-        original.cmd_root(cmd).or_else(|| graph.cmd_root(cmd)).ok_or_else(|| refuse(format!("{} has no {cmd} action", n.base)))
+        unwrapped_root(&original, graph, cmd).ok_or_else(|| refuse(format!("{} has no {cmd} action", n.base)))
     };
     let trig_root: usize = resolve_root(a, &trigger)?;
     if variation.is_empty() && a.cmd_root(&trigger) != Some(trig_root) {

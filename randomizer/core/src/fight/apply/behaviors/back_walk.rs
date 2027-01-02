@@ -194,7 +194,7 @@ pub(super) fn apply(base_pack: &[Entry], rf: &mut Romfs, n: &Names, st: &mut Sta
 
     ensure_detectors(base_pack, rf, n, st, at)?;
 
-    let [fight_old]: [String; 1] = feints::fight_graphs(base_pack, n)
+    let [fight_old]: [String; 1] = feints::fight_graphs(base_pack, n, st)
         .try_into()
         .map_err(|_| refuse(format!("{} needs exactly one fight graph", n.base)))?;
     let fight: Ainb = match st.ainbs.get(&fight_old) {

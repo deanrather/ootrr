@@ -272,7 +272,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     let step: &Step = step_of(&command).ok_or_else(|| refuse(format!("no dodge action is named {command:?}")))?;
     let sensor: (String, String) = hurt_sensor(es, &n.base).ok_or_else(|| refuse("no body sensor feels the player's aim".to_string()))?;
     let mut fights: Vec<(String, BS<usize>)> = Vec::new();
-    for path in fight_graphs(es, n) {
+    for path in fight_graphs(es, n, st) {
         let branches: BS<usize> = branches_of(es, rf, st, &path)?;
         if !branches.is_empty() {
             fights.push((path, branches));

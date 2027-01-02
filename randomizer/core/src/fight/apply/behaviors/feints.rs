@@ -628,7 +628,7 @@ fn aims_live(a: &Ainb, invoke: usize) -> bool {
         })
 }
 
-fn min_distance_gate(a: &mut Ainb, seed: &str, min_dist: f32, far: usize, close: usize) -> Res<usize> {
+fn far_and_roll(a: &mut Ainb, seed: &str, min_dist: f32, roll: usize) -> Res<usize> {
     let me: usize = a.add_node(&Spec::query("QueryActorGetPosition", &format!("{seed} me")).spare(VEC3_KIND, "Position"))?;
     let target: usize = super::steer::live_target(a, &format!("{seed} tgt"))?;
     let dist_seed: String = format!("{seed} dist");
@@ -651,7 +651,13 @@ fn min_distance_gate(a: &mut Ainb, seed: &str, min_dist: f32, far: usize, close:
             .constant(2, "F32Base", min_dist.to_le_bytes().to_vec())
             .out(1, "Bool"),
     )?;
-    sticky_switch(a, &format!("{seed} min dist gate"), too_close, close, far)
+    let far: usize = a.add_node(&Spec::query(NOT, &format!("{seed} far")).linked(1, "Bool", too_close, 0).out(1, "Bool"))?;
+    a.add_node(
+        &Spec::query(AND, &format!("{seed} far and roll"))
+            .linked(1, "ValueA", far, 0)
+            .linked(1, "ValueB", roll, 0)
+            .out(1, "Result"),
+    )
 }
 
 fn gate_invokes(
@@ -705,11 +711,11 @@ fn gate_invokes(
             sticky_switch(a, &format!("{seed} split gate"), split_roll, invs[0], invs[1])?
         };
         let roll: usize = build_roll(a, &seed, chance, verb_num, key)?;
-        let pick: usize = sticky_switch(a, &format!("{seed} gate"), roll, feint_branch, orig_inv)?;
-        let ranged: usize = match min_dist {
-            Some(d) => min_distance_gate(a, &seed, d, pick, orig_inv)?,
-            None => pick,
+        let cond: usize = match min_dist {
+            Some(d) => far_and_roll(a, &seed, d, roll)?,
+            None => roll,
         };
+        let ranged: usize = sticky_switch(a, &format!("{seed} gate"), cond, feint_branch, orig_inv)?;
         let sel: usize = match guard {
             Some((bb_key, want)) => super::chains::bool_gate(a, &seed, bb_key, want, ranged, orig_inv)?,
             None => ranged,
@@ -979,7 +985,10 @@ fn land_battle_invokes(
     }
 }
 
-pub(super) fn fight_graphs(es: &[Entry], n: &Names) -> Vec<String> {
+pub(super) fn fight_graphs(es: &[Entry], n: &Names, st: &State) -> Vec<String> {
+    if let Some(path) = &st.borrowed_fight {
+        return vec![path.clone()];
+    }
     if let Ok(path) = resolve_graph(es, n, &Graph::Fight(LAND_BATTLE.to_string())) {
         return vec![path];
     }
@@ -1031,11 +1040,11 @@ pub(super) fn dispatch_in_root(a: &mut Ainb, command: &str, seed: &str, branches
         sticky_switch(a, &format!("{seed} split gate"), split_roll, branches[0], branches[1])?
     };
     let roll: usize = a.add_node(&build_draw(&format!("{seed} roll"), chance))?;
-    let pick: usize = sticky_switch(a, &format!("{seed} gate"), roll, alt, cur)?;
-    let sel: usize = match min_dist {
-        Some(d) => min_distance_gate(a, seed, d, pick, cur)?,
-        None => pick,
+    let cond: usize = match min_dist {
+        Some(d) => far_and_roll(a, seed, d, roll)?,
+        None => roll,
     };
+    let sel: usize = sticky_switch(a, &format!("{seed} gate"), cond, alt, cur)?;
     crate::ainb::graft::set_command(a, command, sel)
 }
 
@@ -1081,7 +1090,7 @@ pub(super) fn patch_dispatch(
     let matched_simple: bool = apply_simple_seqs(es, rf, n, st, verb_hash, base_var, &label, specs, chance, min_dist)?;
     let mut matched_seq: bool = false;
     let (verb_num, seq_paths): (i32, Vec<String>) = match verb {
-        Some(v) => (v, fight_graphs(es, n)),
+        Some(v) => (v, fight_graphs(es, n, st)),
         _ => (0, Vec::new()),
     };
     let mut hits: Vec<(String, Vec<(usize, Option<u32>)>)> = Vec::new();

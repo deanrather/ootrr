@@ -527,6 +527,7 @@ pub(super) fn apply_ignore_sand_surface_check(
             st.ainbs.insert(LEEVER_LAND.to_string(), (np.clone(), a));
             np
         };
+        st.borrowed_fight = Some(LEEVER_LAND.to_string());
         let seq_new: String = format!("Game/BSA/ActionSeqContainer/{}_LandBattle.game__bsa__ActionSeqContainer.bgyml", n.enemy);
         if !st.bymls.contains_key(LEEVER_SEQ) {
             let se: &Entry = find_entry(&fixed_pack, LEEVER_SEQ)?;

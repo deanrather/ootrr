@@ -14,7 +14,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "command", title: "Action command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("BasicAttack"), tried: Tried::No, choices: &[], note: "ActionRoot command to cap (for example BasicAttack)." },
         ParamDef { key: "frames", title: "Cap length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(150), tried: Tried::No, choices: &[], note: "12 to 600 frames before the command ends." },
         ParamDef { key: "random_frames", title: "Extra random frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 300 random extra frames added to the cap." },
-        ParamDef { key: "loop_in_land_battle", title: "Loop verb in LandBattle", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Wrap LandBattle invokes of this command in a looping Sequential so one-shot intros like Appear do not replay when the command ends." },
+        ParamDef { key: "loop_in_land_battle", title: "Loop verb in LandBattle", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Wrap LandBattle invokes of this command, with every enhanced move picked in its place, in a looping Sequential so each finished move rolls the next one and one-shot intros like Appear do not replay." },
     ],
     heap_extra: 0x4000,
 };
@@ -63,12 +63,52 @@ fn peek_graph<T>(es: &[Entry], rf: &mut Romfs, st: &State, path: &str, pick: &dy
     Ok(pick(&Ainb::parse(&find_entry(&global, path)?.data)?))
 }
 
+fn kids(a: &Ainb, i: usize) -> Vec<usize> {
+    a.params[i].group(2).iter().map(|p| p.a as usize).collect()
+}
+
+fn is_variation_branch(a: &Ainb, root: usize, verb_num: i32, base_var: &str) -> bool {
+    let mut seen: BS<usize> = BS::new();
+    let mut todo: Vec<usize> = vec![root];
+    let mut found: bool = false;
+    while let Some(i) = todo.pop() {
+        if !seen.insert(i) {
+            continue;
+        }
+        if a.in_s32(i, "ActionVerb") == Some(verb_num) {
+            if a.in_str(i, "ActionVerbVariation") == Some(base_var) {
+                return false;
+            }
+            found = true;
+        }
+        todo.extend(kids(a, i));
+    }
+    found
+}
+
+fn dispatch_region(a: &Ainb, inv: usize, verb_num: i32, base_var: &str) -> BS<usize> {
+    let mut region: BS<usize> = BS::from([inv]);
+    let mut todo: Vec<usize> = vec![inv];
+    while let Some(i) = todo.pop() {
+        for (p, _) in a.parents_of(i) {
+            let joins: bool = !region.contains(&p)
+                && a.el_type(p) == hook::SWITCH
+                && kids(a, p).into_iter().all(|k| region.contains(&k) || is_variation_branch(a, k, verb_num, base_var));
+            if joins {
+                region.insert(p);
+                todo.extend(region.iter().copied());
+            }
+        }
+    }
+    region
+}
+
 fn loop_verb_in_land_battle(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, command: &str, seed: &str) -> Result<bool, Fail> {
     let (base_verb, base_var): (&str, &str) = command.split_once(':').unwrap_or((command, ""));
     let Some(verb_num) = verb_id(base_verb) else {
         return Ok(false);
     };
-    let fight: Vec<String> = fight_graphs(es, n);
+    let fight: Vec<String> = fight_graphs(es, n, st);
     let fed: Vec<(String, bool)> = fed_graphs(es, st, murmur3_32(base_verb.as_bytes(), 0), base_var)?;
     let mut paths: Vec<String> = fight.clone();
     paths.extend(fed.iter().map(|(p, _)| p.clone()).filter(|p| !fight.contains(p)));
@@ -91,22 +131,36 @@ fn loop_verb_in_land_battle(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut St
         }
         let seq_dst: String = ensure_global_or_pack_ainb(es, rf, n, st, &seq_path, CARD.id)?;
         let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&seq_path).ok_or(E::Format("action_cap: missing LandBattle graph"))?;
+        let mut touched: bool = false;
         for (idx, inv) in invokes.into_iter().enumerate() {
-            let parents: Vec<(usize, usize)> = a.parents_of(inv);
-            let loop_seed: String = format!("{seed} loop {idx}");
-            let mut seq: Spec = run_of(&loop_seed, &[inv], true);
-            for p in &mut seq.props {
-                if p.1 == "IsUpdateNextInFrame" {
-                    p.2 = hook::flag(false);
-                }
+            let region: BS<usize> = dispatch_region(a, inv, verb_num, base_var);
+            let tops: Vec<(usize, Vec<(usize, usize)>)> = region
+                .iter()
+                .map(|&i| (i, a.parents_of(i).into_iter().filter(|(p, _)| !region.contains(p)).collect::<Vec<(usize, usize)>>()))
+                .filter(|(_, parents)| !parents.is_empty())
+                .collect();
+            if tops.len() > 1 {
+                return Err(E::Format("action_cap: the LandBattle dispatch tree has more than one entry").into());
             }
-            let loop_node: usize = a.add_node(&seq)?;
-            for (parent, plug_idx) in parents {
-                a.params[parent].plugs[plug_idx].a = loop_node as u32;
+            for (top, parents) in tops {
+                let loop_seed: String = format!("{seed} loop {idx}");
+                let mut seq: Spec = run_of(&loop_seed, &[top], true);
+                for p in &mut seq.props {
+                    if p.1 == "IsUpdateNextInFrame" {
+                        p.2 = hook::flag(false);
+                    }
+                }
+                let loop_node: usize = a.add_node(&seq)?;
+                for (parent, plug_idx) in parents {
+                    a.params[parent].plugs[plug_idx].a = loop_node as u32;
+                }
+                touched = true;
             }
         }
-        st.repoint_ainb(es, n, &seq_path, &seq_dst, &mut BS::new())?;
-        patched = true;
+        if touched {
+            st.repoint_ainb(es, n, &seq_path, &seq_dst, &mut BS::new())?;
+            patched = true;
+        }
     }
     Ok(patched)
 }
