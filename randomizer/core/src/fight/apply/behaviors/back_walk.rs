@@ -28,6 +28,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "step_frames", title: "Forward step frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::No, choices: &[], note: "0 to 60 frames for optional StepToward action walking toward target." },
         ParamDef { key: "step_speed", title: "Forward step speed", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(2.0), tried: Tried::No, choices: &[], note: "0.3 to 4.0 metres per second for StepToward." },
         ParamDef { key: "step_rate", title: "Forward step AS rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.5), tried: Tried::No, choices: &[], note: "0.2 to 4.0 walk playback rate for StepToward." },
+        ParamDef { key: "walk_as", title: "Walk AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Walk"), tried: Tried::No, choices: &[], note: "Looping ASCommand played while walking, for an enemy whose walk has another name (for example Escape)." },
     ],
     heap_extra: 0x6000,
 };
@@ -54,6 +55,11 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
         if !(lo..=hi).contains(&num(key, default)) {
             return Err(Refusal::new(Kind::BadValue, format!("Use {lo} to {hi} for {key}")).at_card(CARD.id));
         }
+    }
+    if let Some(J::Str(s)) = raw_val(values, "walk_as")
+        && (s.is_empty() || s.len() > 64 || !s.bytes().all(|b| b.is_ascii_graphic()))
+    {
+        return Err(Refusal::new(Kind::BadValue, format!("Invalid walk_as command {s:?}")).at_card(CARD.id));
     }
     Ok(())
 }
@@ -191,6 +197,7 @@ pub(super) fn apply(base_pack: &[Entry], rf: &mut Romfs, n: &Names, st: &mut Sta
     let step_frames: i32 = param_s32(&CARD, values, "step_frames", at)?;
     let step_speed: f32 = param_f32(&CARD, values, "step_speed", at)?;
     let step_rate: f32 = param_f32(&CARD, values, "step_rate", at)?;
+    let walk_as: String = param_str(&CARD, values, "walk_as", at)?;
 
     ensure_detectors(base_pack, rf, n, st, at)?;
 
@@ -217,7 +224,7 @@ pub(super) fn apply(base_pack: &[Entry], rf: &mut Romfs, n: &Names, st: &mut Sta
     let until: usize = a.add_node(&switch(&format!("{seed} until blocked"), blocked, stop, clock))?;
     let set_fwd: usize = as_bb_set_f32_node(a, &format!("{seed} fwd"), "ForwardSpeed", speed)?;
     let set_dir: usize = as_bb_set_f32_node(a, &format!("{seed} dir"), "DirectionAngle", 0.0)?;
-    let walk_cmd: u32 = a.pool.add("Walk");
+    let walk_cmd: u32 = a.pool.add(&walk_as);
     let wait_cmd: u32 = a.pool.add("Wait");
     let empty: u32 = a.pool.add("");
     let walk: usize = a.add_node(&build_play(&format!("{seed} walk"), walk_cmd, empty, false))?;
@@ -294,6 +301,7 @@ mod tests {
             ("speed", J::Num(4.5)),
             ("rate", J::Num(-0.5)),
             ("settle", J::Int(3)),
+            ("walk_as", J::Str(String::new())),
         ] {
             let values: Vec<(String, J)> = vec![(key.to_string(), bad)];
             assert_eq!(check_card(CARD.id, &values).unwrap_err().kind, Kind::BadValue, "{key}");

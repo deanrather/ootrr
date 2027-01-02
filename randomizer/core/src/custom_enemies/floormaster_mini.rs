@@ -358,4 +358,93 @@ mod tests {
         let size = |p: &str| -> u32 { m.sizes.iter().find(|s| s.0 == p).unwrap().1 };
         assert!(size(ACTOR_NEW) >= t.get(ACTOR).unwrap(), "{} against {}", size(ACTOR_NEW), t.get(ACTOR).unwrap());
     }
+
+    fn under(a: &Ainb, top: usize) -> Vec<usize> {
+        let mut seen: Vec<usize> = vec![top];
+        let mut at: usize = 0;
+        while at < seen.len() {
+            for p in a.params[seen[at]].group(2) {
+                if !seen.contains(&(p.a as usize)) {
+                    seen.push(p.a as usize);
+                }
+            }
+            at += 1;
+        }
+        seen
+    }
+
+    fn frames(a: &Ainb, top: usize) -> Vec<f32> {
+        under(a, top).into_iter().filter(|&i| a.el_name(i) == "ExecuteGenericCounter").filter_map(|i| a.prop_f32(i, "BaseFrameTime")).collect()
+    }
+
+    fn limits(es: &[Entry]) -> Vec<Node> {
+        es.iter()
+            .filter(|e| e.name.starts_with("Game/BSA/ActionSeqContainer/") && e.name.contains("LandBattle"))
+            .flat_map(|e| Byml::parse(&e.data).unwrap().root.get("ActionSeqs").and_then(Node::as_arr).unwrap().to_vec())
+            .filter_map(|s| s.get("AttackPermissionLimit").cloned())
+            .collect()
+    }
+
+    #[test]
+    fn feat_small_hand_enhanced_moves_end_on_one_grab_and_leave_the_split_hands_alone() {
+        let Some(dir) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let shipped: Recipe = parse(RECIPE).unwrap();
+        let off: Recipe = Layers::enhanced(false).resolve(&shipped).unwrap();
+        let on: Recipe = Layers::enhanced(true).resolve(&shipped).unwrap();
+        assert_eq!((off.changes.len(), on.changes.len()), (5, 9));
+        assert_eq!(on.changes[..5], off.changes[..]);
+        let es: Vec<Entry> = base(&mut rf);
+        let ap: fa::Applied = fa::apply(&es, &on, &mut rf).unwrap();
+        let mut graphs: usize = 0;
+        for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&a).is_empty(), "{}: {:?}", e.name, audit(&a));
+            graphs += 1;
+        }
+        assert!(graphs > 17, "{graphs}");
+
+        let path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+        let a: Ainb = Ainb::parse(&get(&ap.entries, path).data).unwrap();
+        let grab: usize = a.cmd_root("BasicAttack").unwrap();
+        let grab_module: String = a.el_name(grab).to_string();
+        assert!(!live(&Ainb::parse(&get(&ap.entries, &format!("AI/{grab_module}.ainb")).data).unwrap()));
+        let coil: usize = a.cmd_root("BasicAttack:CoiledPounce").unwrap();
+        for want in [8.0, 48.0] {
+            assert!(frames(&a, coil).contains(&want), "{want}: {:?}", frames(&a, coil));
+        }
+        assert!(under(&a, coil).contains(&grab));
+
+        let back: usize = a.cmd_root("BackWalk").unwrap();
+        let steps: Vec<usize> = a.params[a.cmd_root("BasicAttack:ScuttleBack").unwrap()].group(2).iter().map(|p| p.a as usize).collect();
+        assert_eq!(steps.len(), 3);
+        assert_eq!(steps[..2], [back, grab]);
+        assert_eq!(frames(&a, steps[2]), [45.0]);
+        for want in [40.0, 30.0] {
+            assert!(frames(&a, back).contains(&want), "{want}: {:?}", frames(&a, back));
+        }
+        let plays: Vec<&str> = under(&a, back).into_iter().filter(|&i| a.el_name(i) == "ExecuteASPlay").filter_map(|i| a.prop_str(i, "ASCommand")).collect();
+        assert_eq!(plays, ["Escape", "Wait"]);
+        let asb: Vec<u8> = rf.read_zs(&format!("AS/{BASE}.root.asb.zs")).unwrap();
+        for clip in plays {
+            assert!(crate::fight::cards::has_clip(&asb, clip), "{clip}");
+        }
+        assert!(!crate::fight::cards::has_clip(&asb, "Walk"));
+
+        assert_eq!(limits(&es), [Node::I32(1)]);
+        let own: Vec<Entry> = ap.entries.iter().filter(|e| ap.own.contains(&e.name)).cloned().collect();
+        assert_eq!(limits(&own), [Node::I32(2)]);
+
+        let t: Rst = rsizetable::load(&mut rf).unwrap();
+        let m: Made = stage_with(&mut rf, &none, &t, &Layers::enhanced(true)).unwrap();
+        assert!(m.outs.iter().any(|o| o.path == pack_of()));
+        assert!(!m.outs.iter().any(|o| o.path == format!("Pack/Actor/{BASE}.pack.zs")));
+        for p in &ap.own {
+            assert!(m.sizes.iter().any(|(k, _)| k == p), "{p}");
+        }
+        assert!(!crate::custom_enemies::IN_PLACE_RECIPES.iter().any(|(e, _)| *e == BASE));
+    }
 }

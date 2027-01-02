@@ -1,0 +1,11 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Gohma_Egg",
+  "base": "Enemy_Gohma_Egg",
+  "changes": [],
+  "enhanced": [
+    { "op": "data", "file": "GohmaEggParam", "path": "SpawnTime", "to": 65.0 },
+    { "op": "data", "file": "GohmaEggParam", "path": "ForwardSpeed", "to": 3.2 },
+    { "op": "data", "file": "GohmaEggParam", "path": "JumpHeight", "to": 0.85 }
+  ]
+}

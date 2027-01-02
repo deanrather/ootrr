@@ -2479,7 +2479,7 @@
     "rank": 3,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "does not run enableglasstruth.module",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_C_Gerudo": {
     "name": "Custom Gerudo Thief",
@@ -7927,7 +7927,7 @@
     "can_be_hand_placed": true,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "does not run enableglasstruth.module",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Gohma_Egg_Dictionary": {
     "name": "Gohma Egg",

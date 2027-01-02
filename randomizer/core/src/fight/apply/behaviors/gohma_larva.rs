@@ -207,3 +207,82 @@ fn feat_attack_permission_limit_refuses_a_circle_distance_without_range_keep_mov
     let why: String = crate::fight::apply::apply(&es, &r, &mut rf).err().unwrap().to_string();
     assert!(why.contains("back_layer_distance needs a RangeKeepMove entry"), "{why}");
 }
+
+const EGG: &str = "Enemy_Gohma_Egg";
+const BOSS_EGG: &str = "Enemy_DungeonBoss_Gohma_Egg";
+
+fn egg_values(es: &[Entry], actor: &str) -> Vec<Option<Nd>> {
+    let gpt: String = refd_opt(es, &pk::actor_file(actor), "Components/GameParameterTableRef").unwrap();
+    let own: String = refd_opt(es, &gpt, "Components/GohmaEggParam").unwrap();
+    ["SpawnTime", "ForwardSpeed", "JumpHeight", "RollSpeed"]
+        .into_iter()
+        .map(|key| {
+            let mut at: String = own.clone();
+            loop {
+                let by: By = By::parse(&find_entry(es, &at).unwrap().data).unwrap();
+                if let Some(v) = by.root.get(key) {
+                    return Some(v.clone());
+                }
+                at = by.root.get("$parent").and_then(Nd::as_str).and_then(crate::fight::apply::resolve_ref)?;
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn feat_gohma_egg_hatches_later_and_hops_further_and_the_boss_egg_is_untouched() {
+    let Some(mut rf) = romfs() else { return };
+    let r: Recipe = crate::custom_enemies::shipped_in_place().unwrap().into_iter().find(|r| r.enemy == EGG).unwrap();
+    assert!(Layers::enhanced(false).resolve(&r).unwrap().changes.is_empty());
+    let mut on: Recipe = Layers::enhanced(true).resolve(&r).unwrap();
+    assert_eq!(on.changes.len(), 3);
+    on.changes.push(friendly_fire_op());
+    let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(EGG)).unwrap()).unwrap();
+    let ap: Applied = crate::fight::apply::apply(&es, &on, &mut rf).unwrap();
+    let values = |v: [f32; 4]| -> Vec<Option<Nd>> { v.into_iter().map(|x| Some(Nd::F32(x))).collect() };
+    assert_eq!(egg_values(&es, EGG), values([30.0, 2.0, 0.5, 180.0]));
+    assert_eq!(egg_values(&ap.entries, EGG), values([65.0, 3.2, 0.85, 180.0]));
+    let mut graphs: usize = 0;
+    for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+        let a: Ainb = Ainb::parse(&e.data).unwrap();
+        assert!(audit(&a).is_empty(), "{}: {:?}", e.name, audit(&a));
+        assert_eq!(find_entry(&es, &e.name).unwrap().data, e.data, "{}", e.name);
+        graphs += 1;
+    }
+    assert!(graphs > 0);
+
+    let rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+    let (made, _): (pk::Made, Vec<crate::fight::apply::Note>) = crate::fight::apply::stage(&mut rf, &|_| None, &rst, &on).unwrap();
+    let paths: Vec<&str> = made.outs.iter().map(|o| o.path.as_str()).collect();
+    assert!(paths.contains(&pk::pack_of(EGG).as_str()));
+    for p in &ap.own {
+        assert!(made.sizes.iter().any(|(k, _)| k == p), "{p}");
+    }
+
+    let boss: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(BOSS_EGG)).unwrap()).unwrap();
+    let out: &crate::staging::Out = made.outs.iter().find(|o| o.path == pk::pack_of(BOSS_EGG)).unwrap();
+    let after: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+    let (egg_file, boss_file): (String, String) = (pk::actor_file(EGG), pk::actor_file(BOSS_EGG));
+    assert!(!after.iter().any(|e| e.name == egg_file || ap.own.contains(&e.name)), "the boss egg reads a file of the edited egg");
+    assert_eq!(after.len() + 1, boss.len());
+    for e in boss.iter().filter(|e| e.name != egg_file && e.name != boss_file) {
+        assert_eq!(find_entry(&after, &e.name).unwrap().data, e.data, "{}", e.name);
+    }
+    let mut parts: usize = 0;
+    for file in [&egg_file, &boss_file] {
+        let by: By = By::parse(&find_entry(&boss, file).unwrap().data).unwrap();
+        let Some(Nd::Map(refs)) = by.root.get("Components") else { continue };
+        for (key, _) in refs {
+            let at: String = format!("Components/{key}");
+            assert_eq!(
+                crate::fight::apply::ref_str_opt(&after, &boss_file, &at),
+                crate::fight::apply::ref_str_opt(&boss, &boss_file, &at),
+                "{key}"
+            );
+            parts += 1;
+        }
+    }
+    assert!(parts > 20, "{parts}");
+    assert_eq!(egg_values(&after, BOSS_EGG), egg_values(&boss, BOSS_EGG));
+    assert_eq!(egg_values(&boss, BOSS_EGG)[0], Some(Nd::F32(120.0)));
+}

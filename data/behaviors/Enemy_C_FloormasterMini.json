@@ -62,5 +62,59 @@
         "forced_result": 2
       }
     }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "coiled_pounce",
+      "name": "Coiled Pounce",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "CoiledPounce",
+        "mode": "slow",
+        "at": 8,
+        "hold": 48,
+        "slow_rate": 0.12,
+        "chance": 35
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "scuttle_step",
+      "name": "Scuttle Step",
+      "card": "back_walk",
+      "values": {
+        "frames": 40,
+        "speed": 3.0,
+        "rate": 1.0,
+        "settle": 30,
+        "walk_as": "Escape"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "scuttle_back",
+      "name": "Scuttle Back",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "ScuttleBack",
+        "chance": 30,
+        "steps": ["BackWalk", "BasicAttack"],
+        "gap": 0,
+        "recovery": 45,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "pack_pounce",
+      "name": "Pack Pounce",
+      "card": "attack_permission_limit",
+      "values": {
+        "limit": 2
+      }
+    }
   ]
 }
