@@ -2474,13 +2474,13 @@ pub fn note(village: Village) -> String {
     swaps.iter().fold(NOTE.to_string(), |n, (was, now)| n.replace(was, now))
 }
 
-const NOCTURNE: &str = "Dm_MelodyGet_Shadow";
+pub(crate) const NOCTURNE: &str ="Dm_MelodyGet_Shadow";
 const NOCTURNE_LOC: &str = "Sheik in Kakariko";
 const NOCTURNE_GIVE: (&str, &str, &str) = ("C13", "Event27", "Event21");
 const NOCTURNE_TALK: &str = "Event187";
 const NOCTURNE_FILE: &str = "EventFlowMsg/Dm_MelodyGet_Shadow.msbt";
 const NOCTURNE_KEY: &str = "Dm_MelodyGet_Shadow_0018";
-const NOCTURNE_LINE: &str = "Take this. It will help you on your quest.";
+pub(crate) const NOCTURNE_LINE: &str ="Take this. It will help you on your quest.";
 const NOCTURNE_TURNS: [(&str, Option<&str>, Option<&str>); 8] = [
     ("Event45", Some("Event173"), None),
     ("Event119", Some("Event120"), Some("Event130")),
@@ -2990,10 +2990,10 @@ mod tests {
                 let was: Skip = p.qol.skip;
                 p.play_every();
                 p.play_every();
-                assert_eq!((p.qol.skip_all, p.qol.shorten, p.qol.village), (true, true, Village::Played), "{v} {on}");
+                assert_eq!((p.qol.skip_all, p.qol.shorten, p.qol.village), (true, on, Village::Played), "{v} {on}");
                 assert_eq!((p.qol.skip, p.qol.cuts(), p.qol.lock()), (was, v == "all", Skip::All), "{v} {on}");
                 let count = |t: &str| -> usize { p.notes.iter().filter(|n| *n == t).count() };
-                assert_eq!((count(&said), count(skip::NOTE_SCENES), count(skip::NOTE_SHORTEN), count(skip::NOTE_STORY)), (1, 0, 0, 0), "{v} {on}");
+                assert_eq!((count(&said), count(skip::NOTE_SCENES), count(skip::NOTE_SHORTEN), count(skip::NOTE_STORY)), (1, 0, usize::from(on), 0), "{v} {on}");
                 assert_eq!((count(NOTE), count(&note(Village::Played))), (0, 1), "{v} {on}");
                 assert_eq!(p.notes.last(), Some(&said), "{v} {on}");
             }

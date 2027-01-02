@@ -1,6 +1,6 @@
 mod check;
 mod emit;
-mod facts;
+pub(crate) mod facts;
 mod ocarina;
 mod plan;
 mod scenes;

@@ -126,6 +126,7 @@ pub mod key_colors;
 pub mod first_pickups;
 pub mod area_intros;
 pub mod short_get;
+mod shorten_dialog;
 pub mod slice;
 pub mod song_lessons;
 pub mod song_models;

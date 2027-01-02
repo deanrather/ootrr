@@ -22,11 +22,15 @@ pub fn speaks(b: &Bf) -> bool {
 }
 
 pub fn text_file(raw: &[u8]) -> Res<Vec<u8>> {
-    let f: String = format!("{FILE}.msbt");
+    put_line(raw, FILE, LABEL, TEXT)
+}
+
+pub fn put_line(raw: &[u8], file: &str, label: &str, text: &str) -> Res<Vec<u8>> {
+    let f: String = format!("{file}.msbt");
     let mut es: Vec<Entry> = sarc::parse(raw)?;
     let e: &Entry = sarc::get(&es, &f).ok_or_else(|| E::Msg(format!("the language archive has no {f}")))?;
     let mut m: Msbt = msbt::parse(&e.data)?;
-    m.put_markup(LABEL, TEXT)?;
+    m.put_markup(label, text)?;
     sarc::set(&mut es, &f, m.write()?);
     sarc::write(&es)
 }

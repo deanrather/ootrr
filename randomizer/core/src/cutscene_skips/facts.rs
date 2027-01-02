@@ -264,7 +264,7 @@ pub(super) fn of(f: &Flow, i: u16) -> Facts {
     }
 }
 
-pub(super) fn routes(cases: &[Case]) -> Vec<u16> {
+pub(crate) fn routes(cases: &[Case]) -> Vec<u16> {
     let mut vals: Vec<u32> = cases.iter().map(|c| c.val).collect();
     vals.sort_unstable();
     let full: bool = vals.len() > 1 && vals.iter().enumerate().all(|(i, v)| usize::try_from(*v) == Ok(i));
@@ -280,14 +280,14 @@ pub(super) fn onward(k: &Kind) -> Vec<u16> {
     }
 }
 
-pub(super) fn every(k: &Kind) -> Vec<u16> {
+pub(crate) fn every(k: &Kind) -> Vec<u16> {
     match k {
         Kind::Fork { join, forks } => forks.iter().chain([join]).copied().collect(),
         _ => onward(k),
     }
 }
 
-pub(super) fn reach(f: &Flow, from: &[u16], stop: u16, next: fn(&Kind) -> Vec<u16>) -> BS<u16> {
+pub(crate) fn reach(f: &Flow, from: &[u16], stop: u16, next: fn(&Kind) -> Vec<u16>) -> BS<u16> {
     let mut seen: BS<u16> = BS::new();
     let mut todo: Vec<u16> = from.to_vec();
     while let Some(i) = todo.pop() {

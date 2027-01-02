@@ -401,7 +401,10 @@ fn feat_the_skips_are_staged_last_and_only_when_all_scenes_skip() {
     let src: &str = include_str!("../slice/edit.rs");
     let at: usize = src.find("crate::cutscene_skips::stage(").unwrap();
     assert!(src[..at].rfind("if p.qol.skip_all {").is_some_and(|i| at - i < 80));
-    assert!(src[..at].rfind("crate::qol::item_button::stage(").is_some_and(|i| at - i < 200));
+    let short: usize = src.find("crate::shorten_dialog::stage(").unwrap();
+    assert!(short < at && at - short < 150);
+    assert!(src[..short].rfind("if p.qol.shorten {").is_some_and(|i| short - i < 50));
+    assert!(src[..short].rfind("crate::qol::item_button::stage(").is_some_and(|i| short - i < 200));
     assert!(src[at..].find("crate::staging::once(\"late\"").is_some());
     assert_eq!(src.matches("cutscene_skips::").count(), 1);
 }

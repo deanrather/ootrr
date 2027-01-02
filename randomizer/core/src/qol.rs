@@ -79,7 +79,6 @@ impl Opts {
 
     pub fn play_every(&mut self) {
         self.skip_all = true;
-        self.shorten = true;
         self.village = Village::Played;
     }
 

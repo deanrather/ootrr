@@ -173,8 +173,11 @@ fn fishing_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 fn prize_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::prize_text::stage_text(rf, c.d, c.p.rewards.prize_text, c.p.rewards.prize_reveal, c.p.qol.any_fish, &c.p.npc, c.seed, more)?;
-    if c.p.story && c.p.qol.shorten && c.p.qol.village == crate::story_skip::Village::Played {
+    if c.p.story && c.p.qol.village == crate::story_skip::Village::Played {
         crate::story_skip::stage_line(rf, more)?;
+    }
+    if c.p.qol.shorten {
+        crate::shorten_dialog::stage_text(rf, more)?;
     }
     Ok(())
 }

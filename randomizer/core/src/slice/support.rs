@@ -193,13 +193,13 @@ pub const NO_BAG: (&str, &str) = (crate::bombchu_bag::SETTING, "off");
 
 impl Plan {
     pub fn play_every(&mut self) {
-        use crate::qol::skip::{NOTE_LINE, NOTE_SCENES, NOTE_SHORTEN, NOTE_STORY};
+        use crate::qol::skip::{NOTE_LINE, NOTE_SCENES, NOTE_STORY};
         use crate::story_skip::{note, Village, NOTE};
         if self.qol.village == Village::Played {
             return;
         }
         self.qol.play_every();
-        self.notes.retain(|n| ![NOTE_STORY, NOTE_SCENES, NOTE_SHORTEN].contains(&n.as_str()));
+        self.notes.retain(|n| ![NOTE_STORY, NOTE_SCENES].contains(&n.as_str()));
         for n in self.notes.iter_mut().filter(|n| *n == NOTE) {
             *n = note(self.qol.village);
         }

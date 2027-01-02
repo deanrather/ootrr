@@ -908,6 +908,9 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     crate::ageless::stage(&mut rf, &mut late, &work, &p.ageless, p.master_sword)?;
     // After the ageless edit: it reads which age can use what.
     crate::qol::item_button::stage(&mut rf, &mut late, &work)?;
+    if p.qol.shorten {
+        crate::shorten_dialog::stage(&mut rf, &mut late, &work, p.qol.village)?;
+    }
     if p.qol.skip_all {
         crate::cutscene_skips::stage(&mut rf, &mut late, &work)?;
     }
