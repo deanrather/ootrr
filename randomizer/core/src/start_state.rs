@@ -302,8 +302,7 @@ pub const FOUNTAIN_FLAGS: [(&str, bool); 2] = [("HavePlayedEvent.Dm_Zora_0010", 
 /// write of their own, and no quest step requested right after them by the arrival flow. The
 /// arrival scenes of the Deku Tree, Zora's Domain, the Lost Woods and the Desert Colossus do
 /// have a step after them, and the Water Temple's raises the lake pillars, so they stay.
-pub const FIRST_VISIT: [&str; 18] = [
-    "Dm_DeathMtTrail_0000",
+pub const FIRST_VISIT: [&str; 15] = [
     "Dm_DeathMtCrater_0000",
     "Dm_DeathMtCrater_0000_FromTop",
     "Dm_DodongoCave_0000",
@@ -312,7 +311,6 @@ pub const FIRST_VISIT: [&str; 18] = [
     "Dm_InsideGanonCastle_0000",
     "Dm_GerudoValley_0000",
     "Dm_Gerudo_0000",
-    "Dm_Goron_0000",
     "Dm_Graveyard_0000",
     "Dm_HrlCastle_0000",
     "Dm_Kakariko_0000",
@@ -320,7 +318,6 @@ pub const FIRST_VISIT: [&str; 18] = [
     "Dm_SacredForest_0000",
     "Dm_TimeTemple_0000",
     "Dm_ZoraFountain_0000",
-    "Dm_ZoraRiver_0000",
 ];
 
 pub const CRATER_FIRST: (&str, bool) = ("DeathMtCrater_IsFirstEntry", false);
@@ -331,14 +328,12 @@ pub fn first_visit() -> Ops {
     Ops { flags, ..Ops::default() }
 }
 
-pub const VISITS: [(&str, &str); 16] = [
-    ("Dm_DeathMtTrail_0000", "DeathMountainTrail"),
+pub const VISITS: [(&str, &str); 14] = [
     ("Dm_DeathMtCrater_0000", "DeathMountainCrater"),
     ("Dm_DodongoCave_0000", "DodongoCavern"),
     ("Dm_GanonCastle_0000", "GanonCastle"),
     ("Dm_GerudoValley_0000", "GerudoValley"),
     ("Dm_Gerudo_0000", "GerudoFortress"),
-    ("Dm_Goron_0000", "GoronCity"),
     ("Dm_Graveyard_0000", "Graveyard"),
     ("Dm_HrlCastle_0000", "HyruleCastle"),
     ("Dm_Kakariko_0000", "KakarikoVillage"),
@@ -739,7 +734,7 @@ mod tests {
         both.extend(seen.clone());
         assert!(visits(&both).flags.is_empty());
         let intro: Ops = visits(&first_visit());
-        assert_eq!(intro.flags.len(), 13);
+        assert_eq!(intro.flags.len(), 11);
         assert!(visits(&Ops::default()).flags.is_empty());
         let rows: &str = include_str!("../../../data/flags.json");
         for (n, _) in &seen.flags {

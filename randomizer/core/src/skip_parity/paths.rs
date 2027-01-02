@@ -183,7 +183,7 @@ impl World {
         for w in want.difference(&have).filter(|w| !covered(&self.old.db, j.ops, w)) {
             lose(w, "graph");
         }
-        for set in std::iter::once(&(&[] as &Set)).chain(j.sets) {
+        for set in j.sets {
             out.runs += 1;
             let st: State = state(&mut self.old, set, &Ops::default())?;
             let a: Vec<Fin> = ends(&mut self.old, &j.old, &st, &mut out.unproven)?;

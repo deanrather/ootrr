@@ -14,10 +14,6 @@
 //! - Water Temple: Ruto (present until Npc_Zora_Ruto_Adult_FastTouch) and the area that starts her
 //!   scenes (until Dm_WaterTemple_0015 has played) are gone. The songs that move the water ask for
 //!   her quest step: no check needs it sooner.
-//! - Spirit Temple: the Silver Gauntlets chest opens like any other. Child Nabooru never appears,
-//!   and neither does the area that starts her meeting. The game closes the crawl tunnel while the
-//!   quest is exactly at Step05 (from the Requiem until her meeting moves it on), so the tunnel is
-//!   always open instead. Navi's talk there about the witches is marked as heard.
 //!   The owl's goodbye in the child Temple of Time starts, on foot or from a warp song, only
 //!   once the scene after the chest has played. Nothing else reads that flag, so it is never
 //!   set. The goodbye must not be marked as played instead: its own flags send away the owls of
@@ -25,12 +21,14 @@
 //! - Ganon's Castle: the main room's door no longer plays Rauru's speech about the barriers. The
 //!   Rainbow Bridge scene outside is untouched.
 
+use crate::ainb::Ainb;
 use crate::bfevfl::idx;
 use std::path::Path;
 
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Event, Flow, Kind};
 use crate::error::{Error, Res};
+use crate::flow_ops::set_bool;
 use crate::open_world::guard::{flow_mut, step_of, text};
 use crate::open_world::quest_order::{ask, exp_after, EXP_QUERY};
 use crate::romfs::Romfs;
@@ -41,7 +39,7 @@ use crate::story_skip::{cut_scene, stage_late, step};
 pub const NOTE: &str = "Story scenes inside the dungeons are skipped, and each dungeon starts in the state its scene leaves. Forest Temple: the Poe sisters have taken the flames and the elevator is down. Fire Temple: Darunia has left and the boss door is chained. Water Temple: Ruto has left. Spirit Temple: Nabooru is gone, the crawl tunnel is always open, nothing plays after the Silver Gauntlets chest, and the owl's goodbye in the Temple of Time is skipped, so the other owls stay. Ganon's Castle: Rauru's speech in the main room is skipped. The Poe fights, keys and puzzles are unchanged.";
 
 /// Set when a new game starts.
-pub const ON: [&str; 8] = [
+pub const ON: [&str; 7] = [
     "ForestTemple_Elevator_BeforeDm0010",
     "HavePlayedEvent.Dm_ForestTemple_0010",
     "HavePlayedEvent.Dm_FireTemple_0010",
@@ -49,11 +47,9 @@ pub const ON: [&str; 8] = [
     "HavePlayedEvent.Dm_WaterTemple_0010",
     "HavePlayedEvent.Dm_WaterTemple_0015",
     "Npc_Zora_Ruto_Adult_FastTouch",
-    "HavePlayedEvent.SageOfSpirit_Navi_CrawlTunnel",
 ];
 /// The smoke in front of the Fire Temple's boss door, until Darunia's door turns it off.
 pub const SMOKE: &str = "Dm_FireTemple_0000_EffectFlag";
-/// Child Nabooru in the Spirit Temple, and the area and event of her meeting.
 pub const NABOORU: &str = "SageOfSpirit_Nabooru_On";
 /// The crawl tunnel in the Spirit Temple.
 pub const TUNNEL: &str = "SageOfSpirit_CrawlAnchor_On";
@@ -101,6 +97,14 @@ pub const WATER_SONGS: [(&str, &str); 3] = [("Event22", "Dm_WaterTemple_0020"), 
 const SPIRIT_SCENE: (&str, &str) = ("Event1", "Dm_DesertColossus_0030");
 const SPIRIT_WRITES: [(&str, &str); 2] = [("Event190", "HavePlayedEvent.NaviTips_Gauntlet_01"), ("Event322", "HavePlayedEvent.NaviTips_Gauntlet_03")];
 const SPIRIT_STEP: (&str, &str) = ("Event21", "Step07");
+pub const MEETING: &str = "SageOfSpirit_MeetNabooru";
+pub const CRAWL: &str = "SageOfSpirit_Navi_CrawlTunnel";
+const MEETING_FLAGS: [&str; 2] = ["HavePlayedEvent.Dm_DesertColossus_0020", "HavePlayedEvent.Dm_DesertColossus_0025"];
+const CRAWL_FLAGS: [&str; 1] = ["HavePlayedEvent.SageOfSpirit_Navi_CrawlTunnel"];
+const CRAWL_STEP: (&str, &str) = ("Event402", "Step07_pre00");
+pub const MEETING_MODULE: &str = "Logic/SpiritTemple_Level_Room_01_Prefab_2fcf.logic.module.ainb";
+const READ_EXP: &str = "HoldGameDataGetBoolExpSimple";
+const EXP_INPUT: &str = "GameDataNameBoolExp";
 /// The main room's door plays the speech, and so does an older area event no map starts.
 pub const SPEECH: &str = "Dm_InsideGanonCastle_0003";
 pub const SPEECH_PLAYS: [&str; 2] = ["Event676", "Event105"];
@@ -218,7 +222,41 @@ pub fn spirit(b: &mut Bf) -> Res<()> {
     let write: Kind = f.events[first].kind.clone();
     f.events[scene] = Event { name: format!("{PREFIX}{scene}"), kind: write };
     let check: u16 = unless_past(f, "SageOfSpirit", "Step06", want, NONE)?;
-    lead(f, last, None, check)
+    lead(f, last, None, check)?;
+    let met: u16 = add_step(f, SPIRIT, "Step06", NONE)?;
+    silent(f, MEETING, &MEETING_FLAGS, ("Step04", "Step05"), met)?;
+    let crawled: u16 = idx(request(f, CRAWL_STEP.0, SPIRIT, CRAWL_STEP.1)?)?;
+    silent(f, CRAWL, &CRAWL_FLAGS, ("Step06", "Step07"), crawled)
+}
+
+fn silent(f: &mut Flow, entry: &str, flags: &[&str], span: (&str, &str), want: u16) -> Res<()> {
+    let early: u16 = unless_past(f, SPIRIT, span.1, want, NONE)?;
+    let label: String = format!("{PREFIX}{}", f.events.len());
+    let mut first: u16 = ask(f, EXP_QUERY, &exp_after(SPIRIT, span.0), early, NONE, label)?;
+    for flag in flags {
+        let kind: Kind = set_bool(f, flag, true)?;
+        let at: usize = f.events.len();
+        f.events.push(Event { name: format!("{PREFIX}{at}"), kind });
+        lead(f, at, None, first)?;
+        first = idx(at)?;
+    }
+    let e: usize = f.entries.iter().position(|e| e.name == entry).ok_or_else(|| differ(f, entry))?;
+    f.entries[e].main = first;
+    Ok(())
+}
+
+pub fn patch_meeting(a: &mut Ainb) -> Res<()> {
+    let reads: Vec<usize> = a.find_els(READ_EXP).into_iter().filter(|&i| a.in_str(i, EXP_INPUT) == Some(NABOORU)).collect();
+    let [read] = reads.as_slice() else {
+        return Err(Error::Format("dungeon scenes: the meeting area does not read her flag once, the game files differ"));
+    };
+    a.force_str(*read, EXP_INPUT, &exp_after(SPIRIT, "Step04"))?;
+    Ok(())
+}
+
+pub fn stage_module(rf: &mut Romfs, more: &mut Vec<Out>) -> Res<()> {
+    more.push(crate::medal_gate::module(rf, MEETING_MODULE, patch_meeting)?);
+    Ok(())
 }
 
 pub fn castle(b: &mut Bf) -> Res<()> {
@@ -430,6 +468,55 @@ mod tests {
                 assert_eq!(wrote(&f, flag).as_deref(), Some("false"), "{flag}");
             }
         }
+    }
+
+    #[test]
+    fn fix_the_spirit_quest_takes_each_step_in_order_without_its_scenes() {
+        let Some(root) = real() else { return };
+        let (_, mut new): (Sim, Sim) = sims(&root);
+        let quest: &str = "Step_SageOfSpirit";
+        let met: [(&str, &str); 7] =
+            [("Ready", "Ready"), ("Step04", "Step04"), ("Step05", "Step06"), ("Step06", "Step06"), ("Step07", "Step07"), ("Step08", "Step08"), ("Complete", "Complete")];
+        moves(&mut new, SPIRIT, MEETING, quest, &[], &met);
+        let crawled: [(&str, &str); 8] = [
+            ("Ready", "Ready"),
+            ("Step04", "Step04"),
+            ("Step05", "Step05"),
+            ("Step06", "Step06"),
+            ("Step07", "Step07_pre00"),
+            ("Step07_pre00", "Step07_pre00"),
+            ("Step08", "Step08"),
+            ("Complete", "Complete"),
+        ];
+        moves(&mut new, SPIRIT, CRAWL, quest, &[], &crawled);
+        moves(&mut new, SPIRIT, "SageOfSpirit_NaboorIsTakenAway", quest, &[crate::special::BASE], &[("Step07_pre00", "Step07_pre00")]);
+        for (entry, at, flags) in [(MEETING, "Step05", &MEETING_FLAGS[..]), (CRAWL, "Step07", &CRAWL_FLAGS[..])] {
+            let fins: Vec<Fin> = run(&mut new, &scene(SPIRIT, entry, &begun(quest, at))).unwrap();
+            assert!(!fins.is_empty(), "{entry}");
+            for flag in flags {
+                assert!(fins.iter().all(|f| wrote(f, flag).as_deref() == Some("true")), "{entry}: {flag}");
+            }
+        }
+    }
+
+    #[test]
+    fn fix_the_meeting_area_runs_from_step05_while_nabooru_stays_away() {
+        let Some(root) = real() else { return };
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        let mut a: Ainb = Ainb::parse(&rf.read(MEETING_MODULE).unwrap()).unwrap();
+        patch_meeting(&mut a).unwrap();
+        assert!(patch_meeting(&mut a).is_err(), "a second patch must be refused");
+        let back: Ainb = Ainb::parse(&a.write().unwrap()).unwrap();
+        let reads: Vec<&str> = back.find_els(READ_EXP).into_iter().filter_map(|i| back.in_str(i, EXP_INPUT)).collect();
+        assert!(reads.contains(&"SageOfSpirit_IsAfter_Step04_Exp") && !reads.contains(&NABOORU), "{reads:?}");
+        let mut s: Sim = sim(&root, Default::default()).unwrap();
+        for (step, runs) in [("Step04", false), ("Step05", true), ("Step07", true)] {
+            let st: crate::flow_sim::state::State = state(&mut s, &scene(SPIRIT, "", &[("Step_SageOfSpirit", step)])).unwrap();
+            assert_eq!(truth(&s.db, &st, crate::start_defaults::key("SageOfSpirit_IsAfter_Step04_Exp"), 0), Some(runs), "{step}");
+        }
+        let mut more: Vec<Out> = Vec::new();
+        stage_module(&mut Romfs::open(&root).unwrap(), &mut more).unwrap();
+        assert_eq!(more.len(), 1);
     }
 
     const TAKEN: &str = "HavePlayedEvent.Dm_DesertColossus_0030";

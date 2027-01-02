@@ -20,17 +20,14 @@ pub struct Case {
     pub ops: fn() -> Ops,
 }
 
-pub struct Gone {
-    pub name: &'static str,
-    pub root: (&'static str, &'static str),
-    pub ops: fn() -> Ops,
-}
+pub const STARTS: [(&str, &str, &Set); 2] = [(ds::SPIRIT, ds::MEETING, SPIRIT_MET), (ds::SPIRIT, ds::CRAWL, SPIRIT_TAKEN)];
 
 const SHADOW_DONE: &Set = &[("Step_SageOfShadow", "Complete")];
 const ICE_READY: &Set = &[("Step_SubEvent_GetIceArrow", "Step00")];
 const FIRE_READY: &Set = &[("Step_Get_StoneOfFire", "KakarikoVillageLetter")];
 const WATER_READY: &Set = &[("Step_Get_StoneOfWater", "Step01")];
 const SPIRIT_MET: &Set = &[("Step_SageOfSpirit", "Step05")];
+const SPIRIT_TAKEN: &Set = &[("Step_SageOfSpirit", "Step07")];
 const ESCAPE_READY: &Set = &[("Step_DoorOfTime", "Step03")];
 const DRAW_READY: &Set = &[("Step_DoorOfTime", "Step06")];
 
@@ -191,16 +188,11 @@ pub const CASES: [Case; 50] = [
     story("Market and Zora's Domain arrivals", ARRIVAL_FLOWS[0], area),
 ];
 
-pub const GONE: [Gone; 2] = [
-    Gone { name: "Zora's River", root: ("Get_StoneOfWater", "StoneOfWater_TalkKaepora_ZoraRiver"), ops: arrivals },
-    Gone { name: "Nabooru's meeting", root: (ds::SPIRIT, "SageOfSpirit_MeetNabooru"), ops: dungeons },
-];
-
 pub const PRESETS: [(&str, fn() -> Ops); 5] =
     [("Deku Tree at new game", sk::deku), ("Story at new game", sk::start), ("Zelda skip at new game", letter), ("Open fountain", ss::fountain), ("Dungeon scenes at new game", dungeons)];
 
 pub const ARRIVAL_FLOWS: [&str; 2] = ["Dm_SY_BancChangeArrive", "Entry_LonLonRanch"];
 
 pub fn cut_arrivals(flow: &str, b: &mut Bf) -> Res<()> {
-    ai::patch_flow(b, flow)
+    ai::patch_flow(b, flow, true)
 }

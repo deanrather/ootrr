@@ -4,8 +4,8 @@ use std::sync::OnceLock;
 use std::time::Instant;
 
 use self::allowed::{hits, judge, Row, Verdict, ALLOWED_DROPS, KNOWN_BUGS};
-use self::cases::{Case, ARRIVALS, ARRIVAL_FLOWS, CASES, GONE, PRESETS, RIVER_FLAG};
-use self::paths::{Found, Job, Loss, World};
+use self::cases::{Case, ARRIVALS, ARRIVAL_FLOWS, CASES, PRESETS, RIVER_FLAG, STARTS};
+use self::paths::{Found, Job, Loss, Set, World};
 use self::writes::{touched, Root};
 use crate::bfevfl::{Bf, Flow};
 use crate::entrances;
@@ -40,6 +40,10 @@ fn taken(mut b: Bf, flow: &str) -> Res<Flow> {
     Ok(b.flows.swap_remove(at))
 }
 
+fn with_blank(sets: &[&'static Set]) -> Vec<&'static Set> {
+    std::iter::once(&[] as &Set).chain(sets.iter().copied()).collect()
+}
+
 fn one(w: &mut World, c: &Case, out: &mut Found) -> Res<usize> {
     let mut b: Bf = load(w, c.flow)?;
     let old: Flow = taken(b.clone(), c.flow)?;
@@ -50,7 +54,11 @@ fn one(w: &mut World, c: &Case, out: &mut Found) -> Res<usize> {
     let ops: Ops = (c.ops)();
     for n in &names {
         let root: Vec<Root> = vec![(c.flow.to_string(), n.clone())];
-        w.compare(&Job { case: c.name, old: root.clone(), new: root, sets: c.sets, ops: &ops }, out)?;
+        let sets: Vec<&Set> = match STARTS.iter().find(|s| s.0 == c.flow && s.1 == n) {
+            Some(s) => vec![s.2],
+            None => with_blank(c.sets),
+        };
+        w.compare(&Job { case: c.name, old: root.clone(), new: root, sets: &sets, ops: &ops }, out)?;
     }
     Ok(names.len())
 }
@@ -77,17 +85,13 @@ fn arrivals(w: &mut World, out: &mut Found) -> Res<usize> {
         };
         n += 1;
         let case: String = format!("Arrival {}", if first { &init } else { &next });
-        w.compare(&Job { case: &case, old: vec![old], new: new.into_iter().collect(), sets: &ARRIVALS, ops: &ops }, out)?;
+        w.compare(&Job { case: &case, old: vec![old], new: new.into_iter().collect(), sets: &with_blank(&ARRIVALS), ops: &ops }, out)?;
     }
     Ok(n)
 }
 
 fn gone(w: &mut World, out: &mut Found) -> Res<usize> {
     w.put(HM::new());
-    for g in &GONE {
-        let root: Root = (g.root.0.to_string(), g.root.1.to_string());
-        w.compare(&Job { case: g.name, old: vec![root], new: Vec::new(), sets: &[], ops: &(g.ops)() }, out)?;
-    }
     for (case, ops) in PRESETS {
         let ops: Ops = ops();
         for (flag, _) in ops.flags.iter().filter(|f| f.1) {
@@ -95,11 +99,11 @@ fn gone(w: &mut World, out: &mut Found) -> Res<usize> {
                 continue;
             };
             if let Some(root) = w.event(scene)? {
-                w.compare(&Job { case, old: vec![root], new: Vec::new(), sets: &[], ops: &ops }, out)?;
+                w.compare(&Job { case, old: vec![root], new: Vec::new(), sets: &[&[]], ops: &ops }, out)?;
             }
         }
     }
-    Ok(GONE.len() + PRESETS.len())
+    Ok(PRESETS.len())
 }
 
 fn settle(what: &str, n: Res<usize>, out: &mut Found) -> usize {
@@ -151,6 +155,11 @@ fn without(f: &Found, r: &Row) -> Verdict {
 
 #[test]
 fn feat_every_known_bug_fails_the_check_once_its_row_is_gone() {
+    let bug: Row = Row { case: "Case", name: "Flag", value: "true", why: "known" };
+    let loss: Loss = Loss { case: "Case".to_string(), name: "Flag".to_string(), value: "true".to_string() };
+    let found: BS<Loss> = BS::from([loss.clone()]);
+    assert_eq!(judge(&found, std::iter::once(&bug)), Verdict::default());
+    assert_eq!(judge(&found, std::iter::empty()), Verdict { new: vec![loss], stale: Vec::new() });
     let Some(f) = sweep() else { return };
     for r in KNOWN_BUGS {
         let v: Verdict = without(f, r);

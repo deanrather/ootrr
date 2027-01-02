@@ -1872,10 +1872,8 @@ pub(crate) mod tests {
         assert!(off_state.steps == owl && off_state.enums == fire && off_state.bgm);
         assert_eq!(off_state.items, vec![crate::open_world::zelda::OWL_ITEM.to_string()]);
         let seen: usize = off_state.flags.iter().filter(|(n, _)| n.starts_with(crate::start_state::VISIT)).count();
-        // Hyrule Field's visit is one of the always-on field intro flags; the other 14 come from
-        // the played first-visit scenes.
-        assert_eq!(seen, 15);
-        assert_eq!(off_state.flags.len(), crate::start_state::FIRST_VISIT.len() + crate::story_skip::TEMPLE_FLAGS.len() + crate::story_skip::OWL_FLAGS.len() + crate::key_log::start_ops().flags.len() + crate::open_world::zelda::new_game(true).flags.len() + crate::open_world::rolling_goron::new_game().flags.len() + crate::open_world::gc_signs::new_game().flags.len() + seen - 1);
+        assert_eq!(seen, 13);
+        assert_eq!(off_state.flags.len(), crate::start_state::first_visit().flags.len() + crate::story_skip::TEMPLE_FLAGS.len() + crate::story_skip::OWL_FLAGS.len() + crate::key_log::start_ops().flags.len() + crate::open_world::zelda::new_game(true).flags.len() + crate::open_world::rolling_goron::new_game().flags.len() + crate::open_world::gc_signs::new_game().flags.len() + seen - 1);
         // Zelda's Letter is in the pool and may go anywhere: a skipped check hands out what the
         // seed put there, an unshuffled one its vanilla item.
         let mut bare: SeedFile = g.seed_file.clone();

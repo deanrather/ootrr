@@ -14,15 +14,7 @@ const fn row(case: &'static str, name: &'static str, value: &'static str, why: &
     Row { case, name, value, why }
 }
 
-const ARRIVE: &str = "the played flag swaps the whole first arrival for the later one, which does not ask for the step";
-
-pub const KNOWN_BUGS: &[Row] = &[
-    row("Arrival DeathMountainTrail_Arrive", "Step_Get_StoneOfFire", "DeathMtTrailNpc", ARRIVE),
-    row("Arrival GoronCity_InitDemo_Arrive", "Step_Get_StoneOfFire", "GoronCityDarniaroomNpcTalk01", ARRIVE),
-    row("Zora's River", "Step_Get_StoneOfWater", "Step02", "the owl's event never starts once its scene is marked as played"),
-    row("Nabooru's meeting", "Step_SageOfSpirit", "Step06", "the meeting never starts, so the quest waits at Step05 until the chest"),
-    row("Dungeon scenes at new game", "Step_SageOfSpirit", "Step07_pre00", "the crawl tunnel's event is marked as played and asks for the step; not in the audits"),
-];
+pub const KNOWN_BUGS: &[Row] = &[];
 
 const PLACED: &str = "the placed item of the check is given instead";
 const GOT: &str = "item get record of the vanilla item, and the placed item keeps its own";
@@ -62,7 +54,6 @@ pub const ALLOWED_DROPS: &[Row] = &[
     row("Fire Temple", "HavePlayedEvent.Dm_FireTemple_0000", "true", "nothing reads it"),
     row("Spirit Temple", "HavePlayedEvent.Dm_DesertColossus_0030", "true", "left unset on purpose, or the other owls would leave"),
     row("Spirit Temple", "NaviChat_Serious_Time", "true", "timer of Navi's chatter only"),
-    row("Nabooru's meeting", "HavePlayedEvent.Dm_DesertColossus_002*", "true", "the meeting is removed by its own area flag, so nothing asks for its scenes"),
     row("Dungeon scenes at new game", "Step_SageOfForest", "Step06", "the edited Forest Temple door asks for it"),
     row("Arrival Dm_LakeHrl_0003", "Npc_Kaepora_LakeHrl_Appeared_FromValley", "true", OWL),
     row("Arrival Dm_LakeHrl_0005", "Npc_Kaepora_LakeHrl_Appeared_FromValley", "true", OWL),

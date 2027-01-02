@@ -5,13 +5,12 @@ use crate::start_state::CRATER_FIRST;
 
 pub const SETTING: &str = "skip_area_intros";
 pub const NUM: u16 = 149;
-pub const NOTE: &str = "The short scene that shows off an area the first time you enter it is skipped, for the overworld areas and the dungeon entrances that only show the place. Scenes that start or advance a quest keep playing, except the Market, Zora's Domain and Lon Lon Ranch intros: on the first visit those write the scene's played flag and go straight to the quest step or flags the visit writes.";
+pub const NOTE: &str = "The short scene that shows off an area the first time you enter it is skipped, for the overworld areas and the dungeon entrances that only show the place. Scenes that start or advance a quest keep playing, except the Market, Zora's Domain, Lon Lon Ranch, Death Mountain Trail and Goron City intros: on the first visit those write the scene's played flag and go straight to the quest step or flags the visit writes.";
 
 pub const PLAYED: &str = "HavePlayedEvent.";
 pub const VISIT: &str = "IsVisitLocation.";
 
-pub const INTROS: [(&str, Option<&str>); 25] = [
-    ("Dm_DeathMtTrail_0000", Some("DeathMountainTrail")),
+pub const INTROS: [(&str, Option<&str>); 23] = [
     ("Dm_DeathMtCrater_0000", Some("DeathMountainCrater")),
     ("Dm_DeathMtCrater_0000_FromTop", None),
     ("Dm_DodongoCave_0000", Some("DodongoCavern")),
@@ -20,7 +19,6 @@ pub const INTROS: [(&str, Option<&str>); 25] = [
     ("Dm_InsideGanonCastle_0000", None),
     ("Dm_GerudoValley_0000", Some("GerudoValley")),
     ("Dm_Gerudo_0000", Some("GerudoFortress")),
-    ("Dm_Goron_0000", Some("GoronCity")),
     ("Dm_Graveyard_0000", Some("Graveyard")),
     ("Dm_HrlCastle_0000", Some("HyruleCastle")),
     ("Dm_Kakariko_0000", Some("KakarikoVillage")),
@@ -38,19 +36,6 @@ pub const INTROS: [(&str, Option<&str>); 25] = [
     ("Goto_ZoraRiver", Some("ZoraRiver")),
 ];
 
-// ---------------------------------------------------------------- intros with a write after them
-
-/// Three intros cannot be marked as played at new game, because the event that plays them also
-/// writes something on the first visit: the Market's (Dm_HrlCastle_0005) is followed by the castle
-/// quest's Step02_01 request, Zora's Domain's (Dm_Zora_0000) by the Water Stone's Step03 or
-/// Step03_Impa request, and Lon Lon Ranch's (Dm_LonLon_0010, which writes
-/// LonLonRanch_IsVisited_Child itself) by Malon's whereabouts flags. In those events the scene is
-/// cut out instead: the first visit writes the scene's played flag (which retires the event, as
-/// playing it would), what the scene wrote, the area's visit flag and its name banner, then runs
-/// the same arrival as a later visit and goes on to the event's own writes. The Market and
-/// Zora's Domain events are entrance boot events, so the chain replaces their whole start (its own
-/// participation and the camera set-up for the scene) with the later visit's arrival, which does
-/// those itself and closes the loading fade.
 pub struct Cut {
     pub flow: &'static str,
     /// The entry whose start becomes the new chain, or None to replace the scene in place.
@@ -75,7 +60,9 @@ pub const PREFIX: &str = "OOTRRIntro";
 const TRANSITION: &str = "EventSystemActor.EventTransition";
 const BANNER: (&str, &str) = ("UISystemActor", "EventTriggerOpenLocationUI");
 
-pub const CUTS: [Cut; 3] = [
+pub const OPENING: [&str; 2] = ["Dm_DeathMtTrail_0000", "Dm_Goron_0000"];
+
+pub const CUTS: [Cut; 5] = [
     // The Market entrance: InitEventFlag HavePlayedEvent.Dm_HrlCastle_0005, later visits run
     // Dm_SY_BancChangeArrive_Market_02 (a camera set-up call).
     Cut { flow: "Dm_SY_BancChangeArrive", entry: Some("Dm_SY_BancChangeArrive_Market"), scene: "Dm_HrlCastle_0005", location: "Market", writes: &[], arrive: Arrive::CopyOf("Dm_SY_BancChangeArrive_Market_02") },
@@ -85,6 +72,22 @@ pub const CUTS: [Cut; 3] = [
     // The ranch gate in Hyrule Field: requested by HyruleField_Common_5e73 while
     // Dm_LonLon_0010 has not played, which also keeps four air walls around the gate.
     Cut { flow: "Entry_LonLonRanch", entry: None, scene: "Dm_LonLon_0010", location: "LonLonRanch", writes: &["LonLonRanch_IsVisited_Child"], arrive: Arrive::None },
+    Cut {
+        flow: "Dm_SY_BancChangeArrive",
+        entry: Some("DeathMountainTrail_Arrive"),
+        scene: OPENING[0],
+        location: "DeathMountainTrail",
+        writes: &[],
+        arrive: Arrive::Call("Dm_SY_BancChangeArrive_DeathMountainTrail_01"),
+    },
+    Cut {
+        flow: "Dm_SY_BancChangeArrive",
+        entry: Some("GoronCity_InitDemo_Arrive"),
+        scene: OPENING[1],
+        location: "GoronCity",
+        writes: &[],
+        arrive: Arrive::Call("Dm_SY_BancChangeArrive_GoronCity_01"),
+    },
 ];
 
 fn location_file(l: &str) -> String {
@@ -205,19 +208,20 @@ fn patch_training(b: &mut Bf) -> Res<()> {
     set_next(&mut f.events[usize::from(later)].kind, guard)
 }
 
-pub fn patch_flow(b: &mut Bf, flow: &str) -> Res<()> {
-    for c in CUTS.iter().filter(|c| c.flow == flow) {
+pub fn patch_flow(b: &mut Bf, flow: &str, every: bool) -> Res<()> {
+    for c in CUTS.iter().filter(|c| c.flow == flow && (every || OPENING.contains(&c.scene))) {
         patch(b, c)?;
     }
-    if flow == ARRIVE_FLOW {
+    if every && flow == ARRIVE_FLOW {
         patch_training(b)?;
     }
     Ok(())
 }
 
-pub fn stage_flows(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path) -> Res<()> {
-    for flow in [ARRIVE_FLOW, "Entry_LonLonRanch"] {
-        crate::story_skip::stage_late(rf, late, work, flow, |b| patch_flow(b, flow))?;
+pub fn stage_flows(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path, every: bool) -> Res<()> {
+    let flows: &[&str] = if every { &[ARRIVE_FLOW, "Entry_LonLonRanch"] } else { &[ARRIVE_FLOW] };
+    for flow in flows {
+        crate::story_skip::stage_late(rf, late, work, flow, |b| patch_flow(b, flow, every))?;
     }
     Ok(())
 }
@@ -253,8 +257,8 @@ mod tests {
         let played: usize = f.iter().filter(|(n, _)| n.starts_with(PLAYED)).count();
         let seen: usize = f.iter().filter(|(n, _)| n.starts_with(VISIT)).count();
         assert_eq!(played, INTROS.len());
-        assert_eq!(seen, 21);
-        assert_eq!(f.len(), 47);
+        assert_eq!(seen, 19);
+        assert_eq!(f.len(), 43);
         let mut names: Vec<&String> = f.iter().map(|(n, _)| n).collect();
         names.sort();
         names.dedup();
@@ -286,12 +290,16 @@ mod tests {
         for keep in ["Dm_TimeTemple_0000", "Dm_ZoraRiver_0000", "Dm_HrlField_0000", "Dm_Kokiri_0045", "Dm_Deku_0000", "Dm_Zora_0000", "Dm_DesertColossus_0000", "Dm_ForestTemple_0000", "Dm_LonLon_0010", "Dm_WaterTemple_0000"] {
             assert!(!INTROS.iter().any(|(s, _)| *s == keep), "{keep}");
         }
+        for c in &CUTS {
+            let marked: bool = INTROS.iter().any(|(s, _)| *s == c.scene) || crate::start_state::FIRST_VISIT.contains(&c.scene);
+            assert!(!marked, "{} is cut, so a new game must not mark it as played", c.scene);
+        }
     }
 
     #[test]
     fn every_scene_the_intro_skip_marks_is_here_unless_the_story_skip_owns_it() {
         for n in crate::start_state::FIRST_VISIT {
-            let theirs: bool = crate::story_skip::TEMPLE_FLAGS.contains(&format!("{PLAYED}{n}").as_str()) || n == "Dm_ZoraRiver_0000";
+            let theirs: bool = crate::story_skip::TEMPLE_FLAGS.contains(&format!("{PLAYED}{n}").as_str());
             assert!(theirs || INTROS.iter().any(|(s, _)| *s == n), "{n}");
         }
     }
@@ -365,7 +373,7 @@ mod tests {
     }
 
     #[test]
-    fn the_three_first_visits_skip_their_scene_and_keep_their_writes() {
+    fn the_cut_first_visits_skip_their_scene_and_keep_their_writes() {
         let p: std::path::PathBuf = ootrr_game::test_romfs::path();
         if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
             eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
@@ -395,6 +403,16 @@ mod tests {
         steps.sort();
         assert_eq!(steps, ["Get_StoneOfWater:Step03", "Get_StoneOfWater:Step03_Impa"]);
         assert_eq!(calls, [":EntryPoint0"]);
+
+        for (entry, scene, area, next, step) in [
+            ("DeathMountainTrail_Arrive", OPENING[0], "DeathMountainTrail", "Dm_SY_BancChangeArrive_DeathMountainTrail_01", "Get_StoneOfFire:Get_StoneOfFire_DeathMtTrailIn"),
+            ("GoronCity_InitDemo_Arrive", OPENING[1], "GoronCity", "Dm_SY_BancChangeArrive_GoronCity_01", "Get_StoneOfFire:Get_StoneOfFire_ArriveCity"),
+        ] {
+            let (flags, steps, calls, scenes) = walk(&arrive, "Dm_SY_BancChangeArrive", entry);
+            assert!(scenes.is_empty() && steps.is_empty(), "{entry}: {scenes:?} {steps:?}");
+            assert_eq!(flags, [format!("{PLAYED}{scene}"), format!("{VISIT}{area}")]);
+            assert_eq!(calls, [format!(":{next}"), step.to_string()]);
+        }
 
         let (mut flags, steps, calls, scenes) = walk(&ranch, "Entry_LonLonRanch", "EntryPoint0");
         assert!(scenes.is_empty(), "{scenes:?}");
@@ -437,9 +455,47 @@ mod tests {
     }
 
     #[test]
-    fn a_build_with_the_setting_stages_the_cuts() {
+    fn a_build_with_either_setting_stages_the_cuts() {
         let src: &str = include_str!("slice/edit.rs");
-        let at: usize = src.find("crate::area_intros::stage_flows(").expect("edit.rs no longer stages the Market, Zora's Domain and Lon Lon Ranch cuts");
-        assert!(src[..at].rfind("if p.area_intros {").is_some_and(|i| at - i < 200));
+        let at: usize = src.find("crate::area_intros::stage_flows(").expect("edit.rs no longer stages the area intro cuts");
+        assert!(src[..at].rfind("if p.area_intros || p.intro {").is_some_and(|i| at - i < 200));
+    }
+
+    #[test]
+    fn fix_the_opening_skip_alone_cuts_only_the_trail_and_goron_city() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            return;
+        }
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&p).unwrap();
+        let mut b: Bf = Bf::parse(&rf.read_zs("Event/EventFlow/Dm_SY_BancChangeArrive.bfevfl.zs").unwrap()).unwrap();
+        patch_flow(&mut b, ARRIVE_FLOW, false).unwrap();
+        for (entry, want) in [
+            ("DeathMountainTrail_Arrive", None),
+            ("GoronCity_InitDemo_Arrive", None),
+            ("Goto_ZoraDomain", Some("Dm_Zora_0000")),
+            ("Dm_SY_BancChangeArrive_Market", Some("Dm_HrlCastle_0005")),
+        ] {
+            let scenes: Vec<String> = walk(&b, ARRIVE_FLOW, entry).3;
+            assert_eq!(scenes.first().map(String::as_str), want, "{entry}");
+        }
+        assert!(!b.flows[0].events.iter().any(|e| e.name.starts_with(ICE_PREFIX)));
+    }
+
+    #[test]
+    fn fix_each_entrance_cut_runs_the_arrival_its_entrances_use_later() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            return;
+        }
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&p).unwrap();
+        let scan: crate::entrances::Scan = crate::entrances::scan(&mut rf).unwrap();
+        for c in CUTS.iter().filter(|c| OPENING.contains(&c.scene)) {
+            let Arrive::Call(call) = c.arrive else { panic!("{} calls no arrival", c.scene) };
+            let nexts: Vec<&str> = scan.ents.iter().filter(|e| Some(e.init_ev.as_str()) == c.entry).map(|e| e.next.as_str()).collect();
+            assert!(!nexts.is_empty() && nexts.iter().all(|n| *n == call), "{}: {nexts:?}", c.scene);
+        }
     }
 }

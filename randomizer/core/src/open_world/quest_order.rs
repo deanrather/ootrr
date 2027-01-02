@@ -90,7 +90,7 @@ pub const LATE: [Late; 2] = [
 ];
 
 /// (flow, quest, step, prefix): requests that run only while `<quest>_IsAfter_<step>_Exp` is false.
-pub const ORDER: [(&str, &str, &str, &str); 7] = [
+pub const ORDER: [(&str, &str, &str, &str); 8] = [
     // Link the Goron's intro (also played on a late first visit), his stop and his gift.
     ("SageOfFire", "SageOfFire", "StopDaruniaJr", "OOTRROrderStop"),
     ("SageOfFire", "SageOfFire", "TalkDaruniaJr", "OOTRROrderTalk"),
@@ -101,6 +101,7 @@ pub const ORDER: [(&str, &str, &str, &str); 7] = [
     ("Npc_Gerudo_006", "SageOfSpirit", "Step02", "OOTRROrderGate"),
     ("SageOfSpirit", "SageOfSpirit", "Step02", "OOTRROrderClear"),
     ("Dm_SY_BancChangeArrive", "SageOfSpirit", "Step04", "OOTRROrderColossus"),
+    ("Get_StoneOfWater", "Get_StoneOfWater", "Step02", "OOTRROrderRiver"),
 ];
 
 /// Entering Goron City from the Crater plays no intro, so Link the Goron (created by
@@ -402,7 +403,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let all = edits();
-        assert_eq!(all.len(), 7);
+        assert_eq!(all.len(), 8);
         for (name, edit) in &all {
             let mut b: Bf = load(&mut rf, name);
             edit(&mut b).unwrap();
@@ -459,6 +460,33 @@ mod tests {
         }
         assert!(names.contains(&format!("\"{}\"", GENERATE.2)));
         assert!(names.contains(&format!("\"{CHILD}\"")));
+    }
+
+    #[test]
+    fn fix_a_late_visit_to_zoras_river_never_moves_the_water_quest_back() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let name: &str = "Get_StoneOfWater";
+        let mut b: Bf = load(&mut rf, name);
+        crate::story_skip::patch_river_owl(&mut b).unwrap();
+        for (flow, quest, step, prefix) in ORDER.iter().filter(|o| o.0 == name) {
+            order(&mut b, flow, quest, step, prefix).unwrap();
+        }
+        let flows: std::collections::HashMap<String, Flow> = [(name.to_string(), b.flows.remove(0))].into();
+        let mut s: crate::flow_sim::run::Sim = crate::flow_extra::sim::sim(&root, flows).unwrap();
+        for (at, after) in [("Step01", "Step02"), ("Step02", "Step02"), ("Step03", "Step03"), ("Step09", "Step09"), ("Complete", "Complete")] {
+            let set: std::collections::HashMap<String, String> = [("Step_Get_StoneOfWater".to_string(), at.to_string()), ("Get_StoneOfWater_MeetImpa".to_string(), "true".to_string())].into();
+            let scene: crate::flow_extra::sim::Scene =
+                crate::flow_extra::sim::Scene { flow: name.to_string(), entry: "StoneOfWater_TalkKaepora_ZoraRiver".to_string(), set: set.into_iter().collect(), own: Vec::new() };
+            let fins: Vec<crate::flow_sim::run::Fin> = crate::flow_extra::sim::run(&mut s, &scene).unwrap();
+            assert!(!fins.is_empty() && crate::flow_extra::sim::broken(&fins) == 0, "{at}");
+            for f in &fins {
+                assert_eq!(f.m.writes.get("Step_Get_StoneOfWater").map_or(at, |v| v.as_str()), after, "{at}");
+                assert_eq!(f.m.writes.get("HavePlayedEvent.Dm_ZoraRiver_0000").map(|v| v.as_str()), Some("true"), "{at}");
+            }
+        }
     }
 
     #[test]
