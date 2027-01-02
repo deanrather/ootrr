@@ -49,5 +49,51 @@
         "event_performer_common": false
       }
     }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "ember_lantern",
+      "name": "Ember Lantern",
+      "card": "attack_element",
+      "values": {
+        "element": "fire"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "scarlet_feint",
+      "name": "Scarlet Feint",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "ScarletFeint",
+        "chance": 35,
+        "steps": ["BasicAttack"],
+        "lead_as": "PreAttack",
+        "lead_frames": 40,
+        "recovery": 30,
+        "recover_as": "Wait",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "crimson_rally",
+      "name": "Crimson Rally",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "CrimsonRally",
+        "chance": 30,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "cut": 90,
+        "gap": 14,
+        "gap_as": "Wait",
+        "recovery": 60,
+        "recover_as": "Wait",
+        "in_action_root": true
+      }
+    }
   ]
 }

@@ -49,5 +49,39 @@
         "event_performer_common": false
       }
     }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "spirit_ward",
+      "name": "Spirit Ward",
+      "card": "attack_ward",
+      "values": {
+        "command": "BasicAttack",
+        "chance": 50,
+        "player_only": false,
+        "look": "white_flame",
+        "scale": 1.0,
+        "break_sound": "Attack_Guarded"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "emerald_feint",
+      "name": "Emerald Feint",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "EmeraldFeint",
+        "chance": 30,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "cut": 110,
+        "gap": 45,
+        "gap_as": "PreAttack",
+        "recovery": 60,
+        "recover_as": "Wait",
+        "in_action_root": true
+      }
+    }
   ]
 }

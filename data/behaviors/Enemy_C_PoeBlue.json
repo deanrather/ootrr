@@ -49,5 +49,52 @@
         "event_performer_common": false
       }
     }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "frost_lantern",
+      "name": "Frost Lantern",
+      "card": "attack_element",
+      "values": {
+        "element": "ice"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "glacial_hold",
+      "name": "Glacial Hold",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "GlacialHold",
+        "chance": 35,
+        "steps": ["BasicAttack"],
+        "lead_as": "PreAttack",
+        "lead_frames": 66,
+        "recovery": 45,
+        "recover_as": "Wait",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "cold_bluff",
+      "name": "Cold Bluff",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "ColdBluff",
+        "chance": 25,
+        "steps": ["Wait", "BasicAttack"],
+        "lead_as": "PreAttack",
+        "lead_frames": 36,
+        "cut": 30,
+        "gap": 0,
+        "recovery": 45,
+        "recover_as": "Wait",
+        "in_action_root": true
+      }
+    }
   ]
 }

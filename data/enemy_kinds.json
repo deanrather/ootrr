@@ -3324,7 +3324,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "annoying"
   },
@@ -3488,7 +3488,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "annoying"
   },
@@ -3552,7 +3552,7 @@
     "soul_exempt": false,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "annoying"
   },
@@ -3607,7 +3607,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "annoying"
   },

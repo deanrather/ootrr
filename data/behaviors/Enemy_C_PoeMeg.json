@@ -83,5 +83,42 @@
         "battle_disabled_init": false
       }
     }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "mocking_feint",
+      "name": "Mocking Feint",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "MockingFeint",
+        "chance": 35,
+        "steps": ["BasicAttack"],
+        "lead_as": "Provoke",
+        "lead_frames": 50,
+        "recovery": 30,
+        "recover_as": "Wait",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "encore_strike",
+      "name": "Encore Strike",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "EncoreStrike",
+        "chance": 30,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "cut": 120,
+        "gap": 50,
+        "gap_as": "Provoke",
+        "recovery": 60,
+        "recover_as": "Wait",
+        "in_action_root": true
+      }
+    }
   ]
 }

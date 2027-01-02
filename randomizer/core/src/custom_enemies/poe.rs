@@ -144,6 +144,7 @@ mod tests {
     use crate::ainb::{audit, Ainb};
     use crate::custom_enemies::floormaster_mini::{files, stem};
     use crate::custom_enemies::leevers::GLOBAL;
+    use crate::difficulty::elink::{Link, SOUND_FILE};
     use crate::difficulty::hook;
     use crate::difficulty::size_shapes::unwork;
     use crate::enemy_rando::data::{self as ed, Age, Placement, Scope, Source as Src};
@@ -396,6 +397,118 @@ mod tests {
         let new: Vec<String> = rows(&es).into_iter().find(|r| *r != old).unwrap();
         assert_eq!(new[..2], old[..2], "the Sleep and Appear rows keep the game's sequences");
         assert_ne!(new[2], old[2]);
+    }
+
+    const SISTER_KINDS: [&str; 4] = [JOELLE, BETH, AMY, MEG];
+    const PLAY: &str = "ExecuteASPlay";
+    const COUNTER: &str = "ExecuteGenericCounter";
+
+    fn poses(a: &Ainb, command: &str) -> Vec<(String, f32)> {
+        a.params[a.cmd_root(command).unwrap()]
+            .group(2)
+            .iter()
+            .filter_map(|p| {
+                let kids: Vec<usize> = a.params[p.a as usize].group(2).iter().map(|k| k.a as usize).collect();
+                let &[timer, play] = kids.as_slice() else {
+                    return None;
+                };
+                (a.el_name(timer) == COUNTER && a.el_name(play) == PLAY)
+                    .then(|| (a.prop_str(play, "ASCommand").unwrap().to_string(), a.prop_f32(timer, "BaseFrameTime").unwrap()))
+            })
+            .collect()
+    }
+
+    fn elements(es: &[Entry], kind: &str) -> Vec<Vec<u32>> {
+        let table: String = fa::refd_opt(es, &pk::actor_file(kind), "Components/GameParameterTableRef").unwrap();
+        let path: String = fa::refd_opt(es, &table, "Components/gamebalance_AttackParam").unwrap();
+        let by: Byml = Byml::parse(&sarc::get(es, &path).unwrap().data).unwrap();
+        let of = |x: &Node| -> Vec<u32> { x.get("DamageElements").and_then(Node::as_arr).unwrap().iter().filter_map(|n| if let Node::U32(v) = n { Some(*v) } else { None }).collect() };
+        by.root.get("AttackParams").and_then(Node::as_arr).unwrap().iter().map(of).collect()
+    }
+
+    #[test]
+    fn feat_enhanced_poe_sisters_stage_audit_clean_and_leave_the_forest_temple_sisters_alone() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let on: Made = stage_with(&mut rf, &none, &rst, &SISTER_KINDS, &Layers::enhanced(true)).unwrap();
+        let off: Made = stage_with(&mut rf, &none, &rst, &SISTER_KINDS, &Layers::enhanced(false)).unwrap();
+        let moves: [(&str, &[&str]); 4] = [
+            (JOELLE, &["BasicAttack:ScarletFeint", "BasicAttack:CrimsonRally"]),
+            (BETH, &["BasicAttack:GlacialHold", "BasicAttack:ColdBluff"]),
+            (AMY, &["BasicAttack:EmeraldFeint"]),
+            (MEG, &["BasicAttack:MockingFeint", "BasicAttack:EncoreStrike"]),
+        ];
+        for (kind, commands) in moves {
+            let base: &str = base_of(kind).unwrap();
+            let es: Vec<Entry> = members(&mut rf, &on, kind);
+            let plain: Ainb = action_root(&members(&mut rf, &off, kind), kind);
+            let vanilla: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(base)).unwrap()).unwrap();
+            assert!(!on.outs.iter().any(|o| o.path == pk::pack_of(base)), "{kind} writes the pack of {base}");
+            for v in vanilla.iter().filter(|v| !v.name.ends_with(".engine__actor__ActorParam.bgyml")) {
+                assert_eq!(sarc::get(&es, &v.name).unwrap().data, v.data, "{kind} changed {}", v.name);
+            }
+            for e in es.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
+                let g: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(audit(&g).is_empty(), "{kind} {}: {:?}", e.name, audit(&g));
+            }
+            let a: Ainb = action_root(&es, kind);
+            for c in commands {
+                assert!(a.cmd_root(c).is_some(), "{kind} misses {c}");
+                assert!(plain.cmd_root(c).is_none(), "{kind} has {c} with the setting off");
+            }
+            assert_ne!(a.cmd_root("BasicAttack"), plain.cmd_root("BasicAttack"), "{kind} never rolls its moves");
+            assert_eq!(a.find_els("ExecuteInvincible").len(), usize::from(kind == AMY), "{kind}");
+            assert!(a.find_els(SHOOT).is_empty(), "{kind}");
+            let want: Vec<u32> = match kind {
+                JOELLE => vec![1_305_706_849],
+                BETH => vec![2_817_341_698],
+                _ => Vec::new(),
+            };
+            let before: Vec<Vec<u32>> = elements(&members(&mut rf, &off, kind), kind);
+            let after: Vec<Vec<u32>> = elements(&es, kind);
+            assert!(!after.is_empty() && after.len() == before.len(), "{kind}");
+            for (old, new) in before.iter().zip(&after) {
+                assert_eq!(new[..], [old.as_slice(), want.as_slice()].concat()[..], "{kind}");
+            }
+        }
+    }
+
+    #[test]
+    fn feat_enhanced_poe_sisters_fake_out_with_poses_that_cannot_hurt() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let on: Made = stage_with(&mut rf, &none, &rst, &SISTER_KINDS, &Layers::enhanced(true)).unwrap();
+        let sounds: Link = Link::parse(&rf.read_zs(SOUND_FILE).unwrap()).unwrap();
+        let amy: usize = sounds.user(AMY_BASE).unwrap();
+        assert!(sounds.find_key(amy, "Attack_Guarded").is_some());
+        let want: [(&str, &str, &[(&str, f32)]); 7] = [
+            (JOELLE, "BasicAttack:ScarletFeint", &[("PreAttack", 40.0), ("Wait", 30.0)]),
+            (JOELLE, "BasicAttack:CrimsonRally", &[("Wait", 14.0), ("Wait", 60.0)]),
+            (BETH, "BasicAttack:GlacialHold", &[("PreAttack", 66.0), ("Wait", 45.0)]),
+            (BETH, "BasicAttack:ColdBluff", &[("PreAttack", 36.0), ("Wait", 45.0)]),
+            (AMY, "BasicAttack:EmeraldFeint", &[("PreAttack", 45.0), ("Wait", 60.0)]),
+            (MEG, "BasicAttack:MockingFeint", &[("Provoke", 50.0), ("Wait", 30.0)]),
+            (MEG, "BasicAttack:EncoreStrike", &[("Provoke", 50.0), ("Wait", 60.0)]),
+        ];
+        for (kind, command, held) in want {
+            let base: &str = base_of(kind).unwrap();
+            let a: Ainb = action_root(&members(&mut rf, &on, kind), kind);
+            let got: Vec<(String, f32)> = poses(&a, command);
+            let exact: Vec<(String, f32)> = held.iter().map(|(c, f)| (c.to_string(), *f)).collect();
+            assert_eq!(got, exact, "{kind} {command}");
+            let asb: Vec<u8> = rf.read_zs(&format!("AS/{base}.root.asb.zs")).unwrap();
+            for (clip, _) in held {
+                assert!(crate::fight::cards::has_clip(&asb, clip), "{base} has no {clip}");
+            }
+        }
     }
 
     #[test]
