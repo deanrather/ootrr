@@ -4658,7 +4658,7 @@ mod tests {
         assert_eq!(find("donor_selector").unwrap().params.len(), 2);
         assert_eq!(find("attack_ward").unwrap().params.len(), 6);
         assert_eq!(category_of("attack_ward"), "Combat & Attacks");
-        assert_eq!(find("spike_arsenal").unwrap().params.len(), 18);
+        assert_eq!(find("spike_arsenal").unwrap().params.len(), 22);
         assert_eq!(category_of("spike_arsenal"), "Combat & Attacks");
         assert_eq!(find("flying_pot_antics").unwrap().params.len(), 24);
         assert_eq!(category_of("flying_pot_antics"), "Combat & Attacks");

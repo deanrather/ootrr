@@ -1,5 +1,5 @@
 use super::combat::{attach_shooter_pack, derived_projectile_name, Conversion};
-use super::feints::{build_draw, counter, rate, run_of, timed, IDLE};
+use super::feints::{build_draw, counter, rate, run_of, sticky_switch, timed, IDLE, SUCCESS};
 use super::miniboss::own_brain;
 use super::projectile::{HAS_PREPARED, OVERWRITE, SLEEP_PREPARED, STATE};
 use super::steer::{f32_le, live_target, s32_le, toward, MAT33, U32_PTR, VEC3};
@@ -25,33 +25,46 @@ const MAKE_VEC: &str = "QueryMathMakeVector3fFromXYZ";
 const MUL_VEC: &str = "QueryMathMulF32AndVector3f";
 const ROT_Y: &str = "QueryMathRotateVector3fAxisY";
 const CROSS: &str = "QueryMathCrossVector";
+const AT_MOST: &str = "QueryMathLessOrEqualF32";
 const CHILDREN: usize = 2;
 const VANILLA_COOLDOWN: f32 = 180.0;
 const SPIKE_RADIUS: f32 = 0.5;
+const BAIT_BRAKE_FRAMES: f32 = 8.0;
+const PULSE_FRAMES: f32 = 5.0;
+const PULSE_RATE: f32 = 0.35;
+const PULSE_REST_FRAMES: f32 = 20.0;
+const SECOND_PULSE_CHANCE: i32 = 50;
+const SNAP_FRAMES: f32 = 2.0;
+const LUNGE_FRAMES: f32 = 24.0;
+const LUNGE_SPEED: f32 = 7.5;
 
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     id: "spike_arsenal",
     name: "Spike Arsenal",
-    summary: "Upgrade Enemy_Spike's monolithic brain with feint-deploy surge, hop-pounce, spine volley, zigzag re-aim dash, and snappier vulnerable recovery.",
+    summary: "Upgrade Enemy_Spike's monolithic brain with feint-deploy surge, hop-pounce, spine volley, zigzag re-aim dash, bait-pulse trap, and snappier vulnerable recovery.",
     params: &[
         ParamDef { key: "donor_actor", title: "Shooter donor actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_SkullKid"), tried: Tried::No, choices: &[], note: "Actor whose ShooterParam is copied onto Spike." },
         ParamDef { key: "donor_projectile", title: "Donor projectile actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("SkullKid_Bullet"), tried: Tried::No, choices: &[], note: "Projectile actor cloned for Spine Volley." },
         ParamDef { key: "slot", title: "Shooter slot name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("SpineDart"), tried: Tried::No, choices: &[], note: "Named shooter slot bound to Spine Volley." },
         ParamDef { key: "bone", title: "Muzzle bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Spine_1"), tried: Tried::No, choices: &[], note: "Bone that holds prepared darts before shooting." },
         ParamDef { key: "cooldown_frames", title: "Vulnerable recovery frames", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(90.0), tried: Tried::No, choices: &[], note: "45 to 180 frames of vulnerable stone recovery between attacks." },
-        ParamDef { key: "feint_weight", title: "Feint-Deploy Surge weight", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(22), tried: Tried::No, choices: &[], note: "0 to 100 share for Feint-Deploy Surge." },
+        ParamDef { key: "feint_weight", title: "Feint-Deploy Surge weight", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(18), tried: Tried::No, choices: &[], note: "0 to 100 share for Feint-Deploy Surge." },
         ParamDef { key: "feint_hold_frames", title: "Feint hold frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(35), tried: Tried::No, choices: &[], note: "22 to 75 frames of slow-mo Anticipation_St hold before spiking out." },
         ParamDef { key: "surge_speed", title: "Feint surge speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(6.0), tried: Tried::No, choices: &[], note: "3.0 to 12.0 m/s rolling surge speed after the feint." },
-        ParamDef { key: "hop_weight", title: "Urchin Hop-Pounce weight", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(22), tried: Tried::No, choices: &[], note: "0 to 100 share for Urchin Hop-Pounce." },
+        ParamDef { key: "hop_weight", title: "Urchin Hop-Pounce weight", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(18), tried: Tried::No, choices: &[], note: "0 to 100 share for Urchin Hop-Pounce." },
         ParamDef { key: "hop_up_speed", title: "Hop vertical speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(6.5), tried: Tried::No, choices: &[], note: "2.0 to 12.0 m/s upward launch velocity." },
         ParamDef { key: "hop_fwd_speed", title: "Hop forward speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(7.5), tried: Tried::No, choices: &[], note: "2.0 to 14.0 m/s horizontal pounce velocity." },
-        ParamDef { key: "volley_weight", title: "Spine Volley weight", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(22), tried: Tried::No, choices: &[], note: "0 to 100 share for Spine Volley." },
+        ParamDef { key: "volley_weight", title: "Spine Volley weight", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(18), tried: Tried::No, choices: &[], note: "0 to 100 share for Spine Volley." },
         ParamDef { key: "volley_gap_frames", title: "Volley shot gap", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(18), tried: Tried::No, choices: &[], note: "10 to 60 frames between dart 1 and dart 2." },
         ParamDef { key: "dart_speed", title: "Dart speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(14.0), tried: Tried::No, choices: &[], note: "4.0 to 30.0 m/s dart velocity." },
         ParamDef { key: "dart_damage", title: "Dart damage", unit: Unit::None, ty: Type::S32, default: ParamDefault::S32(4), tried: Tried::No, choices: &[], note: "1 to 20 raw damage per dart (4 = 1 heart)." },
-        ParamDef { key: "zigzag_weight", title: "Zigzag Re-Aim Dash weight", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(22), tried: Tried::No, choices: &[], note: "0 to 100 share for Zigzag Re-Aim Dash." },
+        ParamDef { key: "zigzag_weight", title: "Zigzag Re-Aim Dash weight", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(18), tried: Tried::No, choices: &[], note: "0 to 100 share for Zigzag Re-Aim Dash." },
         ParamDef { key: "zigzag_brake_frames", title: "Zigzag brake frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(24), tried: Tried::No, choices: &[], note: "22 to 60 frames of skid-brake and re-aim between dash 1 and dash 2." },
         ParamDef { key: "zigzag_speed", title: "Zigzag second dash speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(6.5), tried: Tried::No, choices: &[], note: "3.0 to 12.0 m/s speed on the second dash." },
+        ParamDef { key: "bait_weight", title: "Bait-Pulse Trap weight", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(18), tried: Tried::No, choices: &[], note: "0 to 100 share for Bait-Pulse Trap." },
+        ParamDef { key: "bait_retreat_frames", title: "Bait retreat frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(28), tried: Tried::No, choices: &[], note: "12 to 60 frames of rolling away from Link as a small ball." },
+        ParamDef { key: "bait_retreat_speed", title: "Bait retreat speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(5.5), tried: Tried::No, choices: &[], note: "2.0 to 12.0 m/s speed while rolling away." },
+        ParamDef { key: "bait_trigger_dist", title: "Bait trigger distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.8), tried: Tried::No, choices: &[], note: "1.5 to 8.0 meters. Link this close during the pulses springs the trap." },
     ],
     heap_extra: 0x30000,
 };
@@ -61,6 +74,7 @@ struct SpikeNodes {
     stack: usize,
     vanilla_roll: usize,
     step_ant_st: usize,
+    lock_body: usize,
     step_ant_ed: usize,
     step_attack: usize,
     chase_enter: usize,
@@ -115,6 +129,7 @@ fn find_nodes(a: &Ainb) -> Res<SpikeNodes> {
     if steps.len() < 4 {
         return Err(E::Format("spike_arsenal: expected 4 roll steps"));
     }
+    let lock_body: usize = *kids(a, steps[0]).first().ok_or(E::Format("spike_arsenal: wind-up state missing Enter"))?;
     let chase_kids: Vec<usize> = kids(a, steps[3]);
     if chase_kids.len() < 3 {
         return Err(E::Format("spike_arsenal: chase state missing Enter/Update/Leave"));
@@ -132,6 +147,7 @@ fn find_nodes(a: &Ainb) -> Res<SpikeNodes> {
         stack,
         vanilla_roll,
         step_ant_st: steps[0],
+        lock_body,
         step_ant_ed: steps[1],
         step_attack: steps[2],
         chase_enter: chase_kids[0],
@@ -496,6 +512,92 @@ fn build_zigzag_branch(a: &mut Ainb, seed: &str, nodes: &SpikeNodes, brake_frame
     state_node(a, &format!("{seed} state"), dummy, seq, nodes.roll_leave)
 }
 
+fn start_spines(a: &mut Ainb, seed: &str, play_rate: f32) -> Res<usize> {
+    let cmd: Vec<u8> = key_bytes(a, "Anticipation_St");
+    let empty: Vec<u8> = key_bytes(a, "");
+    a.add_node(
+        &Spec::node(PLAY, seed)
+            .prop(1, "BusyUntilFinished", flag(false))
+            .prop(1, "IsIgnoreSameCommand", flag(false))
+            .prop(2, "PlayRate", f32_le(play_rate))
+            .prop(3, "ASCommand", cmd)
+            .prop(3, "Partial", empty),
+    )
+}
+
+fn bait_pulse(a: &mut Ainb, seed: &str) -> Res<usize> {
+    let out_t: usize = a.add_node(&counter(&format!("{seed} out t"), PULSE_FRAMES))?;
+    let spines: usize = start_spines(a, &format!("{seed} spines"), PULSE_RATE)?;
+    let fx: usize = emit_contact_fx(a, &format!("{seed} fx"))?;
+    let out: usize = a.add_node(&timed(&format!("{seed} out"), &[out_t, spines, fx]))?;
+    let hide_k: Vec<u8> = key_bytes(a, "SpikeDisappear");
+    let empty_k: Vec<u8> = key_bytes(a, "");
+    let hide: usize = a.add_node(
+        &Spec::node(PLAY_ONCE, &format!("{seed} hide"))
+            .prop(1, "ExecuteEveryFrame", flag(false))
+            .prop(1, "IsIgnoreSameCommand", flag(false))
+            .prop(2, "PlayRate", f32_le(1.0))
+            .prop(3, "ASCommand", hide_k)
+            .prop(3, "Partial", empty_k),
+    )?;
+    let rest_t: usize = a.add_node(&counter(&format!("{seed} rest t"), PULSE_REST_FRAMES))?;
+    a.add_node(&run_of(seed, &[out, hide, rest_t], false))
+}
+
+fn link_within(a: &mut Ainb, seed: &str, dist: f32) -> Res<usize> {
+    let me: usize = a.add_node(&Spec::query(GET_POS, &format!("{seed} me")).spare(VEC3, "Position"))?;
+    let target: usize = live_target(a, &format!("{seed} target"))?;
+    let gap: usize = toward(a, &format!("{seed} gap"), false, (me, "Position"), (target, "LastUpdatedPos"))?;
+    let near: usize = a.add_node(&Spec::query(AT_MOST, seed).idle(2, "F32", f32_le(0.0)).constant(2, "F32Base", f32_le(dist)).out(1, "Bool"))?;
+    a.feed(near, 2, "F32", gap, "TargetDistance")?;
+    Ok(near)
+}
+
+fn build_bait_branch(a: &mut Ainb, seed: &str, nodes: &SpikeNodes, retreat_frames: i32, retreat_speed: f32, trigger_dist: f32) -> Res<usize> {
+    let back_t: usize = a.add_node(&counter(&format!("{seed} back t"), retreat_frames as f32))?;
+    let back_v: usize = rolling_chase_vel_angled(a, &format!("{seed} back"), retreat_speed, std::f32::consts::PI)?;
+    let back_upd: usize = a.add_node(&timed(&format!("{seed} back update"), &[back_t, back_v]))?;
+    let retreat: usize = state_node(a, &format!("{seed} back state"), nodes.chase_enter, back_upd, nodes.chase_leave)?;
+    let brake_t: usize = a.add_node(&counter(&format!("{seed} brake t"), BAIT_BRAKE_FRAMES))?;
+    let stop_v: usize = a.add_node(
+        &Spec::node(ZERO_LIN, &format!("{seed} stop"))
+            .prop(1, "ExecuteEveryFrame", flag(true))
+            .idle(VEC3, "Velocity", vec![0; 12]),
+    )?;
+    let brake: usize = a.add_node(&timed(&format!("{seed} brake"), &[brake_t, stop_v]))?;
+
+    let pulse1: usize = bait_pulse(a, &format!("{seed} pulse1"))?;
+    let pulse2: usize = bait_pulse(a, &format!("{seed} pulse2"))?;
+    let one_only: usize = a.add_node(&Spec::node(SUCCESS, &format!("{seed} one only")))?;
+    let second: usize = drawn(a, &format!("{seed} second"), SECOND_PULSE_CHANCE, pulse2, one_only)?;
+    let pulses: usize = a.add_node(&run_of(&format!("{seed} pulses"), &[pulse1, second], false))?;
+    let still: usize = rolling_chase_vel_angled(a, &format!("{seed} still"), 0.0, 0.0)?;
+    let lure: usize = a.add_node(&timed(&format!("{seed} lure"), &[pulses, still]))?;
+
+    let near: usize = link_within(a, &format!("{seed} near"), trigger_dist)?;
+    let sprung: usize = a.add_node(&Spec::node(SUCCESS, &format!("{seed} sprung")))?;
+    let watch: usize = a.add_node(&hook::switch(&format!("{seed} watch"), near, sprung, lure))?;
+
+    let snap_t: usize = a.add_node(&counter(&format!("{seed} snap t"), SNAP_FRAMES))?;
+    let snap_spines: usize = start_spines(a, &format!("{seed} snap spines"), 1.0)?;
+    let snap_fx: usize = emit_contact_fx(a, &format!("{seed} snap fx"))?;
+    let snap: usize = a.add_node(&timed(&format!("{seed} snap"), &[snap_t, nodes.lock_body, snap_spines, snap_fx]))?;
+    let lunge: usize = roll_segment(a, &format!("{seed} lunge"), nodes, LUNGE_FRAMES, LUNGE_SPEED)?;
+    let strike: usize = a.add_node(&run_of(&format!("{seed} strike"), &[snap, nodes.step_ant_ed, nodes.step_attack, lunge], false))?;
+    let no_bite: usize = a.add_node(&Spec::node(SUCCESS, &format!("{seed} no bite")))?;
+    let trap: usize = sticky_switch(a, &format!("{seed} trap"), near, strike, no_bite)?;
+    let watch_seed: String = format!("{seed} watch then trap");
+    let mut watch_run: Spec = run_of(&watch_seed, &[watch, trap], false);
+    for x in watch_run.props.iter_mut().filter(|x| x.1 == "IsUpdateNextInFrame") {
+        x.2 = flag(true);
+    }
+    let watch_trap: usize = a.add_node(&watch_run)?;
+
+    let seq: usize = a.add_node(&run_of(&format!("{seed} seq"), &[retreat, brake, watch_trap], false))?;
+    let dummy: usize = a.add_node(&Spec::node(IDLE, &format!("{seed} enter")))?;
+    state_node(a, &format!("{seed} state"), dummy, seq, nodes.roll_leave)
+}
+
 fn trim_cooldowns(a: &mut Ainb, cooldown: f32) {
     for el in a.find_els(COUNTER) {
         if a.prop_f32(el, "BaseFrameTime").is_some_and(|v| (v - VANILLA_COOLDOWN).abs() < 0.5) {
@@ -524,16 +626,20 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
     let w_zigzag: i32 = param_s32(&CARD, values, "zigzag_weight", at_idx)?;
     let zigzag_brake: i32 = param_s32(&CARD, values, "zigzag_brake_frames", at_idx)?;
     let zigzag_speed: f32 = param_f32(&CARD, values, "zigzag_speed", at_idx)?;
+    let w_bait: i32 = param_s32(&CARD, values, "bait_weight", at_idx)?;
+    let bait_frames: i32 = param_s32(&CARD, values, "bait_retreat_frames", at_idx)?;
+    let bait_speed: f32 = param_f32(&CARD, values, "bait_retreat_speed", at_idx)?;
+    let bait_dist: f32 = param_f32(&CARD, values, "bait_trigger_dist", at_idx)?;
 
     if !(45.0..=180.0).contains(&cooldown) {
         return Err(refuse("cooldown_frames must be between 45 and 180").into());
     }
-    for w in [w_feint, w_hop, w_volley, w_zigzag] {
+    for w in [w_feint, w_hop, w_volley, w_zigzag, w_bait] {
         if !(0..=100).contains(&w) {
             return Err(refuse("move weights must be between 0 and 100").into());
         }
     }
-    if w_feint + w_hop + w_volley + w_zigzag > 100 {
+    if w_feint + w_hop + w_volley + w_zigzag + w_bait > 100 {
         return Err(refuse("sum of move weights must not exceed 100").into());
     }
     if !(22..=75).contains(&feint_hold) || !(3.0..=12.0).contains(&surge_speed) {
@@ -547,6 +653,9 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
     }
     if !(22..=60).contains(&zigzag_brake) || !(3.0..=12.0).contains(&zigzag_speed) {
         return Err(refuse("zigzag parameters out of range").into());
+    }
+    if !(12..=60).contains(&bait_frames) || !(2.0..=12.0).contains(&bait_speed) || !(1.5..=8.0).contains(&bait_dist) {
+        return Err(refuse("bait_retreat_frames must be 12..=60, bait_retreat_speed 2.0..=12.0 and bait_trigger_dist 1.5..=8.0").into());
     }
 
     let proj_name: String = derived_projectile_name(&donor_projectile, &n.enemy, "");
@@ -566,8 +675,14 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at_
 
     let seed: String = format!("{} spike", n.enemy);
     let mut next: usize = nodes.vanilla_roll;
-    let mut rem: i32 = 100 - (w_feint + w_hop + w_volley + w_zigzag);
+    let mut rem: i32 = 100 - (w_feint + w_hop + w_volley + w_zigzag + w_bait);
 
+    if w_bait > 0 {
+        let br: usize = build_bait_branch(a, &format!("{seed} bait"), &nodes, bait_frames, bait_speed, bait_dist)?;
+        rem += w_bait;
+        let pct: i32 = (w_bait * 100 + rem / 2) / rem;
+        next = drawn(a, &format!("{seed} pick bait"), pct, br, next)?;
+    }
     if w_zigzag > 0 {
         let br: usize = build_zigzag_branch(a, &format!("{seed} zigzag"), &nodes, zigzag_brake, zigzag_speed)?;
         rem += w_zigzag;
@@ -645,6 +760,77 @@ mod tests {
         assert_eq!(trimmed, 2);
     }
 
+    fn reach(a: &Ainb, top: usize) -> Vec<usize> {
+        let mut out: Vec<usize> = vec![top];
+        let mut at: usize = 0;
+        while at < out.len() {
+            for k in kids(a, out[at]) {
+                if !out.contains(&k) {
+                    out.push(k);
+                }
+            }
+            at += 1;
+        }
+        out
+    }
+
+    fn number(a: &Ainb, i: usize, name: &str) -> Option<f32> {
+        let val: Vec<u8> = a.input(2, a.find_in(i, 2, name)?)?.val;
+        Some(f32::from_le_bytes(val.get(..4)?.try_into().ok()?))
+    }
+
+    fn plays(a: &Ainb, ids: &[usize], cmd: &str) -> Vec<f32> {
+        ids.iter().filter(|&&i| a.prop_str(i, "ASCommand") == Some(cmd)).filter_map(|&i| a.prop_f32(i, "PlayRate")).collect()
+    }
+
+    #[test]
+    fn feat_spike_arsenal_bait_lures_unarmed_and_strikes_only_when_link_is_near() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = pack(&mut rf);
+        let base_recipe: Recipe = parse(include_str!("../../../../../../data/behaviors/Enemy_Spike.json")).unwrap();
+        let enhanced: Recipe = Layers::enhanced(true).resolve(&base_recipe).unwrap();
+        let ap: Applied = apply_recipe(&es, &enhanced, &mut rf).unwrap();
+        let brain_path: &String = ap.own.iter().find(|p| p.ends_with(".root.ainb")).unwrap();
+        let a: Ainb = Ainb::parse(&find_entry(&ap.entries, brain_path).unwrap().data).unwrap();
+        let near: usize = a.find_els(AT_MOST).into_iter().find(|&i| number(&a, i, "F32Base") == Some(3.8)).unwrap();
+        let gap: usize = a.input(2, a.find_in(near, 2, "F32").unwrap()).unwrap().src as usize;
+        assert_eq!(a.el_name(gap), "QueryMathCalcDirAndDistToTarget");
+        let gates: Vec<usize> = (0..a.els.len())
+            .filter(|&i| a.find_in(i, 1, "Input").and_then(|g| a.input(1, g)).is_some_and(|x| x.src == near as i16))
+            .collect();
+        let [watch, trap] = gates.as_slice() else { panic!("expected the watch and trap gates, got {gates:?}") };
+        let hitbox: usize = a.find_els("ExecuteSensorHitSetupAttack")[0];
+        let watch_kids: Vec<usize> = kids(&a, *watch);
+        let trap_kids: Vec<usize> = kids(&a, *trap);
+        assert_eq!(a.el_name(watch_kids[0]), SUCCESS);
+        assert_eq!(a.el_name(trap_kids[1]), SUCCESS);
+
+        let lure: Vec<usize> = reach(&a, watch_kids[1]);
+        assert!(!lure.contains(&hitbox));
+        assert!(!lure.iter().any(|&i| a.prop_str(i, "BlackboardKey") == Some("IsSpikeAppear")));
+        assert_eq!(plays(&a, &lure, "Anticipation_St"), [PULSE_RATE; 2]);
+        assert_eq!(plays(&a, &lure, "SpikeDisappear"), [1.0; 2]);
+
+        let strike: Vec<usize> = reach(&a, trap_kids[0]);
+        assert!(strike.contains(&hitbox));
+        assert!(strike.iter().any(|&i| a.prop_str(i, "BlackboardKey") == Some("IsSpikeAppear")));
+        let steps: Vec<usize> = kids(&a, trap_kids[0]);
+        assert_eq!(steps.len(), 4);
+        assert_eq!(plays(&a, &reach(&a, steps[0]), "Anticipation_St"), [1.0]);
+
+        let run: usize = a.parents_of(*trap)[0].0;
+        assert_eq!(kids(&a, run), [*watch, *trap]);
+        let seq: usize = a.parents_of(run)[0].0;
+        let before: Vec<usize> = kids(&a, seq);
+        assert_eq!(before.len(), 3);
+        assert!(before[..2].iter().all(|&i| !reach(&a, i).contains(&hitbox)));
+        let state: usize = a.parents_of(seq)[0].0;
+        let stack: usize = a.find_els(STACK).into_iter().find(|&i| reach(&a, i).contains(&state)).unwrap();
+        assert_eq!(kids(&a, stack).len(), 2);
+        let leave: Vec<usize> = reach(&a, kids(&a, state)[2]);
+        assert!(leave.iter().any(|&i| a.prop_str(i, "BlackboardKey") == Some("IsSpikeAppear")));
+    }
+
     #[test]
     fn feat_spike_arsenal_refuses_bad_values() {
         let Some(mut rf) = romfs() else { return };
@@ -658,7 +844,24 @@ mod tests {
             }];
             r
         };
+        for good in [
+            vec![],
+            vec![("bait_weight", J::Int(0))],
+            vec![("bait_weight", J::Int(28))],
+            vec![("bait_retreat_frames", J::Int(12)), ("bait_retreat_speed", J::Num(2.0)), ("bait_trigger_dist", J::Num(1.5))],
+            vec![("bait_retreat_frames", J::Int(60)), ("bait_retreat_speed", J::Num(12.0)), ("bait_trigger_dist", J::Num(8.0))],
+        ] {
+            assert!(apply_recipe(&es, &mk(good.clone()), &mut rf).is_ok(), "{good:?}");
+        }
         for bad in [
+            vec![("bait_weight", J::Int(-1))],
+            vec![("bait_weight", J::Int(29))],
+            vec![("bait_retreat_frames", J::Int(11))],
+            vec![("bait_retreat_frames", J::Int(61))],
+            vec![("bait_retreat_speed", J::Num(1.9))],
+            vec![("bait_retreat_speed", J::Num(12.1))],
+            vec![("bait_trigger_dist", J::Num(1.4))],
+            vec![("bait_trigger_dist", J::Num(8.1))],
             vec![("cooldown_frames", J::Num(10.0))],
             vec![("feint_hold_frames", J::Int(10))],
             vec![("feint_weight", J::Int(60)), ("hop_weight", J::Int(60))],

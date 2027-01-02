@@ -31,19 +31,23 @@
         "slot": "SpineDart",
         "bone": "Spine_1",
         "cooldown_frames": 90.0,
-        "feint_weight": 22,
+        "feint_weight": 18,
         "feint_hold_frames": 48,
         "surge_speed": 8.5,
-        "hop_weight": 22,
+        "hop_weight": 18,
         "hop_up_speed": 9.5,
         "hop_fwd_speed": 6.5,
-        "volley_weight": 22,
+        "volley_weight": 18,
         "volley_gap_frames": 18,
         "dart_speed": 14.0,
         "dart_damage": 4,
-        "zigzag_weight": 22,
+        "zigzag_weight": 18,
         "zigzag_brake_frames": 24,
-        "zigzag_speed": 8.5
+        "zigzag_speed": 8.5,
+        "bait_weight": 18,
+        "bait_retreat_frames": 28,
+        "bait_retreat_speed": 5.5,
+        "bait_trigger_dist": 3.8
       }
     }
   ]
