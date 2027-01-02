@@ -2105,7 +2105,7 @@ const ROYAL_TOMB_PREFIX: &str = "OOTRRRoyalTomb";
 const ROYAL_TOMB_SCENE: (&str, &str) = ("Event17", "Dm_Graveyard_0010");
 const ROYAL_TOMB_STEP: (&str, &str) = ("Event35", "ChallengeSystemActor.EventExecuteProgressChallengeStep");
 
-fn patch_royal_tomb(b: &mut Bf) -> Res<()> {
+pub(crate) fn patch_royal_tomb(b: &mut Bf) -> Res<()> {
     let f: &mut Flow = flow_mut(b, ROYAL_TOMB_FLOW)?;
     guard(f, ROYAL_TOMB_PREFIX)?;
     let scene: usize = find_action(f, (ROYAL_TOMB_SCENE.0, "EventSystemActor.EventTransition"))?;
@@ -2446,7 +2446,7 @@ const VILLAGE_START: (&str, &str) = ("Event406", "Player_Event.EventTriggerParti
 const VILLAGE_SCENE: &str = "Event68";
 const VILLAGE_DARK: &str = "Event178";
 
-fn patch_nocturne(b: &mut Bf) -> Res<()> {
+pub(crate) fn patch_nocturne(b: &mut Bf) -> Res<()> {
     let f: &mut Flow = flow_mut(b, NOCTURNE)?;
     guard(f, SHEIK_PREFIX)?;
     let named = |f: &Flow, n: Option<&str>| -> Res<u16> { n.map_or(Ok(NONE), |n| idx(find(f, n)?)) };
@@ -2470,7 +2470,7 @@ fn patch_nocturne(b: &mut Bf) -> Res<()> {
     Ok(())
 }
 
-fn patch_village(b: &mut Bf) -> Res<()> {
+pub(crate) fn patch_village(b: &mut Bf) -> Res<()> {
     let f: &mut Flow = flow_mut(b, "Dm_SY_BancChangeArrive")?;
     guard(f, BURN_PREFIX)?;
     let start: usize = find_action(f, VILLAGE_START)?;

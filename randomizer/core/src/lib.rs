@@ -141,6 +141,8 @@ pub mod no_tutorials;
 pub mod no_knockback;
 pub mod note_chest;
 pub mod ocarina_hold;
+#[cfg(test)]
+mod skip_parity;
 pub mod story_skip;
 pub mod songs;
 pub mod spawn;
