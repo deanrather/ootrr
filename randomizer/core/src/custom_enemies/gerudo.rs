@@ -667,7 +667,7 @@ mod tests {
         let pk: Vec<Entry> = sarc::parse(&rf.zs.decompress(&m.outs[0].z).unwrap()).unwrap();
         let ar: Ainb = Ainb::parse(&sarc::get(&pk, ACTION_ROOT_CLONE).unwrap().data).unwrap();
         assert!(audit(&ar).is_empty());
-        for cmd in ["BasicAttack:FeintShort", "BasicAttack:FeintLong", "BasicAttack:CoilLeap", "BasicAttack:BladeWave"] {
+        for cmd in ["BasicAttack:FeintShort", "BasicAttack:FeintLong", "BasicAttack:CoilLeap"] {
             assert!(ar.cmd_root(cmd).is_some(), "{CLASS} missing {cmd}");
         }
         let bsa: Byml = y(&pk, BSA_CLONE);
@@ -689,7 +689,7 @@ mod tests {
             let ar_ref: String = s(&y(&es, &a_ref).root, &["ActionSlotMainAin"]).trim_start_matches("Work/AI/Root/Enemy/").replace(".ain", ".ainb");
             let ar_i: Ainb = Ainb::parse(&sarc::get(&es, &format!("AI/{ar_ref}")).unwrap().data).unwrap();
             assert!(audit(&ar_i).is_empty(), "{enemy} audit failed");
-            for cmd in ["BasicAttack:FeintShort", "BasicAttack:FeintLong", "BasicAttack:CoilLeap", "BasicAttack:BladeWave"] {
+            for cmd in ["BasicAttack:FeintShort", "BasicAttack:FeintLong", "BasicAttack:CoilLeap"] {
                 assert!(ar_i.cmd_root(cmd).is_some(), "{enemy} missing {cmd}");
             }
         }

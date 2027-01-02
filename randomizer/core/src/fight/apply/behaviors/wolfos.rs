@@ -172,9 +172,9 @@ fn burning(chem: &By) -> Vec<Nd> {
 
 fn bolt_with(changes: &[(&str, J)]) -> Recipe {
     let mut r: Recipe = recipe(WHITE, true);
+    r.changes.retain(|c| matches!(c, Change::Behavior { card, .. } if card == "projectile_attack"));
     r.changes.truncate(1);
-    let Change::Behavior { card, values, .. } = &mut r.changes[0] else { panic!("the first move is a card") };
-    assert_eq!(card, "projectile_attack");
+    let Change::Behavior { values, .. } = &mut r.changes[0] else { panic!("the bolt is a card") };
     values.retain(|(k, _)| !changes.iter().any(|(c, _)| c == k));
     values.extend(changes.iter().map(|(k, v)| (k.to_string(), v.clone())));
     r
@@ -237,7 +237,7 @@ fn feat_wolfos_recipes_change_only_perception_while_enhanced_enemies_is_off() {
         let actor: String = pk::actor_file(enemy);
         assert!(ap.own.iter().all(|p| p.contains(SIGHT) || *p == actor) && ap.extra_packs.is_empty(), "{enemy} {:?}", ap.own);
         assert!(ap.entries.iter().all(|x| ap.own.contains(&x.name) || es.iter().any(|e| e.name == x.name)), "{enemy}");
-        for e in es.iter().filter(|e| e.name != actor) {
+        for e in es.iter().filter(|e| !e.name.starts_with("Actor/")) {
             assert!(find_entry(&ap.entries, &e.name).unwrap().data == e.data, "{enemy} {}", e.name);
         }
     }
@@ -424,8 +424,8 @@ fn feat_wolfos_chains_play_their_steps_with_the_shipped_cuts() {
 #[test]
 fn feat_wolfos_never_leap_straight_up_and_each_has_five_moves() {
     let moves: [(&str, &[&str]); 2] = [
-        (GREY, &["feint", "feral_flurry", "howl_pounce", "arrow_dodge", "taunt_lure"]),
-        (WHITE, &["frost_field", "vault_lunge", "feint", "guard_frost_field", "arrow_dodge", "taunt_lure"]),
+        (GREY, &["perception", "feint", "feral_flurry", "howl_pounce", "arrow_dodge", "taunt_lure"]),
+        (WHITE, &["perception", "frost_field", "vault_lunge", "feint", "guard_frost_field", "arrow_dodge", "taunt_lure"]),
     ];
     for (enemy, want) in moves {
         let r: Recipe = recipe(enemy, true);

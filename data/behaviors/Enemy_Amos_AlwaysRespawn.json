@@ -3,6 +3,8 @@
   "enemy": "Enemy_Amos_AlwaysRespawn",
   "base": "Enemy_Amos_AlwaysRespawn",
   "changes": [
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "CustomSightParam/Die/DiscoverHorizontalRange", "to": 12.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "CustomSightParam/InvestigateSuspiciousActivity/IsCastRayForSightOcclusion", "to": true },
     {
       "op": "behavior",
       "id": "can_hurt_other_enemies",

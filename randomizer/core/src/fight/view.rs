@@ -2105,7 +2105,7 @@ mod tests {
         let Some(mut rf) = game() else { return };
         let recipes: [(&str, usize); 7] = [
             (include_str!("../../../../data/behaviors/Enemy_C_Dodongo.json"), 2),
-            (include_str!("../../../../data/behaviors/Enemy_LikeLike.json"), 1),
+            (include_str!("../../../../data/behaviors/Enemy_LikeLike.json"), 2),
             (include_str!("../../../../data/behaviors/Enemy_C_TektiteBlue.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_TektiteRed.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_BubbleBlue.json"), 3),
@@ -2133,9 +2133,9 @@ mod tests {
     fn feat_wave2b_six_custom_enemies_open_cleanly_in_view() {
         let Some(mut rf) = game() else { return };
         let recipes: [(&str, usize); 6] = [
-            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleBlack.json"), 8),
-            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleSilver.json"), 8),
-            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleWhite.json"), 8),
+            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleBlack.json"), 7),
+            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleSilver.json"), 7),
+            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleWhite.json"), 7),
             (include_str!("../../../../data/behaviors/Enemy_C_DarkLink.json"), 2),
             (include_str!("../../../../data/behaviors/Enemy_C_BeamosLongRange.json"), 3),
             (include_str!("../../../../data/behaviors/Enemy_C_LikeLikeStorage.json"), 5),
@@ -2323,7 +2323,7 @@ mod tests {
     fn feat_wave5b_three_custom_enemies_open_cleanly_in_view() {
         let Some(mut rf) = game() else { return };
         let recipes: [(&str, usize); 3] = [
-            (include_str!("../../../../data/behaviors/Enemy_C_BombchuGibdo.json"), 1),
+            (include_str!("../../../../data/behaviors/Enemy_C_BombchuGibdo.json"), 2),
             (include_str!("../../../../data/behaviors/Enemy_C_BongoHand.json"), 2),
             (include_str!("../../../../data/behaviors/Enemy_C_MimicGossipStone.json"), 2),
         ];

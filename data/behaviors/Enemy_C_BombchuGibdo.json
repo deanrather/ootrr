@@ -18,6 +18,14 @@
         "ridable_old_bone": "PlayerRide",
         "ridable_new_bone": "Root"
       }
+    },
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": false
+      }
     }
   ]
 }

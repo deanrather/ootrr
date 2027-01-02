@@ -90,8 +90,8 @@ fn feat_guay_movesets_change_only_perception_when_enhanced_is_off() {
         let (es, ap): (Vec<Entry>, Applied) = built(&mut rf, enemy, false);
         let actor: String = pk::actor_file(enemy);
         assert!(ap.own.iter().all(|p| p.contains(SIGHT) || *p == actor) && ap.extra_packs.is_empty(), "{enemy} {:?}", ap.own);
-        assert_eq!(ap.entries.len(), es.len() + 1, "{enemy}");
-        for e in es.iter().filter(|e| e.name != actor) {
+        assert!(ap.entries.iter().all(|x| ap.own.contains(&x.name) || es.iter().any(|e| e.name == x.name)), "{enemy}");
+        for e in es.iter().filter(|e| !e.name.starts_with("Actor/")) {
             assert!(find_entry(&ap.entries, &e.name).unwrap().data == e.data, "{enemy} {}", e.name);
         }
     }

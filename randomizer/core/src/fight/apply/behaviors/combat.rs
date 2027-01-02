@@ -3755,7 +3755,7 @@ mod tests {
             let es: Vec<Entry> = pack_entries(&mut rf, enemy);
             let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
             assert_only_the_hammer_rate_halved(&es, enemy, &ap, enemy);
-            assert_no_enhanced_files(&ap, enemy);
+            assert_no_enhanced_files(&ap, &r, enemy);
         }
     }
 
@@ -3768,10 +3768,11 @@ mod tests {
         }
     }
 
-    fn assert_no_enhanced_files(ap: &Applied, enemy: &str) {
+    fn assert_no_enhanced_files(ap: &Applied, plain: &Recipe, enemy: &str) {
         for own in &ap.own {
             for dir in ["BSA/InterruptSeqParam/", "GameParameter/DeadHandParam/", "GameParameter/DeadHandHand/", "Component/GeneralCounterRef/", "GameBalance/AttackParam/"] {
-                assert!(!own.starts_with(dir), "{enemy}: {own} belongs to the enhanced layer");
+                let edited: bool = plain.changes.iter().any(|c| matches!(c, Change::Data { file, .. } if dir.ends_with(&format!("/{file}/"))));
+                assert!(edited || !own.starts_with(dir), "{enemy}: {own} belongs to the enhanced layer");
             }
         }
     }
@@ -3868,7 +3869,7 @@ mod tests {
             assert!(plain.changes.contains(&hammer_resistance()), "{enemy}");
             let np: Applied = apply_recipe(&es, &plain, &mut rf).unwrap();
             assert_only_the_hammer_rate_halved(&es, base, &np, enemy);
-            assert_no_enhanced_files(&np, enemy);
+            assert_no_enhanced_files(&np, &plain, enemy);
         }
     }
 

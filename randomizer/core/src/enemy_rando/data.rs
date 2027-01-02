@@ -215,8 +215,9 @@ pub struct Body {
 
 pub const SLACK: f64 = 1e-6;
 pub const LEASHED: [&str; 2] = ["Enemy_C_DeadHandMob", "Enemy_C_DeadHandSolo"];
-pub const LEASH_GAPS: [&str; 25] = [
+pub const LEASH_GAPS: [&str; 26] = [
     "077d4ee3179afa48",
+    "0b17d40b8761de3a",
     "0d91c16e19a8d11e",
     "0df91796e703e5bb",
     "1cd62d28e9166e9a",

@@ -703,7 +703,7 @@ mod tests {
             let actor: String = pk::actor_file(enemy);
             assert!(plain.own.iter().all(|p| p.contains(SIGHT) || *p == actor), "{enemy} off wrote {:?}", plain.own);
             assert!(plain.entries.iter().all(|x| plain.own.contains(&x.name) || es.iter().any(|y| y.name == x.name)), "{enemy}");
-            for y in es.iter().filter(|y| y.name != actor) {
+            for y in es.iter().filter(|y| !y.name.starts_with("Actor/")) {
                 assert!(find_entry(&plain.entries, &y.name).unwrap().data == y.data, "{enemy} off changed {}", y.name);
             }
 

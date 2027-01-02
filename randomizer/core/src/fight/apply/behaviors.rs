@@ -4645,7 +4645,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 110);
+        assert_eq!(all.len(), 116);
         assert_eq!(find("skull_kid_leash").unwrap().params.len(), 3);
         assert_eq!(category_of("skull_kid_leash"), "Movement & Terrain");
         assert_eq!(find("mask_rupee_drop").unwrap().params.len(), 2);
