@@ -58,6 +58,36 @@
         "gap": 4,
         "recovery": 48
       }
+    },
+    {
+      "op": "behavior",
+      "id": "dive_twin_spit",
+      "name": "Dive Twin Spit",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DiveTwinSpit",
+        "chance": 36,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "lead_as": "Down",
+        "lead_frames": 67,
+        "gap": 10,
+        "recovery": 54
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "slow_cheek_bluff",
+      "name": "Long Cheek Bluff",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "SlowCheekBluff",
+        "chance": 38,
+        "at": 6,
+        "hold": 54,
+        "mode": "freeze"
+      }
     }
   ]
 }

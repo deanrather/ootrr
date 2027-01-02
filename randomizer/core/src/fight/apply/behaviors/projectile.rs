@@ -1867,16 +1867,42 @@ mod tests {
     #[test]
     fn feat_octorok_moveset_changes_only_perception_when_enhanced_is_off() {
         let shipped: Recipe = shipped_octorok();
-        assert_eq!(shipped.enhanced.len(), 3);
+        assert_eq!(shipped.enhanced.len(), 5);
         let off: Recipe = crate::fight::recipe::Layers::enhanced(false).resolve(&shipped).unwrap();
         assert!(matches!(off.changes.as_slice(), [Change::Behavior { card, .. }] if card == "perception_tuning"));
+    }
+
+    fn beat(a: &Ainb, step: usize, attack: usize) -> String {
+        if step == attack {
+            return "attack".to_string();
+        }
+        if let Some(frames) = a.prop_f32(step, "BaseFrameTime") {
+            return format!("wait {frames}");
+        }
+        let parts: Vec<usize> = kids(a, step);
+        format!("{} {}", a.prop_str(parts[1], "ASCommand").unwrap(), a.prop_f32(parts[0], "BaseFrameTime").unwrap())
+    }
+
+    fn assert_odds(a: &Ainb, top: usize, want: &[(usize, f32)], plain: usize) {
+        let mut cur: usize = top;
+        let mut left: f32 = 1.0;
+        for &(target, chance) in want {
+            let (roll, hit, miss): (usize, usize, usize) = gate(a, cur);
+            assert_eq!(hit, target);
+            assert!((number(a, roll, "TrueProbability") - chance).abs() < 1e-6, "{target}");
+            assert!(left * chance > 0.03, "{target} almost never comes up");
+            left *= 1.0 - chance;
+            cur = miss;
+        }
+        assert_eq!(cur, plain);
+        assert!(left > 0.1, "the plain attack almost never comes up");
     }
 
     #[test]
     fn feat_octorok_moveset_reaches_every_move_from_its_fight_graph() {
         let Some(mut rf) = romfs() else { return };
         let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&shipped_octorok()).unwrap();
-        assert_eq!(r.changes.len(), 4);
+        assert_eq!(r.changes.len(), 6);
         let es: Vec<Entry> = pack_of(&mut rf, OCTOROK);
         let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
         assert!(ap.notes.is_empty(), "{:?}", ap.notes);
@@ -1891,7 +1917,8 @@ mod tests {
         let root: Ainb = own(".action.root.ainb");
         let fight: Ainb = own(".actionseq.root.ainb");
         let invokes: Vec<usize> = fight.find_els("ExecuteBSAInvokeActionVerbWithArgs");
-        for variation in ["", "DoubleSpit", "PumpFake", "DivePop"] {
+        let mut found: Vec<usize> = Vec::new();
+        for variation in ["", "DoubleSpit", "PumpFake", "DivePop", "DiveTwinSpit", "SlowCheekBluff"] {
             let command: String = if variation.is_empty() { "BasicAttack".to_string() } else { format!("BasicAttack:{variation}") };
             assert!(root.cmd_root(&command).is_some(), "{command}");
             let hits: Vec<usize> = invokes
@@ -1902,7 +1929,22 @@ mod tests {
             assert_eq!(hits.len(), 1, "{command}");
             assert!(!fight.parents_of(hits[0]).is_empty(), "{command} is unreachable");
             assert_eq!(fight.queries_listed(hits[0]), fight.queries_read(hits[0]), "{command}");
+            found.push(hits[0]);
         }
+        let top: usize = fight.parent_of(found[1]).unwrap().0;
+        let odds: Vec<(usize, f32)> = found[1..].iter().copied().zip([0.28, 0.35, 0.45, 0.36, 0.38]).collect();
+        assert_odds(&fight, top, &odds, found[0]);
+        assert!(!fight.parents_of(top).is_empty());
+        let plain: usize = root.cmd_root("BasicAttack").unwrap();
+        let twin: Vec<String> = kids(&root, root.cmd_root("BasicAttack:DiveTwinSpit").unwrap()).into_iter().map(|i| beat(&root, i, plain)).collect();
+        assert_eq!(twin, ["Down 67", "attack", "wait 10", "attack", "wait 54"]);
+        let bluff: Vec<usize> = kids(&root, root.cmd_root("BasicAttack:SlowCheekBluff").unwrap());
+        assert_eq!(bluff[0], plain);
+        let timing: Vec<usize> = kids(&root, bluff[1]);
+        assert_eq!(root.prop_f32(timing[0], "BaseFrameTime"), Some(6.0));
+        let hold: Vec<usize> = kids(&root, timing[1]);
+        assert_eq!(root.prop_f32(hold[0], "BaseFrameTime"), Some(54.0));
+        assert_eq!(number(&root, hold[1], "ASRate"), 0.0);
         let commands: Vec<&str> = r
             .changes
             .iter()
@@ -1917,7 +1959,7 @@ mod tests {
                 _ => Vec::new(),
             })
             .collect();
-        assert_eq!(commands, ["BasicAttack"; 3], "GetUp and Sleep travel to the height of the attack target when an attack plays them");
+        assert_eq!(commands, ["BasicAttack"; 5], "GetUp and Sleep travel to the height of the attack target when an attack plays them");
     }
 
     #[test]
@@ -2368,9 +2410,10 @@ mod tests {
         assert!(matches!(off.resolve(&shipped).unwrap().changes.as_slice(), [Change::Behavior { card, .. }] if card == "perception_tuning"));
         let on: Layers = Layers::enhanced(true);
         let r: Recipe = on.resolve(&shipped).unwrap();
-        assert_eq!(r.changes.len(), 4);
+        assert_eq!(r.changes.len(), 6);
         let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Scrub_Mad");
         let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        assert!(ap.notes.is_empty(), "{:?}", ap.notes);
         for p in ap.own.iter().filter(|p| p.ends_with(".ainb")) {
             let a: Ainb = Ainb::parse(&find_entry(&ap.entries, p).unwrap().data).unwrap();
             assert!(audit(&a).is_empty(), "{p}: {:?}", audit(&a));
@@ -2378,9 +2421,35 @@ mod tests {
         let root_p: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
         let root_e: &Entry = find_entry(&ap.entries, root_p).unwrap();
         let root: Ainb = Ainb::parse(&root_e.data).unwrap();
-        for cmd in ["BasicAttack:NutBarrage", "BasicAttack:ThornDart", "BasicAttack:RootQuake"] {
-            assert!(root.cmd_root(cmd).is_some(), "missing {cmd}");
+        let own = |name: &str| -> usize { root.cmd_root(&format!("BasicAttack:{name}")).unwrap() };
+        let vanilla: Ainb = Ainb::parse(&find_entry(&es, "AI/Enemy_Scrub_Mad.action.root.ainb").unwrap().data).unwrap();
+        let plain: usize = vanilla.cmd_root("BasicAttack").unwrap();
+        let odds: Vec<(usize, f32)> =
+            [("TripleNutVolley", 0.18), ("RootQuakeLong", 0.16), ("RootQuake", 0.15), ("ThornDart", 0.18), ("NutBarrage", 0.4)].map(|(name, chance)| (own(name), chance)).to_vec();
+        assert_odds(&root, root.cmd_root("BasicAttack").unwrap(), &odds, plain);
+
+        let volley: Vec<usize> = kids(&root, own("TripleNutVolley"));
+        assert_eq!(volley[0], root.cmd_root("PreLaunch").unwrap());
+        let volley: Vec<String> = volley[1..].iter().map(|&i| beat(&root, i, plain)).collect();
+        assert_eq!(volley, ["wait 10", "attack", "wait 10", "attack", "wait 10", "attack", "Wait 42"]);
+
+        let quake: Vec<usize> = kids(&root, kids(&root, own("RootQuakeLong"))[1]);
+        assert_eq!(quake.len(), 3);
+        assert_eq!(beat(&root, quake[0], plain), "Loading_St 84");
+        let prepare: usize = kids(&root, quake[0]).into_iter().find(|&i| root.el_name(i) == PREPARE).unwrap();
+        assert_eq!(root.in_str(prepare, "ActorName"), Some("RootQuakeLong"));
+        assert_eq!(root.in_str(prepare, "TrackBoneName"), Some("Skl_Root"));
+        assert_eq!((root.el_name(quake[1]), root.in_str(quake[1], "ActorName")), (SHOOT, Some("RootQuakeLong")));
+        assert_eq!(beat(&root, quake[2], plain), "Wait 52");
+
+        assert_eq!(ap.extra_packs.len(), 3);
+        for p in &ap.extra_packs {
+            assert_audited(&p.entries);
         }
-        assert_eq!(ap.extra_packs.len(), 2);
+        let shooter: &Entry = ap.entries.iter().find(|e| ap.own.contains(&e.name) && e.name.ends_with(".game__component__ShooterParam.bgyml")).unwrap();
+        let shooter: By = By::parse(&shooter.data).unwrap();
+        let rows: &[Nd] = shooter.root.get("ShootableActorSettings").and_then(Nd::as_arr).unwrap();
+        let actors: std::collections::BTreeSet<&str> = rows.iter().filter_map(|x| x.get("Actor").and_then(Nd::as_str)).collect();
+        assert_eq!((rows.len(), actors.len()), (4, 4));
     }
 }

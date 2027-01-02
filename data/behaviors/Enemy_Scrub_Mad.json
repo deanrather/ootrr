@@ -76,6 +76,46 @@
         "recover_as": "Wait",
         "in_action_root": true
       }
+    },
+    {
+      "op": "behavior",
+      "id": "root_quake_long",
+      "name": "Root Quake (Long Tell)",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "RootQuakeLong",
+        "chance": 16,
+        "donor_actor": "Enemy_Moblin_Club",
+        "donor_projectile": "Enemy_MoblinClub_ShockWave",
+        "projectile_name": "Enemy_MoblinClub_ShockWave_Enemy_Scrub_Mad_Long",
+        "slot": "RootQuakeLong",
+        "bone": "Skl_Root",
+        "aim_from_actor": true,
+        "charge": 84,
+        "charge_as": "Loading_St",
+        "damage": 4,
+        "speed": 11.0,
+        "recovery": 52,
+        "recover_as": "Wait",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "triple_nut_barrage",
+      "name": "Triple Nut Volley",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "TripleNutVolley",
+        "chance": 18,
+        "steps": ["PreLaunch", "BasicAttack", "BasicAttack", "BasicAttack"],
+        "gap": 10,
+        "recovery": 42,
+        "recover_as": "Wait",
+        "in_action_root": true
+      }
     }
   ]
 }
