@@ -490,9 +490,33 @@ mod tests {
 
     const NIGHTLY_DEFAULT: &str = "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAH2AEAQB35B";
 
+    const OLD_SKIPS: [(&str, &str); 2] = [("story", "OOTRR1-EYAQCJYBAEZQCAKGAEAU4AICNEAQBBYBAEAPUAIBADVA2"), ("all", "OOTRR1-EYAQCJYBAEZQCAKGAEBE4AICNEAQBBYBAEAPUAIBABEDE")];
+
     #[test]
     fn the_default_string_matches_nightly() {
         assert_eq!(Settings::default().encode().unwrap(), NIGHTLY_DEFAULT);
+    }
+
+    #[test]
+    fn feat_old_strings_read_the_cutscene_boxes_as_off_and_write_back_the_same() {
+        use crate::qol::skip::{SCENES, SCENES_NUM, SHORTEN, SHORTEN_NUM};
+        for (id, num) in [(SCENES, SCENES_NUM), (SHORTEN, SHORTEN_NUM), (crate::qol::SKIP, 70)] {
+            assert_eq!(schema().get(id).unwrap().num, num);
+        }
+        for t in [NIGHTLY_DEFAULT, "OOTRR1-XZLA", "OOTRR1-EYAQD32I", "OOTRR1-BAAQFSMI", "OOTRR1-BEAQGGABAUOACZBEAMBAABWEOQ"] {
+            let l: Loaded = Settings::decode(t).unwrap();
+            assert!(l.warnings.is_empty(), "{t} {:?}", l.warnings);
+            assert!(!l.settings.flag(SCENES).unwrap() && !l.settings.flag(SHORTEN).unwrap(), "{t}");
+            assert_eq!(l.settings.encode().unwrap(), t);
+        }
+        for (v, t) in OLD_SKIPS {
+            let l: Loaded = Settings::decode(t).unwrap();
+            assert!(l.warnings.is_empty(), "{v} {:?}", l.warnings);
+            let mut want: Settings = Settings::default();
+            want.set(crate::qol::SKIP, Value::s(v)).unwrap();
+            assert_eq!(l.settings, want, "{v}");
+            assert_eq!(l.settings.encode().unwrap(), t, "{v}");
+        }
     }
 
     #[test]

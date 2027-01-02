@@ -726,7 +726,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         }
     };
     if p.story {
-        late.extend(crate::story_skip::worked(&mut rf, &pk, p.qol.every)?);
+        late.extend(crate::story_skip::worked(&mut rf, &pk, p.qol.village)?);
         crate::story_skip::stage_arrows_give(&mut rf, &mut late, &give_for(crate::lacs_key::LOC))?;
         crate::story_skip::stage_saria_give(&mut rf, &mut late, &give_for(crate::slice::flow_rules::SARIA))?;
         crate::field_palette::stage(&mut rf, &mut late, &work)?;
@@ -738,7 +738,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         }
         // Song lessons: the six played from other flows are dropped for the item get, and the
         // grant Sheik's six cut scenes jump to becomes the item get.
-        for t in crate::story_skip::triggers(p.qol.every) {
+        for t in crate::story_skip::triggers(p.qol.village) {
             let writes: Vec<crate::story_skip::Write> = crate::story_skip::scene_writes(&mut rf, t.give)?;
             let mut gives: Vec<crate::story_skip::SceneGive> = t.also.iter().map(|l| give_for(l)).collect();
             gives.push(give_for(t.loc));
@@ -908,7 +908,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     crate::ageless::stage(&mut rf, &mut late, &work, &p.ageless, p.master_sword)?;
     // After the ageless edit: it reads which age can use what.
     crate::qol::item_button::stage(&mut rf, &mut late, &work)?;
-    if p.qol.every {
+    if p.qol.skip_all {
         crate::cutscene_skips::stage(&mut rf, &mut late, &work)?;
     }
     let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT || g.spot_kinds.iter().any(|k| k == crate::difficulty::gates::LEEVER_GIANT));
@@ -1035,7 +1035,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         if p.story {
             scenes.extend([crate::lacs_key::LOC, crate::slice::flow_rules::SARIA, crate::story_skip::RAURU_LOC]);
             scenes.extend(crate::story_skip::FAIRIES.iter().map(|f| f.0));
-            for t in crate::story_skip::triggers(p.qol.every) {
+            for t in crate::story_skip::triggers(p.qol.village) {
                 scenes.insert(t.loc);
                 scenes.extend(t.also.iter().copied());
             }

@@ -26,6 +26,7 @@ use crate::flow_locations::dict_id;
 use crate::romfs::Romfs;
 use crate::settings::Settings;
 use crate::staging::{self, Out};
+use crate::story_skip::Village;
 use crate::zs;
 
 pub const SKIP: &str = "skip_cutscenes";
@@ -40,13 +41,14 @@ pub enum Skip {
     Off,
     Story,
     All,
-    Every,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Opts {
     pub skip: Skip,
-    pub every: bool,
+    pub skip_all: bool,
+    pub shorten: bool,
+    pub village: Village,
     pub anju: bool,
     pub poe: bool,
     pub navi: navi_return::Mode,
@@ -76,14 +78,21 @@ impl Opts {
     }
 
     pub fn play_every(&mut self) {
-        self.every = true;
-        if !self.cuts() {
-            self.skip = Skip::Every;
+        self.skip_all = true;
+        self.shorten = true;
+        self.village = Village::Played;
+    }
+
+    pub fn lock(&self) -> Skip {
+        if self.skip_all {
+            Skip::All
+        } else {
+            self.skip
         }
     }
 
     pub fn any(&self) -> bool {
-        self.skip != Skip::Off || self.anju || self.poe || self.navi != navi_return::Mode::Off || self.bunny != bunny::Mode::Off || self.big_chests || self.blocks || self.owls || self.low_health || self.dampe_day
+        self.lock() != Skip::Off || self.anju || self.poe || self.navi != navi_return::Mode::Off || self.bunny != bunny::Mode::Off || self.big_chests || self.blocks || self.owls || self.low_health || self.dampe_day
     }
 
     pub fn logic(&self) -> Vec<(&'static str, &'static str)> {
@@ -113,9 +122,15 @@ impl Opts {
         let mut out: Vec<String> = Vec::new();
         match self.skip {
             Skip::Off => {}
+            Skip::Story if self.skip_all => {}
             Skip::Story => out.push(skip::NOTE_STORY.to_string()),
             Skip::All => out.push(skip::NOTE_ALL.to_string()),
-            Skip::Every => out.push(skip::NOTE_EVERY.to_string()),
+        }
+        if self.skip_all {
+            out.push(skip::NOTE_SCENES.to_string());
+        }
+        if self.shorten {
+            out.push(skip::NOTE_SHORTEN.to_string());
         }
         if self.anju {
             out.push(anju::NOTE.to_string());
@@ -185,7 +200,6 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
         Ok("off") => Skip::Off,
         Ok("story") => Skip::Story,
         Ok("all") => Skip::All,
-        Ok("every") => Skip::Every,
         Ok(v) => {
             bad.push(format!("{SKIP} is {v}, which is not a known choice"));
             Skip::Off
@@ -201,6 +215,8 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
+    let skip_all: bool = flag(skip::SCENES);
+    let shorten: bool = flag(skip::SHORTEN);
     let anju: bool = flag(ANJU);
     let poe: bool = flag(POE);
     let big_chests: bool = flag(chest_anim::SETTING);
@@ -243,7 +259,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             bunny::Mode::Off
         }
     };
-    Opts { skip, every: skip == Skip::Every, anju, poe, navi, homes: navi_return::Homes::default(), bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, dampe_day, gear_cycle, low_health }
+    Opts { skip, skip_all, shorten, village: Village::Bypassed, anju, poe, navi, homes: navi_return::Homes::default(), bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, dampe_day, gear_cycle, low_health }
 }
 
 pub fn settings() -> Vec<crate::settings::Setting> {
@@ -302,7 +318,7 @@ pub fn edit_zs(rf: &mut Romfs, have: Have, path: &str, f: impl FnOnce(&[u8]) -> 
 
 pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
-    outs.extend(skip::stage(rf, o.skip, have)?);
+    outs.extend(skip::stage(rf, o.lock(), have)?);
     if o.anju {
         outs.push(anju::stage(rf, have)?);
     }

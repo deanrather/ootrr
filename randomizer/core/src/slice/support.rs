@@ -193,15 +193,17 @@ pub const NO_BAG: (&str, &str) = (crate::bombchu_bag::SETTING, "off");
 
 impl Plan {
     pub fn play_every(&mut self) {
-        if self.qol.every {
+        use crate::qol::skip::{NOTE_LINE, NOTE_SCENES, NOTE_SHORTEN, NOTE_STORY};
+        use crate::story_skip::{note, Village, NOTE};
+        if self.qol.village == Village::Played {
             return;
         }
         self.qol.play_every();
-        self.notes.retain(|n| n != crate::qol::skip::NOTE_STORY);
-        for n in self.notes.iter_mut().filter(|n| *n == crate::story_skip::NOTE) {
-            *n = crate::story_skip::note(true);
+        self.notes.retain(|n| ![NOTE_STORY, NOTE_SCENES, NOTE_SHORTEN].contains(&n.as_str()));
+        for n in self.notes.iter_mut().filter(|n| *n == NOTE) {
+            *n = note(self.qol.village);
         }
-        self.notes.push(crate::qol::skip::NOTE_EVERY.to_string());
+        self.notes.push(format!("{NOTE_SCENES} {NOTE_LINE}"));
     }
 
     pub fn keys_roam(&self) -> bool {
@@ -554,7 +556,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
             noted.join(", ")
         ));
     }
-    let story_note: String = crate::story_skip::note(qol.every);
+    let story_note: String = crate::story_skip::note(qol.village);
     for (on, text) in [
         (hearts, "Boss Heart Containers are shuffled. Each becomes a chest."),
         (songs != Songs::Off, "Songs are shuffled. The song lessons are edited."),

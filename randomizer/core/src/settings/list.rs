@@ -877,8 +877,15 @@ pub fn build() -> Schema {
             .tip("Lets you skip cutscenes that are normally locked.")
             .opt("off", "Vanilla", "Locked cutscenes stay locked.")
             .opt("story", "Opening and credits", "Also skip the opening and credits movies.")
-            .opt("all", "All locks, fewer talks", "Unlock them all, and cut a few long talks.")
-            .opt("every", "Every cutscene", "Skip almost any cutscene. Press X when Skip appears. In movies, press X and then +."),
+            .opt("all", "All locks, fewer talks", "Unlock them all, and cut a few long talks."),
+    );
+    s.push(
+        Setting::toggle(crate::qol::skip::SCENES_NUM, crate::qol::skip::SCENES, "world", "Skip all cutscenes (experimental)", false)
+            .tip("Skip movies with X and then +. Skip scripted cutscenes and ocarina song playback with X."),
+    );
+    s.push(
+        Setting::toggle(crate::qol::skip::SHORTEN_NUM, crate::qol::skip::SHORTEN, "world", "Shorten dialog", false)
+            .tip("Characters who give you an item say one short line first. Their cutscenes still play."),
     );
     s.push(
         Setting::toggle(71, crate::qol::ANJU, "world", "Anju needs one cucco", false)

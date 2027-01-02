@@ -397,10 +397,10 @@ fn the_table_is_sorted_and_adds_up() {
 }
 
 #[test]
-fn feat_the_skips_are_staged_last_and_only_for_every_cutscene() {
+fn feat_the_skips_are_staged_last_and_only_when_all_scenes_skip() {
     let src: &str = include_str!("../slice/edit.rs");
     let at: usize = src.find("crate::cutscene_skips::stage(").unwrap();
-    assert!(src[..at].rfind("if p.qol.every {").is_some_and(|i| at - i < 80));
+    assert!(src[..at].rfind("if p.qol.skip_all {").is_some_and(|i| at - i < 80));
     assert!(src[..at].rfind("crate::qol::item_button::stage(").is_some_and(|i| at - i < 200));
     assert!(src[at..].find("crate::staging::once(\"late\"").is_some());
     assert_eq!(src.matches("cutscene_skips::").count(), 1);

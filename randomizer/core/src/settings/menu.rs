@@ -559,8 +559,9 @@ const TIMESAVERS_TAB: &[PortSection] = &[
         "Cutscenes",
         &[
             Entry::Plain("skip_intro"),
-            Entry::Plain("skip_cutscenes"),
-            Entry::Plain("skip_story_scenes"),
+            Entry::Hidden("skip_cutscenes"),
+            Entry::Plain(crate::qol::skip::SCENES),
+            Entry::Plain(crate::qol::skip::SHORTEN),
             Entry::Plain("faster_chests"),
             Entry::Plain("skip_first_pickup_text"),
             Entry::Plain("skip_area_intros"),

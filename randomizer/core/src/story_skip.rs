@@ -2383,11 +2383,12 @@ pub fn stage_requiem(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path
     })
 }
 
-pub fn stage_sheik(rf: &mut Romfs, have: Have, every: bool) -> Res<Vec<Out>> {
+pub fn stage_sheik(rf: &mut Romfs, have: Have, village: Village) -> Res<Vec<Out>> {
+    let played: bool = village == Village::Played;
     let mut outs: Vec<Out> = Vec::new();
     for c in &SHEIK_CUTS {
         // The location patcher has staged these (their grant holds the song check).
-        outs.push(edit_zs(rf, have, &sheik_file(c.scene), |raw| rebuild(raw, |b| if every && c.scene == NOCTURNE { patch_nocturne(b) } else { patch_sheik(b, c) }))?);
+        outs.push(edit_zs(rf, have, &sheik_file(c.scene), |raw| rebuild(raw, |b| if played && c.scene == NOCTURNE { patch_nocturne(b) } else { patch_sheik(b, c) }))?);
     }
     Ok(outs)
 }
@@ -2458,8 +2459,18 @@ const NOTE_SWAPS: [(&str, &str); 2] = [
     ("Sheik's song scenes go", "Sheik's other song scenes go"),
 ];
 
-pub fn note(every: bool) -> String {
-    let swaps: &[(&str, &str)] = if every { &NOTE_SWAPS } else { &[] };
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Village {
+    #[default]
+    Bypassed,
+    Played,
+}
+
+pub fn note(village: Village) -> String {
+    let swaps: &[(&str, &str)] = match village {
+        Village::Bypassed => &[],
+        Village::Played => &NOTE_SWAPS,
+    };
     swaps.iter().fold(NOTE.to_string(), |n, (was, now)| n.replace(was, now))
 }
 
@@ -2529,9 +2540,9 @@ pub fn stage_line(rf: &mut Romfs, more: &mut Vec<Out>) -> Res<()> {
     Ok(())
 }
 
-pub fn triggers(every: bool) -> impl Iterator<Item = &'static SongTrigger> {
+pub fn triggers(village: Village) -> impl Iterator<Item = &'static SongTrigger> {
     let all: &'static [SongTrigger] = &SONG_TRIGGERS;
-    all.iter().filter(move |t| !every || t.loc != NOCTURNE_LOC)
+    all.iter().filter(move |t| village == Village::Bypassed || t.loc != NOCTURNE_LOC)
 }
 
 // ---------------------------------------------------------------- staging
@@ -2552,8 +2563,11 @@ pub fn placed(rf: &mut Romfs, have: Have, file: &str, index: usize, event: &str,
 
 /// Rewrites the bridge and the draw. `have` returns a file already staged by an earlier step (the door fix,
 /// the location patcher), so those edits are kept and Rauru's gift follows the shuffled item.
-pub fn stage(rf: &mut Romfs, have: Have, every: bool) -> Res<Vec<Out>> {
-    let village: fn(&mut Bf) -> Res<()> = if every { patch_village } else { patch_burning };
+pub fn stage(rf: &mut Romfs, have: Have, village: Village) -> Res<Vec<Out>> {
+    let arrive: fn(&mut Bf) -> Res<()> = match village {
+        Village::Bypassed => patch_burning,
+        Village::Played => patch_village,
+    };
     let medal: String = placed(rf, have, RAURU_FILE, RAURU_INDEX, RAURU_EVENT, RAURU_PARAM)?;
     let l: crate::flags::FlagList = crate::flags_build::load(rf)?;
     let got: String = format!("IsGet.{medal}");
@@ -2571,7 +2585,7 @@ pub fn stage(rf: &mut Romfs, have: Have, every: bool) -> Res<Vec<Out>> {
         edit_zs(rf, have, ARRIVE_FILE, |raw| {
             rebuild(raw, |b| {
                 patch_woods_owls(b)?;
-                village(b)
+                arrive(b)
             })
         })?,
         edit_zs(rf, have, DOOR_FILE, |raw| {
@@ -2583,13 +2597,13 @@ pub fn stage(rf: &mut Romfs, have: Have, every: bool) -> Res<Vec<Out>> {
         stage_arrows(rf, have)?,
     ]
     .into_iter()
-    .chain(stage_sheik(rf, have, every)?)
+    .chain(stage_sheik(rf, have, village)?)
     .collect())
 }
 
-pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, every: bool) -> Res<Vec<Out>> {
+pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, village: Village) -> Res<Vec<Out>> {
     let root: std::path::PathBuf = pk.work.join("romfs");
-    crate::staging::with_staged(&root, |have| stage(rf, have, every))
+    crate::staging::with_staged(&root, |have| stage(rf, have, village))
 }
 
 #[cfg(test)]
@@ -2907,10 +2921,10 @@ mod tests {
             _ => true,
         }));
         Bf::parse(&b.write().unwrap()).unwrap();
-        let plain: Vec<Out> = stage(&mut rf, &none, false).unwrap();
-        let every: Vec<Out> = stage(&mut rf, &none, true).unwrap();
-        assert_eq!((plain.len(), every.len()), (7 + SHEIK_CUTS.len(), 7 + SHEIK_CUTS.len()));
-        let changed: Vec<&str> = plain.iter().zip(&every).filter(|(a, b)| a.z != b.z).map(|(a, _)| a.path.as_str()).collect();
+        let plain: Vec<Out> = stage(&mut rf, &none, Village::Bypassed).unwrap();
+        let played: Vec<Out> = stage(&mut rf, &none, Village::Played).unwrap();
+        assert_eq!((plain.len(), played.len()), (7 + SHEIK_CUTS.len(), 7 + SHEIK_CUTS.len()));
+        let changed: Vec<&str> = plain.iter().zip(&played).filter(|(a, b)| a.z != b.z).map(|(a, _)| a.path.as_str()).collect();
         assert_eq!(changed, [ARRIVE_FILE, "Event/EventFlow/Dm_MelodyGet_Shadow.bfevfl.zs"]);
     }
 
@@ -2963,21 +2977,58 @@ mod tests {
     #[test]
     fn feat_the_flag_plays_every_cutscene_and_keeps_the_talk_cuts_of_all() {
         use crate::qol::{skip, Skip, SKIP};
-        for (v, want) in [("off", Skip::Every), ("story", Skip::Every), ("all", Skip::All), ("every", Skip::Every)] {
-            let mut s: crate::settings::Settings = crate::settings::Settings::default();
-            s.set(SKIP, crate::settings::Value::s(v)).unwrap();
-            let mut p: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap();
-            assert_eq!(p.qol.every, v == "every", "{v}");
-            assert_eq!(p.notes.contains(&NOTE.to_string()), v != "every", "{v}");
-            p.play_every();
-            p.play_every();
-            assert_eq!((p.qol.every, p.qol.skip, p.qol.cuts()), (true, want, v == "all"), "{v}");
-            let count = |t: &str| -> usize { p.notes.iter().filter(|n| *n == t).count() };
-            assert_eq!((count(skip::NOTE_EVERY), count(skip::NOTE_STORY), count(NOTE), count(&note(true))), (1, 0, 0, 1), "{v}");
+        use crate::settings::{Settings, Value};
+        use crate::slice::support::{plan, Plan};
+        let said: String = format!("{} {}", skip::NOTE_SCENES, skip::NOTE_LINE);
+        for v in ["off", "story", "all"] {
+            for on in [false, true] {
+                let mut s: Settings = Settings::default();
+                s.set(SKIP, Value::s(v)).unwrap();
+                s.set(skip::SCENES, Value::Bool(on)).unwrap();
+                s.set(skip::SHORTEN, Value::Bool(on)).unwrap();
+                let mut p: Plan = plan(&s).unwrap();
+                let was: Skip = p.qol.skip;
+                p.play_every();
+                p.play_every();
+                assert_eq!((p.qol.skip_all, p.qol.shorten, p.qol.village), (true, true, Village::Played), "{v} {on}");
+                assert_eq!((p.qol.skip, p.qol.cuts(), p.qol.lock()), (was, v == "all", Skip::All), "{v} {on}");
+                let count = |t: &str| -> usize { p.notes.iter().filter(|n| *n == t).count() };
+                assert_eq!((count(&said), count(skip::NOTE_SCENES), count(skip::NOTE_SHORTEN), count(skip::NOTE_STORY)), (1, 0, 0, 0), "{v} {on}");
+                assert_eq!((count(NOTE), count(&note(Village::Played))), (0, 1), "{v} {on}");
+                assert_eq!(p.notes.last(), Some(&said), "{v} {on}");
+            }
         }
         assert!(NOTE_SWAPS.iter().all(|(was, _)| NOTE.contains(was)));
-        assert_eq!(triggers(false).count(), SONG_TRIGGERS.len());
-        assert_eq!(triggers(true).count(), SONG_TRIGGERS.len() - 1);
+        assert_eq!(triggers(Village::Bypassed).count(), SONG_TRIGGERS.len());
+        assert_eq!(triggers(Village::Played).count(), SONG_TRIGGERS.len() - 1);
+    }
+
+    #[test]
+    fn feat_the_two_cutscene_boxes_plan_all_four_ways_and_keep_the_village_bypassed() {
+        use crate::qol::{skip, Skip, SKIP};
+        use crate::settings::{Loaded, Settings, Value};
+        use crate::slice::support::{plan, Plan};
+        for v in ["off", "story", "all"] {
+            let mut base: Settings = Settings::default();
+            base.set(SKIP, Value::s(v)).unwrap();
+            let plain: Plan = plan(&base).unwrap();
+            for (all, short) in [(false, false), (true, false), (false, true), (true, true)] {
+                let mut s: Settings = base.clone();
+                s.set(skip::SCENES, Value::Bool(all)).unwrap();
+                s.set(skip::SHORTEN, Value::Bool(short)).unwrap();
+                let l: Loaded = Settings::decode(&s.encode().unwrap()).unwrap();
+                assert!(l.warnings.is_empty(), "{v} {all} {short}: {:?}", l.warnings);
+                assert_eq!(l.settings, s, "{v} {all} {short}");
+                let p: Plan = plan(&l.settings).unwrap();
+                assert_eq!((p.qol.skip_all, p.qol.shorten, p.qol.village), (all, short, Village::Bypassed), "{v} {all} {short}");
+                assert_eq!((p.qol.skip, p.qol.cuts()), (plain.qol.skip, v == "all"), "{v} {all} {short}");
+                assert_eq!(p.qol.lock(), if all { Skip::All } else { plain.qol.skip }, "{v} {all} {short}");
+                assert_eq!((p.logic(), p.start_flags()), (plain.logic(), plain.start_flags()), "{v} {all} {short}");
+                let has = |t: &str| -> bool { p.notes.iter().any(|n| n == t) };
+                assert_eq!((has(skip::NOTE_SCENES), has(skip::NOTE_SHORTEN), has(NOTE)), (all, short, true), "{v} {all} {short}");
+                assert_eq!(has(skip::NOTE_STORY), v == "story" && !all, "{v} {all} {short}");
+            }
+        }
     }
 
     #[test]

@@ -10,6 +10,7 @@ use crate::bfevfl::{Bf, Flow, Kind};
 use crate::qol::{self, Skip};
 use crate::romfs::Romfs;
 use crate::staging::Out;
+use crate::story_skip::Village;
 
 const DIR: &str = "Event/EventFlow";
 const EXT: &str = ".bfevfl.zs";
@@ -242,9 +243,29 @@ fn feat_only_the_live_scenes_and_the_movie_lock_are_written() {
     let scenes: BS<String> = outs.iter().map(|o| o.path.clone()).collect();
     let want: BS<String> = sources().into_iter().collect();
     assert_eq!(scenes.symmetric_difference(&want).collect::<Vec<_>>(), Vec::<&String>::new());
-    for mode in [Skip::All, Skip::Every] {
-        let lock: Vec<Out> = qol::skip::stage(&rf, mode, &|_| None).unwrap();
-        assert_eq!(lock.iter().map(|o| o.path.as_str()).collect::<Vec<_>>(), [qol::skip::FILE]);
+    for (skip, skip_all) in [(Skip::All, false), (Skip::Off, true), (Skip::Story, true), (Skip::All, true)] {
+        let o: qol::Opts = qol::Opts { skip, skip_all, ..qol::Opts::default() };
+        assert!(o.any(), "{skip:?} {skip_all}");
+        let lock: Vec<Out> = qol::stage(&mut rf, &o, &|_| None).unwrap();
+        assert_eq!(lock.iter().map(|o| o.path.as_str()).collect::<Vec<_>>(), [qol::skip::FILE], "{skip:?} {skip_all}");
+    }
+}
+
+#[test]
+fn feat_the_skips_fit_on_the_story_cuts_with_the_village_bypassed_or_played() {
+    let Some(mut rf) = game() else {
+        return;
+    };
+    let empty: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_cutscene_skips_on_cuts_{}", std::process::id()));
+    for village in [Village::Bypassed, Village::Played] {
+        let mut outs: Vec<Out> = crate::story_skip::stage(&mut rf, &|_| None, village).unwrap();
+        let before: usize = outs.len();
+        stage(&mut rf, &mut outs, &empty).unwrap();
+        assert!(outs.len() > before, "{village:?}");
+        for o in outs.iter().filter(|o| o.path.ends_with(EXT)) {
+            let b: Bf = Bf::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            assert!(marks(&b, START) == marks(&b, END), "{village:?} {}", o.path);
+        }
     }
 }
 
@@ -255,7 +276,7 @@ fn feat_the_nocturne_scene_says_one_line_and_gives_the_check_outside_the_skips()
     };
     let none: &dyn Fn(&str) -> Option<Vec<u8>> = &|_| None;
     let path: String = format!("{DIR}/{SHADOW}{EXT}");
-    let staged: Vec<Out> = crate::story_skip::stage_sheik(&mut rf, none, true).unwrap();
+    let staged: Vec<Out> = crate::story_skip::stage_sheik(&mut rf, none, Village::Played).unwrap();
     let out: &Out = staged.iter().find(|o| o.path == path).unwrap();
     let mut b: Bf = Bf::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
     let before: Vec<Window> = windows(&b.flows[0]);
