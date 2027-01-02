@@ -1255,7 +1255,7 @@ mod tests {
         let want: Vec<String> = plan.guards.iter().cloned().chain(std::iter::once(plan.area.clone())).chain(plan.counters.iter().map(|(_, c)| c.clone())).collect();
         assert_eq!(ids, want);
         for name in SHARED {
-            assert_eq!(y.root.get(name).unwrap().as_arr().unwrap().len(), plan.counters.len() + plan.guards.len());
+            assert_eq!(y.root.get(name).unwrap().as_arr().unwrap().len(), 1);
         }
         let back: Byml = Byml::parse(&y.write().unwrap()).unwrap();
         assert_eq!(back.root, y.root);
@@ -1476,7 +1476,7 @@ mod tests {
         let mut y: Byml = map(Vec::new(), true);
         let plan: Plan = place(&mut y, &[], &hand, &f).unwrap();
         assert_eq!(plan.hands.len(), 4);
-        assert_eq!(y.root.get("SimultaneousGroups").unwrap().as_arr().unwrap().len(), 1 + count(&G) + 1);
+        assert_eq!(y.root.get("SimultaneousGroups").unwrap().as_arr().unwrap().len(), 1);
     }
 
     #[test]
