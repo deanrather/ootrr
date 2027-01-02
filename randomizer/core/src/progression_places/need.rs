@@ -694,6 +694,7 @@ impl Ctx<'_> {
             return None;
         }
         let spheres: Vec<usize> = sphere_of(self.w, &place, &open_all);
+        let early_shut: Vec<bool> = open_all.iter().map(|l| spheres[*l] != usize::MAX && !self.open(*l)).collect();
         let mut rest_adv: Vec<usize> = Vec::new();
         let mut rest_junk: Vec<usize> = Vec::new();
         for p in 0..pool_rem.len() {
@@ -719,7 +720,9 @@ impl Ctx<'_> {
             let mut mx: Search = assumed2.clone();
             mx.settle(&place, true);
             rng.shuffle(&mut avail);
-            avail.sort_by_key(|x| std::cmp::Reverse(spheres[open_all[*x]]));
+            if must.iter().any(|m| pool_rem[*m].0 == it) {
+                avail.sort_by_key(|x| early_shut[*x]);
+            }
             let item_name: &str = &self.w.items.names[it];
             let fam: Option<&str> = self.d.family(item_name);
             let mut chosen: Option<usize> = None;
@@ -873,7 +876,7 @@ impl Ctx<'_> {
                         back.push((!sa.loc_access(z), sph[z], z));
                     }
                     rng.shuffle(&mut back);
-                    back.sort_by_key(|(unreach, s, z)| (std::cmp::Reverse(*unreach), std::cmp::Reverse(*s), std::cmp::Reverse(*z)));
+                    back.sort_by_key(|(unreach, s, _)| (std::cmp::Reverse(*unreach), std::cmp::Reverse(*s)));
                     for (_, _, z) in back.into_iter().take(TRIES) {
                         let j: Option<ItemId> = got.item[z];
                         got.item[z] = Some(i);

@@ -943,6 +943,88 @@ fn unplaceable_key_items_land_in_random_chests_instead_of_vanilla() {
     assert!(spots.len() >= 2, "Rutos Letter should move across random chests: {spots:?}");
 }
 
+fn placed(pr: &Prep, g: &Generated) -> Placement {
+    let mut out: Placement = pr.base.clone();
+    for l in &pr.pk.free {
+        out.put(*l, pr.w.item(&g.seed_file.placements[&pr.w.locs[*l].name]).unwrap());
+    }
+    out
+}
+
+fn token_places() -> Settings {
+    let mut s: Settings = with_off(everything(), &["pots", "crates", "rocks", "grass", "hives", SKULLS_BOX]);
+    s.set(crate::skull_repeat::SETTING, Value::Bool(true)).unwrap();
+    s.set(crate::skull_repeat::TOKENS, Value::Int(50)).unwrap();
+    s
+}
+
+#[test]
+fn bug_tokens_spread_with_key_item_locations() {
+    let d: Data = Data::load().unwrap();
+    let s: Settings = token_places();
+    let mut house: usize = 0;
+    let mut behind: usize = 0;
+    let mut total: usize = 0;
+    for seed in SEEDS {
+        let pr: Prep = prepare(&d, &s, seed, &[]).unwrap();
+        let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap();
+        let token: ItemId = pr.w.item(TOKEN).unwrap();
+        let full: Placement = placed(&pr, &g);
+        let spots: Vec<LocId> = pr.pk.free.iter().copied().filter(|l| full.get(*l) == Some(token)).collect();
+        let mut bare: Placement = full.clone();
+        for l in &spots {
+            bare.item[*l] = None;
+        }
+        let spheres: Vec<usize> = need::sphere_of(&pr.w, &bare, &pr.pk.free);
+        let off_route: usize = spots.iter().filter(|l| spheres[**l] == usize::MAX).count();
+        let rewards: usize = spots.iter().filter(|l| pr.w.locs[**l].name.ends_with("Gold Skulltula Reward")).count();
+        println!("{seed}: {} tokens, {rewards} in the House of Skulltula, {off_route} behind other tokens", spots.len());
+        house += rewards;
+        behind += off_route;
+        total += spots.len();
+    }
+    assert!(total >= 100 * SEEDS.len(), "{total} tokens");
+    assert!(house < 2 * SEEDS.len(), "{house} House of Skulltula rewards hold a token over {} seeds", SEEDS.len());
+    assert!(behind * 10 < total, "{behind} of {total} tokens lie behind other tokens");
+}
+
+#[test]
+fn bug_displaced_key_items_move_to_random_places() {
+    let d: Data = Data::load().unwrap();
+    let s: Settings = token_places();
+    let pr: Prep = prepare(&d, &s, SEEDS[0], &[]).unwrap();
+    let d2: &Data = pr.owned.as_ref().unwrap_or(&d);
+    let g: Generated = generate_data(&d, &s, SEEDS[0], &GenOpts::default()).unwrap();
+    let full: Placement = placed(&pr, &g);
+    let ok = |i: ItemId, l: LocId| allowed(d2, &pr.w, &pr.p, i, l);
+    let c: need::Ctx = need::Ctx { d: d2, w: &pr.w, p: &pr.p, free: &pr.pk.free, fixed: &[], ok: &ok };
+    let keep = |g: &Placement| crate::search::explore(&pr.w, g, &[]).won();
+    let none: BM<ItemId, usize> = BM::new();
+    let needed: BS<LocId> = need::needed(&pr.w, &full).unwrap();
+    assert!(c.wrong(&full, &needed, &[], &none).is_empty());
+    let spheres: Vec<usize> = need::sphere_of(&pr.w, &full, &pr.pk.free);
+    let early: Vec<LocId> = pr.pk.free.iter().copied().filter(|l| spheres[*l] == 0 && !c.open(*l) && full.get(*l).is_some_and(|i| !pr.w.items.adv[i])).collect();
+    let late: Vec<LocId> = needed.iter().copied().filter(|l| pr.pk.free.contains(l) && spheres[*l] > 0).collect();
+    let (start, item): (Placement, ItemId) = late
+        .iter()
+        .find_map(|l| {
+            let i: ItemId = full.get(*l)?;
+            let a: LocId = early.iter().copied().find(|a| ok(i, *a))?;
+            let mut p: Placement = full.clone();
+            p.put(a, i);
+            (c.wrong(&p, &need::needed(&pr.w, &p)?, &[], &none) == vec![a]).then_some((p, i))
+        })
+        .expect("a spare key item in an early unticked place");
+    let mut ends: BS<LocId> = BS::new();
+    for n in 0..8 {
+        let mut got: Placement = start.clone();
+        c.spread(&mut got, &[], &none, &keep, &mut crate::rng::Rng::from_text(&format!("back {n}"))).unwrap();
+        ends.extend(pr.pk.free.iter().copied().filter(|l| got.get(*l) == Some(item) && start.get(*l) != Some(item)));
+    }
+    println!("{} moved to {:?}", pr.w.items.names[item], ends.iter().map(|l| &pr.w.locs[*l].name).collect::<Vec<&String>>());
+    assert!(ends.len() > 1, "{} always moves to the same place", pr.w.items.names[item]);
+}
+
 #[test]
 fn the_places_note_names_key_items_that_go_in_random_chests() {
     let d: Data = Data::load().unwrap();

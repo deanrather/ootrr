@@ -105,6 +105,10 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Option<Repeat> {
     Some(Repeat { shuffled, tokens: n.clamp(1, MAX_TOKENS) as u8, shops })
 }
 
+pub(crate) fn tokens_in(seed: &crate::settings::seed::SeedFile) -> i32 {
+    seed.settings().ok().and_then(|l| read(&l.settings, &mut Vec::new())).map_or(VANILLA, |r| i32::from(r.tokens))
+}
+
 fn num(n: u8) -> &'static str {
     static NUMS: OnceLock<Vec<String>> = OnceLock::new();
     let all: &'static Vec<String> = NUMS.get_or_init(|| (0..=MAX_TOKENS).map(|i| i.to_string()).collect());

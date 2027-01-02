@@ -320,7 +320,7 @@ pub const ENTRIES: &[Entry] = &[
         lines: &[
             after("Talk_02", "It's %1!{5.1} A fine reward, if you ask me."),
             after("Talk_01", "But you've already gathered all of the tokens."),
-            after("Talk_03", "To save him, we'll probably need {0.3:0000}100{0.3:ffff} tokens, so put %1 to good use!"),
+            after("Talk_03", "To save him, we'll probably need {0.3:0000}%tokens{0.3:ffff} tokens, so put %1 to good use!"),
             after("Talk_10", "Now you're all set!"),
             after("Talk_08", "I'm sure you'll put it to good use!"),
             after("Talk_09", "Now go and save the rest of my family!"),

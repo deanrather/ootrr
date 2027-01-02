@@ -6,6 +6,7 @@ use super::ammo::{self, Bags};
 use super::data::{AmmoMode, Entry, Phase, DAMPE, DAMPE_RACE_LOC, DAMPE_SECOND, ENTRIES, FISHING, FROGS, MIDO_LOCS, MIDO_SIGN, SHEIK, SHEIK_LINES, SIGNS};
 use super::MYSTERY;
 
+const TOKENS: &str = "%tokens";
 const VAGUE: &str = "something useful";
 const MIDO_HIDDEN: &str = "Help yourself to what's in the treasure chests. You're welcome!|- Mido, Boss of the Kokiri";
 const FISH_ANY: &str = "Bring me {0.3:0000}any fish{0.3:ffff}, big or small, and I'll give ya %1!";
@@ -143,6 +144,7 @@ fn mido(d: &Data, seed: &SeedFile, reveal: bool) -> Option<Edit> {
 
 pub fn edits(d: &Data, seed: &SeedFile, any_fish: bool, npc: &NpcOpts, reveal: bool) -> Vec<Edit> {
     let mut out: Vec<Edit> = Vec::new();
+    let tokens: String = crate::skull_repeat::tokens_in(seed).to_string();
     for e in ENTRIES {
         let Some((items, home)) = resolve_entry(d, seed, e) else {
             continue;
@@ -152,7 +154,8 @@ pub fn edits(d: &Data, seed: &SeedFile, any_fish: bool, npc: &NpcOpts, reveal: b
             if e.file == FROGS && spec.key == "Talk_19" && npc.has(NpcKind::Frogs) {
                 continue;
             }
-            let text: &str = if any_fish && e.file == FISHING { FISH_ANY } else { spec.text };
+            let raw: &str = if any_fish && e.file == FISHING { FISH_ANY } else { spec.text };
+            let text: &str = &raw.replace(TOKENS, &tokens);
             if reveal || spec.phase == Phase::After {
                 if !home {
                     out.push(make_edit(e.file, spec.key, text, &items, flows, false));

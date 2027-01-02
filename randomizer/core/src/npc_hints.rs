@@ -418,7 +418,8 @@ pub fn edits_shown(d: &Data, seed: &SeedFile, o: &Opts, shown: &std::collections
             }
         }
         if let Some(it) = reward(d, seed, SKULL_DAD, shown) {
-            push(Kind::Skulltulas, SKULL_FILE, SKULL_DAD_LINE, Op::Set(format!("For collecting {HI}100{LO} tokens, I will reward you with {}.", hi(&it))), "");
+            let n: i32 = crate::skull_repeat::tokens_in(seed);
+            push(Kind::Skulltulas, SKULL_FILE, SKULL_DAD_LINE, Op::Set(format!("For collecting {HI}{n}{LO} tokens, I will reward you with {}.", hi(&it))), "");
         }
     }
     if o.has(Kind::Frogs) {
@@ -795,6 +796,23 @@ mod tests {
         assert!(matches!(&sheik.op, Op::Append(t) if t.contains("Zora's River")), "{sheik:?}");
         let malon: &Edit = es.iter().find(|e| e.kind == Kind::Malon).unwrap();
         assert!(matches!(&malon.op, Op::Append(t) if t.contains("Lake Hylia")), "{malon:?}");
+    }
+
+    #[test]
+    fn bug_skull_dad_hint_uses_skull_repeat_tokens() {
+        let d: Data = Data::load().unwrap();
+        let places: BTreeMap<String, String> = [(SKULL_DAD.to_string(), "Light Arrows".to_string())].into();
+        for (tokens, want) in [(None, "100"), (Some(50), "50")] {
+            let mut st: crate::settings::Settings = crate::settings::Settings::default();
+            if let Some(n) = tokens {
+                st.set(crate::skull_repeat::TOKENS, crate::settings::Value::Int(n)).unwrap();
+            }
+            let s: SeedFile = SeedFile::new("s", &st, "g", places.clone()).unwrap();
+            let es: Vec<Edit> = edits(&d, &s, &all());
+            let dad: &Edit = es.iter().find(|e| e.file == SKULL_FILE && e.label == SKULL_DAD_LINE).unwrap();
+            let line: String = format!("For collecting {HI}{want}{LO} tokens, I will reward you with {HI}the Light Arrows{LO}.");
+            assert!(matches!(&dad.op, Op::Set(t) if *t == line), "{dad:?}");
+        }
     }
 
     #[test]

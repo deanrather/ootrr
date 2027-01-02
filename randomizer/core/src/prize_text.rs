@@ -266,6 +266,25 @@ mod tests {
     }
 
     #[test]
+    fn bug_skull_kid_prize_text_uses_skull_repeat_tokens() {
+        let d: Data = Data::load().unwrap();
+        for (tokens, want) in [(None, "100"), (Some(50), "50")] {
+            let mut st: Settings = Settings::default();
+            if let Some(n) = tokens {
+                st.set(crate::skull_repeat::TOKENS, crate::settings::Value::Int(n)).unwrap();
+            }
+            let m: BM<String, String> = [("Kak 20 Gold Skulltula Reward".to_string(), ITEM.to_string())].into();
+            let s: SeedFile = SeedFile::new("s", &st, "g", m).unwrap();
+            for reveal in [false, true] {
+                let eds: Vec<Edit> = plan::edits(&d, &s, true, &NpcOpts::default(), reveal);
+                let ed: &Edit = eds.iter().find(|e| e.file == data::SKULL_2 && e.key == "Talk_03").unwrap();
+                let line: String = format!("To save him, we'll probably need {{0.3:0000}}{want}{{0.3:ffff}} tokens, so put {} to good use!", plan::colored(&npc_hints::item_phrase(ITEM)));
+                assert_eq!(ed.body, line);
+            }
+        }
+    }
+
+    #[test]
     fn frog_character_hint_is_preserved_over_prize_mystery() {
         let d: Data = Data::load().unwrap();
         let s: SeedFile = seed(&[("ZR Frogs Bug Game", ITEM)]);
