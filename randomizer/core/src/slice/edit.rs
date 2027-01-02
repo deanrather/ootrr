@@ -966,7 +966,7 @@ pub fn build_data_held_with(
     let mut debug_missed: Vec<String> = Vec::new();
     let dh_dark_targets: usize = if p.difficulty.enhance_enemies.enabled {
         let dark_maps: BS<String> = crate::difficulty::darkness::map_names(&seed.seed, p.difficulty.extra_darkness)?;
-        crate::difficulty::dead_hand_darkness::stage(&mut rf, &mut late, &dark_maps)?
+        crate::staging::with_staged(&work, |have| crate::difficulty::dead_hand_darkness::stage(&mut rf, have, &mut late, &dark_maps))?
     } else {
         0
     };

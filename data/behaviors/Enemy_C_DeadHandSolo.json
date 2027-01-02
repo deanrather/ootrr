@@ -23,9 +23,39 @@
     },
     {
       "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "SightParam/IsCastRayForSightOcclusion",
+      "to": true
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "SightParam/DiscoverHorizontalRange",
+      "to": 12.0
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "SightParam/TrackVerticalRangeMax",
+      "to": 5.0
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "SightParam/TrackVerticalRangeMin",
+      "to": -5.0
+    },
+    {
+      "op": "data",
       "file": "EnemyCommonParam",
       "path": "IsEnableOutRoomHomePos",
       "to": true
+    },
+    {
+      "op": "data",
+      "file": "DeadHandParam",
+      "path": "AppearTargetDistance",
+      "to": 2.5
     },
     {
       "op": "set",
@@ -38,12 +68,22 @@
       "to": false
     },
     {
+      "op": "set",
+      "in": "file:AI/DeadHand.action.quickturn.module.ainb",
+      "node": {
+        "class": "Common.ExecuteAnimeDrivenASPlay.module",
+        "guid": "5cea6bda931b344194069503912d1739"
+      },
+      "value": "EnableMove",
+      "to": false
+    },
+    {
       "op": "add",
       "in": "file:AI/DeadHand.brain.landbattle.module.ainb",
       "id": "leash",
       "card": "near_home",
       "values": {
-        "distance": 15.0
+        "distance": 5.0
       }
     },
     {
@@ -74,6 +114,45 @@
       "to": {
         "class": "OneShotBSABrainVerbSetter",
         "guid": "6befc4f425454543afba1ad3b46f1444"
+      }
+    },
+    {
+      "op": "add",
+      "in": "file:AI/DeadHand.brain.hide.module.ainb",
+      "id": "bait",
+      "card": "near_home",
+      "values": {
+        "distance": 4.0
+      }
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand.brain.hide.module.ainb",
+      "from": {
+        "class": "Sequential",
+        "guid": "d7b73384eed02c4ca2b8e3f4db6a5534"
+      },
+      "exit": "#1",
+      "to": "bait"
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand.brain.hide.module.ainb",
+      "from": "bait",
+      "exit": "InsideRange",
+      "to": {
+        "class": "OneShotBSABrainVerbSetter",
+        "guid": "b8d4256aa83d5e40ab83de9cbc108bd4"
+      }
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand.brain.hide.module.ainb",
+      "from": "bait",
+      "exit": "OutsideRange",
+      "to": {
+        "class": "ExecuteGenericSetResultNone",
+        "guid": "1a7811e1c7e79543bc4b1280ba42a34d"
       }
     }
   ]
