@@ -15,6 +15,8 @@ pub const CLEARED_PANE: (&str, u64) = ("P_IconBase_02", 0xdc825fe266ddedef);
 pub const READY_ANIM: (&str, u64) = ("IsGlassTruth", 0x8331c8259591a4aa);
 pub const LOCKED_ANIM: (&str, u64) = ("IsSurfacing", 0x3bcf2d2d2449ae87);
 pub const CLEARED_ANIM: (&str, u64) = ("IsBlinkOn", 0x4ec2925687175ea1);
+pub const LOCAL_ANIM: (&str, u64) = ("LocationVisible", 0xc24b1a137e0d0bbf);
+const LOCAL_PANES: [&str; 2] = ["N_PatternField_00", "N_PatternDungeonMini_01"];
 
 type Named = (&'static str, u64);
 
@@ -127,7 +129,15 @@ pub fn patch_map_menu(raw: &[u8]) -> Res<Vec<u8>> {
         ancestors.push(pane_idx);
         above = from.idx;
     }
-    add_badges(&out, &Host { picture: MENU_TEMPLATE, anim: "IsCollectVisible", ancestors: &ancestors, pos: DUNGEON_POS })
+    out = add_badges(&out, &Host { picture: MENU_TEMPLATE, anim: "IsCollectVisible", ancestors: &ancestors, pos: DUNGEON_POS })?;
+    add_local_gate(&out)
+}
+
+fn add_local_gate(raw: &[u8]) -> Res<Vec<u8>> {
+    let [ground, icons]: [&str; 2] = LOCAL_PANES;
+    let (name, hash): Named = LOCAL_ANIM;
+    let out: Vec<u8> = buil::append_visibility_anim(raw, &Vas { template: "IsCollectVisible", name, hash, pane_idx: buil::pane_view(raw, ground)?.idx })?;
+    buil::append_anim_target(&out, name, ground, buil::VIS_TARGET, buil::pane_view(raw, icons)?.idx)
 }
 
 pub fn patch_blarc(raw: &[u8]) -> Res<Vec<u8>> {
@@ -331,6 +341,35 @@ mod tests {
                 let group: Pv = buil::pane_view(b, hints::GROUP_PANE.0).unwrap();
                 assert_eq!(group.end as usize, group.idx + 6);
                 badges_are_hidden_until_their_animation(b, group.idx, (60.0, 0.0));
+            }
+        }
+    }
+
+    #[test]
+    fn feat_real_romfs_the_local_map_gate_hides_the_ground_and_its_icons_only() {
+        let Some(raw) = blarc() else { return };
+        let es: Vec<Entry> = sarc::parse(&raw).unwrap();
+        for d in copies(&es, MAP_MENU_BUIL) {
+            let out: Vec<u8> = patch_map_menu(d).unwrap();
+            let names: Vec<String> = buil::pane_names(d).unwrap();
+            let driven: Vec<(usize, u8)> = buil::anim_targets(&out, LOCAL_ANIM.0).unwrap().iter().map(|t| buil::pane_of_target(t).unwrap()).collect();
+            assert_eq!(driven, LOCAL_PANES.map(|p| (buil::pane_view(d, p).unwrap().idx, buil::VIS_TARGET)));
+            let curves: Vec<u64> = buil::anim_curves(&out, LOCAL_ANIM.0).unwrap();
+            assert_eq!(curves.len(), 2);
+            for c in curves {
+                assert_eq!(buil::curve_keys(&out, c as usize).unwrap(), [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]);
+            }
+            let hidden: Vec<&str> = LOCAL_PANES.iter().flat_map(|p| buil::pane_view(d, p).map(|v| &names[v.idx..v.end as usize]).unwrap()).map(String::as_str).collect();
+            assert_eq!(hidden, ["N_PatternField_00", "P_ReplaceField_00", "N_PatternDungeonMini_01", "S_MapIcon_00", "Pa_MapIcon_00"]);
+            for kept in ["N_Field_00", "N_WorldMapPict_00", "P_PicField_00", "Pa_Guide_01", "N_Dungeon_00", "T_MapTitle_00", "Pa_HeartPeace_00", "N_MiniMap_00", "Pa_WorldMap_00", "P_MapBase_00"] {
+                assert!(names.iter().any(|n| n == kept) && !hidden.contains(&kept), "{kept}");
+            }
+            for pane in LOCAL_PANES {
+                assert!(buil::pane_visible(&out, pane).unwrap(), "{pane} is hidden before its animation runs");
+                let own: (usize, u8) = (buil::pane_view(d, pane).unwrap().idx, buil::VIS_TARGET);
+                for anim in buil::anim_names(d).unwrap() {
+                    assert!(buil::anim_targets(d, &anim).unwrap().iter().all(|t| buil::pane_of_target(t) != Some(own)), "{anim} also shows and hides {pane}");
+                }
             }
         }
     }

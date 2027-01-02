@@ -1,6 +1,7 @@
 use crate::ainb::build::{Slot, Spec};
 use crate::ainb::graft::{root, set_root};
 use crate::ainb::{Ainb, Plug};
+use crate::compass_tracker::layout::LOCAL_ANIM;
 use crate::compass_tracker::menu::{Net, Op, Sig, BOOL_NODE};
 use crate::compass_tracker::pins::live::{idle, stay};
 use crate::error::{Error as E, Res};
@@ -107,8 +108,12 @@ pub fn menu_show(raw: &[u8]) -> Res<Vec<u8>> {
     let at: usize = plug + 1 - usize::from(a.params[top].pl[2][1]);
     let mut n: Net = Net::new(a);
     let show: usize = see(&mut n, Sig::Is(true))?;
+    let free: Sig = gate(&mut n)?.free;
+    let local: usize = n.drive(LOCAL_ANIM.0, free)?;
     let b: u32 = n.a.pool.add("");
-    n.a.params[top].add_plug(2, at, Plug { a: show as u32, b, extra: Vec::new() })?;
+    for (i, node) in [show, local].into_iter().enumerate() {
+        n.a.params[top].add_plug(2, at + i, Plug { a: node as u32, b, extra: Vec::new() })?;
+    }
     check_and_write(&n.a, WHO)
 }
 
@@ -128,7 +133,7 @@ pub fn play(raw: &[u8]) -> Res<Vec<u8>> {
     let (pro, master): (Sig, Sig) = (mode(&mut n, PRO_NODE, "IsProMode")?, mode(&mut n, MASTER_NODE, "IsProMasterMode")?);
     let bare: Sig = n.join(Op::Or, pro, master)?;
     let full: Sig = n.not(bare)?;
-    let (Sig::At(here), Sig::At(show)) = (g.here, n.join(Op::And, g.free, full)?) else {
+    let (Sig::At(here), Sig::At(free), Sig::At(show)) = (g.here, g.free, n.join(Op::And, g.free, full)?) else {
         return Err(E::Msg(format!("{WHO}: the overworld cannot be told from other maps")));
     };
     let (yes, no): (usize, usize) = (see(&mut n, Sig::Is(true))?, see(&mut n, Sig::Is(false))?);
@@ -138,7 +143,11 @@ pub fn play(raw: &[u8]) -> Res<Vec<u8>> {
     let (own, rest): (usize, usize) = (n.together(&[pick, hold])?, idle(&mut n)?);
     let seed: String = n.seed();
     let live: usize = add_gate(&mut n.a, &seed, here, own, rest)?;
-    let top: usize = n.together(&[old, live])?;
+    let (icons, hold): (usize, usize) = (n.stop(LOCAL_ANIM.0, true)?, stay(&mut n)?);
+    let (back, rest): (usize, usize) = (n.together(&[icons, hold])?, idle(&mut n)?);
+    let seed: String = n.seed();
+    let local: usize = add_gate(&mut n.a, &seed, free, back, rest)?;
+    let top: usize = n.together(&[old, live, local])?;
     set_root(&mut n.a, top)?;
     check_and_write(&n.a, WHO)
 }
@@ -160,8 +169,8 @@ mod tests {
     use crate::compass_tracker::pins::{hide_flag, Job, Pin};
     use crate::compass_tracker::plan::CheckFlag as Cf;
     use crate::flair::gameover::{patch_hud_toggle_ainb, patch_main_update_ainb, HUD_AINBS};
-    use crate::map_tracker::menu::{BOOL_SELECTOR, MAP_AINB};
-    use crate::map_tracker::{visits_of, PINS};
+    use crate::map_tracker::menu::{BOOL_SELECTOR, MAP_AINB, STOP_NODE};
+    use crate::map_tracker::{visits_of, Badge, PINS};
     use crate::progressive_compasses::folder_group;
     use crate::slice::dungeon_items::MAP_DUNGEONS;
 
@@ -311,6 +320,59 @@ mod tests {
         let all: Vec<usize> = kids(&a, a.parent_of(open).unwrap().0);
         let next: usize = all[all.iter().position(|k| *k == open).unwrap() + 1];
         assert_eq!((a.el_name(next), a.in_str(next, "ScreenName"), slot(&a, next, "IsVisible").val[0]), (VISIBLE_NODE, Some(SCREEN), 1));
+    }
+
+    fn local_stops(a: &Ainb) -> Vec<usize> {
+        let seen: BS<usize> = reached(a);
+        a.find_els(STOP_NODE).into_iter().filter(|i| seen.contains(i) && a.in_str(*i, "AnimationName") == Some(LOCAL_ANIM.0)).collect()
+    }
+
+    fn frame(a: &Ainb, i: usize) -> f32 {
+        assert_eq!((a.el_name(i), a.in_str(i, "ScreenName"), a.in_str(i, "AnimationName")), (STOP_NODE, Some(SCREEN), Some(LOCAL_ANIM.0)));
+        let f: Slot = slot(a, i, "Frame");
+        assert_eq!(f.src, -1);
+        f32::from_le_bytes(f.val.try_into().unwrap())
+    }
+
+    #[test]
+    fn feat_real_romfs_the_pause_map_draws_a_region_only_with_its_map() {
+        let Some(rf) = romfs() else { return };
+        let raw: Vec<u8> = rf.read(MAP_AINB).unwrap();
+        let hints: BM<&'static str, Badge> = PINS.iter().map(|(_, p)| (*p, Badge::Hero)).collect();
+        let hinted: Vec<u8> = crate::map_tracker::menu::patch(&raw, &hints).unwrap();
+        for old in [raw, hinted] {
+            let out: Vec<u8> = menu_show(&old).unwrap();
+            assert!(menu_show(&out).unwrap() == out, "a second patch changed the graph");
+            let a: Ainb = Ainb::parse(&out).unwrap();
+            println!("MINIMAP {MAP_AINB} {} -> {} bytes", old.len(), out.len());
+            assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+            let open: usize = a.find_els(OPEN_NODE)[0];
+            let all: Vec<usize> = kids(&a, a.parent_of(open).unwrap().0);
+            let pick: usize = all[all.iter().position(|k| *k == open).unwrap() + 2];
+            assert_eq!((a.el_type(pick), kids(&a, pick)), (BOOL_SELECTOR, local_stops(&a)));
+            for (scene, on, want) in cases() {
+                let yes: bool = value(&a, src(&a, pick, "Input"), &state(scene, &on, &[]), &mut BM::new());
+                assert_eq!(frame(&a, kids(&a, pick)[usize::from(!yes)]), f32::from(u8::from(want)), "{scene} {on:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn feat_real_romfs_play_shows_the_map_icons_again_wherever_the_minimap_may_show() {
+        let Some(rf) = romfs() else { return };
+        let a: Ainb = Ainb::parse(&play(&rf.read(MAIN).unwrap()).unwrap()).unwrap();
+        let [icons]: [usize; 1] = local_stops(&a).try_into().unwrap();
+        let back: usize = a.parent_of(icons).unwrap().0;
+        let pick: usize = a.parent_of(back).unwrap().0;
+        assert_eq!((frame(&a, icons), a.el_type(back), a.el_type(pick)), (1.0, SIMULTANEOUS, BOOL_SELECTOR));
+        assert_eq!(a.prop_bool(kids(&a, back)[1], "IsLoop"), Some(true));
+        assert_eq!(kids(&a, pick)[0], back);
+        assert_eq!(a.el_name(kids(&a, pick)[1]), IDLE);
+        for (scene, on, want) in cases() {
+            for modes in [vec![], vec![PRO_NODE], vec![MASTER_NODE]] {
+                assert_eq!(value(&a, src(&a, pick, "Input"), &state(scene, &on, &modes), &mut BM::new()), want, "{scene} {on:?} {modes:?}");
+            }
+        }
     }
 
     #[test]

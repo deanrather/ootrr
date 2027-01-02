@@ -833,7 +833,7 @@ pub fn visibility_keys(d: &[u8], name: &str) -> Res<Vec<(f32, f32)>> {
     curve_keys(d, rd_addr(d, rd_addr(d, hdr + 0x18)?)?)
 }
 
-fn curve_keys(d: &[u8], curve: usize) -> Res<Vec<(f32, f32)>> {
+pub(crate) fn curve_keys(d: &[u8], curve: usize) -> Res<Vec<(f32, f32)>> {
     let keys: usize = rd_addr(d, curve)?;
     let vals: usize = rd_addr(d, curve + 8)?;
     let k_ptr: usize = rd_addr(d, keys + 0x08)?;

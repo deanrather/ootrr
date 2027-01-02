@@ -289,7 +289,7 @@ impl Net {
         Ok(Sig::At(same))
     }
 
-    fn stop(&mut self, anim: &str, shown: bool) -> Res<usize> {
+    pub(super) fn stop(&mut self, anim: &str, shown: bool) -> Res<usize> {
         let (seed, anim, screen): (String, Vec<u8>, Vec<u8>) = (self.seed(), str_val(&mut self.a, anim), str_val(&mut self.a, SCREEN));
         let s: Spec = Spec::node(STOP_NODE, &seed).prop(BOOL, "ExecuteEveryFrame", on(false));
         let s: Spec = if shown { s.constant(F32, "Frame", 1.0f32.to_le_bytes().to_vec()) } else { s.idle(F32, "Frame", 0.0f32.to_le_bytes().to_vec()) };
@@ -323,7 +323,7 @@ impl Net {
         self.add(&kids.iter().fold(all, |s, k| s.kid(*k, "")))
     }
 
-    fn drive(&mut self, anim: &str, when: Sig) -> Res<usize> {
+    pub(super) fn drive(&mut self, anim: &str, when: Sig) -> Res<usize> {
         let input: usize = match when {
             Sig::Is(v) => return self.stop(anim, v),
             Sig::At(i) => i,
