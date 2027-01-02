@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path as P;
 
 use ootrr_core::error::{Error, Res};
-use ootrr_core::hints::{assign, labels, markup_of, Said, FILE};
+use ootrr_core::hints::{assign, labels, Said, FILE};
 use ootrr_core::msbt;
 use ootrr_core::romfs::Romfs;
 use ootrr_core::sarc;
@@ -22,7 +22,7 @@ pub fn show(a: &[String]) -> Res<()> {
     let ls: Vec<String> = labels(&m);
     let hs: Vec<(String, Said)> = assign(&d, &s, &ls)?;
     for (l, h) in &hs {
-        let _ = markup_of(h)?;
+        h.markup()?;
         println!("{l}: {}", h.text());
     }
     if a.iter().any(|x| x == "--npc") {

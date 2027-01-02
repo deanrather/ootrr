@@ -1,6 +1,7 @@
 use crate::bfevfl::{Bf, Kind};
 use crate::error::{Error, Res};
 use crate::msbt;
+use crate::npc_hints::{visible, HI as RED, LO as OFF};
 use crate::romfs::Romfs;
 use crate::sarc;
 use crate::settings::seed::SeedFile;
@@ -8,6 +9,7 @@ use crate::slice::data::Data;
 use crate::staging::{rewrite, Out};
 
 pub mod area;
+pub mod got;
 pub mod jokes;
 pub mod mix;
 mod prereq;
@@ -15,6 +17,7 @@ pub mod tiers;
 pub mod wording;
 
 pub use area::{area_in, area_of};
+use got::GREEN;
 pub use mix::{pick, spread, Said};
 
 pub const FILE: &str = "EventFlowMsg/GossipStone.msbt";
@@ -32,7 +35,6 @@ pub const PAGE: &str = "{0.4}";
 pub const WIDTH: usize = 56;
 pub const LINES: usize = 2;
 pub const PAGES: usize = 3;
-const SLOT: &str = "\u{1}";
 /// The GOSSIP_ labels of the game: one per stone.
 pub const STONES: usize = 40;
 /// Item kinds no hint names: dungeon items and tokens.
@@ -52,7 +54,7 @@ pub const SKIP: [&str; 12] = [
 ];
 pub const MINOR: [&str; 4] = ["Piece of Heart", "Piece of Heart (Out of Logic)", "Piece of Heart (Treasure Chest Game)", "Heart Container"];
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Hint {
     pub item: String,
     pub place: String,
@@ -168,10 +170,14 @@ pub fn sentence(h: &Hint) -> String {
 }
 
 pub fn wrap(text: &str) -> Vec<String> {
+    wrap_to(text, WIDTH)
+}
+
+pub fn wrap_to(text: &str, width: usize) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut cur: String = String::new();
     for w in text.split_whitespace() {
-        if !cur.is_empty() && cur.len() + 1 + w.len() > WIDTH {
+        if !cur.is_empty() && visible(&cur) + 1 + visible(w) > width {
             lines.push(std::mem::take(&mut cur));
         }
         if !cur.is_empty() {
@@ -185,33 +191,55 @@ pub fn wrap(text: &str) -> Vec<String> {
     lines
 }
 
-pub fn markup(text: &str) -> Res<String> {
+pub fn check(text: &str) -> Res<()> {
     if text.contains(['{', '}', '\\']) {
         return Err(Error::Format("hints: a hint holds a markup character"));
     }
+    Ok(())
+}
+
+pub fn markup(text: &str) -> Res<String> {
+    check(text)?;
+    pages(text)
+}
+
+fn tint(s: &str, color: &str) -> String {
+    let t: &str = s.trim();
+    if t.is_empty() {
+        return String::new();
+    }
+    format!("{color}{t}{OFF}")
+}
+
+pub fn red(s: &str) -> String {
+    tint(s, RED)
+}
+
+pub fn green(s: &str) -> String {
+    tint(s, GREEN)
+}
+
+pub fn pages(text: &str) -> Res<String> {
     let lines: Vec<String> = wrap(text);
     let pages: Vec<String> = lines.chunks(LINES).map(|c| c.join("\n")).collect();
     if pages.len() > PAGES {
         return Err(Error::Format("hints: a hint needs more pages than the message box allows"));
     }
     let mut out: String = String::new();
+    let mut open: &str = "";
     for (i, p) in pages.iter().enumerate() {
         out.push_str(if i == 0 { FIRST } else { NEXT });
+        out.push_str(open);
         out.push_str(p);
+        let last: Option<(usize, &str)> = [RED, GREEN, OFF].into_iter().filter_map(|c| p.rfind(c).map(|at| (at, c))).max();
+        if let Some((_, c)) = last {
+            open = if c == OFF { "" } else { c };
+        }
         if i + 1 < pages.len() {
             out.push_str(PAGE);
         }
     }
     Ok(out)
-}
-
-pub fn markup_of(s: &Said) -> Res<String> {
-    let Said::Item(Told { hint: Hint { place, family: Some(f), .. }, .. }) = s else {
-        return markup(&s.text());
-    };
-    let slot: String = SLOT.repeat(tiers::longest(f)?);
-    let h: Hint = Hint { item: slot.clone(), place: place.clone(), family: None };
-    Ok(markup(&sentence(&h))?.replacen(&slot, &tiers::tag(f)?, 1))
 }
 
 pub fn labels(m: &msbt::Msbt) -> Vec<String> {
@@ -251,18 +279,26 @@ pub fn hero_spots(d: &Data, seed: &SeedFile) -> std::collections::BTreeMap<Strin
     mix::hero_spots(d, &crate::frost::plain(seed))
 }
 
-pub fn apply(raw: &[u8], said: &[(String, Said)]) -> Res<Vec<u8>> {
+pub type Stones = Vec<(String, Vec<String>)>;
+
+pub fn apply(raw: &[u8], said: &[(String, Said)], flags: &dyn Fn(&Told) -> Vec<String>) -> Res<(Vec<u8>, Stones)> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let mut m: msbt::Msbt = text_of(&es)?;
     if !labels(&m).iter().eq(said.iter().map(|s| &s.0)) {
         return Err(Error::Format("hints: the gossip stones of a language archive differ"));
     }
+    let mut stones: Stones = Vec::new();
     for (l, h) in said {
-        m.set_markup(l, &markup_of(h)?)?;
+        m.set_markup(l, &h.markup()?)?;
+        let f: Vec<String> = if let Said::Item(t) = h { flags(t) } else { Vec::new() };
+        if !f.is_empty() {
+            m.put_markup(&format!("{}{l}", got::LABEL), &h.markup_got()?)?;
+        }
+        stones.push((l.clone(), f));
     }
     sarc::set(&mut es, FILE, m.write()?);
     tiers::put_names(&mut es, &tiers::told(said.iter().map(|s| &s.1)))?;
-    sarc::write(&es)
+    Ok((sarc::write(&es)?, stones))
 }
 
 pub fn unmask(raw: &[u8]) -> Res<Vec<u8>> {
@@ -325,18 +361,17 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, hints: &[(String, Said)]
     if hints.is_empty() && keys.is_empty() && told.is_empty() {
         return Ok(Vec::new());
     }
+    let held: got::Held = if hints.is_empty() { got::Held::default() } else { got::Held::read(d, &plain) };
+    let flags = |t: &Told| held.flags(d, &t.raw);
+    let mut stones: Stones = Vec::new();
     let mut outs: Vec<Out> = Vec::new();
-    if !hints.is_empty() {
-        let fams: Vec<&'static str> = tiers::told(hints.iter().map(|s| &s.1));
-        outs.push(rewrite(rf, FLOW, |raw| tiers::branch(&unmask(raw)?, &fams))?);
-    }
     let counted: std::collections::BTreeSet<&str> = keys.iter().copied().collect();
     for f in languages(rf)? {
         let english: bool = crate::dungeon_text::is_english(&f);
         outs.push(rewrite(rf, &f, |raw| {
             let mut b: Vec<u8> = raw.to_vec();
             if !hints.is_empty() {
-                b = apply(&b, hints)?;
+                (b, stones) = apply(&b, hints, &flags)?;
             }
             if !keys.is_empty() {
                 b = crate::dungeon_text::apply_rings(&b, keys, &counted, english, &crate::key_rings::amount)?;
@@ -346,6 +381,10 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, hints: &[(String, Said)]
             }
             Ok(b)
         })?);
+    }
+    if !hints.is_empty() {
+        let fams: Vec<&'static str> = tiers::told(hints.iter().map(|s| &s.1));
+        outs.push(rewrite(rf, FLOW, |raw| got::patch_stones(&tiers::branch(&unmask(raw)?, &fams)?, &stones))?);
     }
     Ok(outs)
 }
@@ -382,6 +421,110 @@ mod tests {
         assert!(markup("a {0.4} b").is_err());
         let long: String = "word ".repeat(120);
         assert!(markup(&long).is_err());
+    }
+
+    fn item(item: &str, place: &str) -> Said {
+        Said::Item(told("Bow", item, place))
+    }
+
+    fn told(raw: &str, item: &str, place: &str) -> Told {
+        Told::wanted(raw, Hint { item: item.to_string(), place: place.to_string(), ..Hint::default() }, None)
+    }
+
+    #[test]
+    fn feat_a_found_item_is_green_on_every_page_and_its_place_stays_red() {
+        let m: String = item("the Hookshot", "Goron City").markup_got().unwrap();
+        assert_eq!(flat(&m), format!("{FIRST}They say that {GREEN}the Hookshot{OFF} lies in {RED}Goron City{OFF}."));
+        let name: String = vec!["Hookshot"; 20].join(" ");
+        let s: Said = item(&name, "Goron City");
+        let m: String = s.markup_got().unwrap();
+        assert!(m.contains(&format!("{PAGE}{NEXT}{GREEN}Hookshot")), "{m}");
+        assert!(flat(&m).ends_with(&format!("Hookshot{OFF} lies in {RED}Goron City{OFF}.")), "{m}");
+        assert_eq!(m.replace(GREEN, RED), s.markup().unwrap());
+    }
+
+    #[test]
+    fn feat_the_raw_item_name_does_not_tell_two_hints_apart() {
+        let a: Told = told("Bow", "the Bow", "Goron City");
+        assert!(a.same_text(&told("Other", "the Bow", "Goron City")));
+        assert!(!a.same_text(&told("Bow", "the Bow", "Hyrule Field")));
+    }
+
+    #[test]
+    fn feat_a_progressive_name_is_red_until_link_has_it_and_then_green() {
+        let s: Said = Said::Item(Told::wanted("Progressive Hookshot", Hint::own("Progressive Hookshot", "Goron City".to_string(), false), None));
+        let tag: String = tiers::tag("Hookshot").unwrap();
+        assert_eq!(flat(&s.markup().unwrap()), format!("{FIRST}They say that {RED}{tag}{OFF} lies in {RED}Goron City{OFF}."));
+        assert_eq!(flat(&s.markup_got().unwrap()), format!("{FIRST}They say that {GREEN}{tag}{OFF} lies in {RED}Goron City{OFF}."));
+        assert_eq!(s.colored(), format!("They say that {RED}a grappling tool{OFF} lies in {RED}Goron City{OFF}."));
+    }
+
+    fn flat(s: &str) -> String {
+        s.replace('\n', " ")
+    }
+
+    #[test]
+    fn feat_items_and_places_are_red_and_jokes_are_not() {
+        let hook: Said = item("the Hookshot", "Goron City");
+        let hero: Said = Said::Hero("the Lost Woods".to_string());
+        let fool: Said = Said::Fool("Kokiri Forest".to_string());
+        for (s, want) in [
+            (&hook, "They say that {0.3:0000}the Hookshot{0.3:ffff} lies in {0.3:0000}Goron City{0.3:ffff}."),
+            (&hero, "They say that {0.3:0000}the Lost Woods{0.3:ffff} is on the way of the hero."),
+            (&fool, "They say that clearing {0.3:0000}Kokiri Forest{0.3:ffff} is a foolish choice."),
+            (&Said::Joke("Behind you."), "Behind you."),
+        ] {
+            let m: String = s.markup().unwrap();
+            assert_eq!(flat(&m), format!("{FIRST}{want}"));
+            assert_eq!(msbt::to_markup(&msbt::from_markup(&m).unwrap()), m);
+            assert!(!s.text().contains(['{', '}']), "{}", s.text());
+        }
+    }
+
+    #[test]
+    fn feat_color_tags_do_not_change_where_lines_and_pages_break() {
+        for n in 1..40 {
+            let s: Said = item(&vec!["Key"; n].join(" "), &vec!["Far"; 40 - n].join(" "));
+            let m: String = s.markup().unwrap();
+            let bare: String = m.replace(&format!("{NEXT}{RED}"), NEXT).replace(FIRST, "<1>").replace(NEXT, "<2>").replace(RED, "").replace(OFF, "");
+            let plain: String = markup(&s.text()).unwrap().replace(FIRST, "<1>").replace(NEXT, "<2>");
+            assert_eq!(bare, plain);
+        }
+        assert_eq!(item(" the Hookshot ", "Goron City ").markup().unwrap(), item("the Hookshot", "Goron City").markup().unwrap());
+        assert_eq!(red(""), "");
+        assert_eq!(red("   "), "");
+        assert_eq!(item("", "Goron City").markup().unwrap(), format!("{FIRST}They say that lies in {{0.3:0000}}Goron City{{0.3:ffff}}."));
+    }
+
+    #[test]
+    fn feat_a_red_name_across_a_page_break_stays_red() {
+        let name: String = vec!["Hookshot"; 20].join(" ");
+        let m: String = item(&name, "Goron City").markup().unwrap();
+        let ps: Vec<&str> = m.split(PAGE).collect();
+        assert_eq!(ps.len(), 2, "{m}");
+        assert!(ps[1].starts_with(&format!("{NEXT}{RED}Hookshot")), "{m}");
+        assert!(flat(ps[1]).ends_with("Hookshot{0.3:ffff} lies in {0.3:0000}Goron City{0.3:ffff}."), "{m}");
+        assert_eq!(msbt::to_markup(&msbt::from_markup(&m).unwrap()), m);
+        let long: String = vec!["Hookshot"; 30].join(" ");
+        let m: String = item(&long, "Goron City").markup().unwrap();
+        let ps: Vec<&str> = m.split(PAGE).collect();
+        assert_eq!(ps.len(), PAGES, "{m}");
+        assert!(ps[1..].iter().all(|p| p.starts_with(&format!("{NEXT}{RED}Hookshot"))), "{m}");
+        let m: String = item("the Hookshot", &name).markup().unwrap();
+        assert!(m.contains(&format!("{PAGE}{NEXT}{RED}Hookshot")), "{m}");
+        let m: String = pages(&format!("{} {}", red("Bow"), "word ".repeat(30))).unwrap();
+        assert!(m.contains(&format!("{PAGE}{NEXT}word")), "{m}");
+    }
+
+    #[test]
+    fn feat_markup_characters_in_a_name_are_refused() {
+        for c in ["{", "}", "\\", "{0.3:0000}"] {
+            let n: String = format!("a {c} b");
+            for s in [item(&n, "Goron City"), item("the Hookshot", &n), Said::Hero(n.clone()), Said::Fool(n.clone())] {
+                assert!(s.markup().is_err(), "{s:?}");
+            }
+        }
+        assert!(Said::Joke("a {0.4} b").markup().is_err());
     }
 
     #[test]
@@ -424,7 +567,7 @@ mod tests {
         assert_eq!(ls.len(), STONES);
         let hs: Vec<Said> = (0..STONES / 2).flat_map(|n| [Said::Hero(format!("Area {n}")), Said::Hero(format!("Area {n}"))]).collect();
         let told: Vec<(String, Said)> = ls.iter().cloned().zip(spread(&ls, &hs)).collect();
-        let out: Vec<u8> = apply(&raw, &told).unwrap();
+        let out: Vec<u8> = apply(&raw, &told, &|_| Vec::new()).unwrap().0;
         let es: Vec<sarc::Entry> = sarc::parse(&out).unwrap();
         let m: msbt::Msbt = msbt::parse(&sarc::get(&es, FILE).unwrap().data).unwrap();
         let said: Vec<String> = ls.iter().map(|l| msbt::to_markup(&m.text(l).unwrap())).collect();
@@ -466,6 +609,7 @@ mod tests {
             }
         }
         let outs: Vec<Out> = stage(&mut rf, &d, &seed, &said, &[], &crate::npc_hints::Opts::default(), false).unwrap();
+        assert_eq!(outs.iter().filter(|o| o.path == FLOW).count(), 1);
         let langs: Vec<String> = languages(&rf).unwrap();
         assert!(!langs.is_empty());
         for f in &langs {
@@ -474,8 +618,9 @@ mod tests {
             let m: msbt::Msbt = text_of(&sarc::parse(&raw).unwrap()).unwrap();
             assert_eq!(labels(&m), ls, "{f}");
             for (l, h) in &said {
-                assert_eq!(msbt::to_markup(&m.text(l).unwrap()), markup_of(h).unwrap(), "{f} {l}");
+                assert_eq!(msbt::to_markup(&m.text(l).unwrap()), h.markup().unwrap(), "{f} {l}");
             }
+            assert!(m.names().iter().any(|n| n.0.starts_with(got::LABEL)), "{f}");
         }
     }
 

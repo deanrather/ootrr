@@ -167,7 +167,8 @@ pub fn stage_flags(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, 
 mod tests {
     use super::*;
     use crate::byml::{Byml, Node};
-    use crate::hints::{apply, item_text, labels, markup_of, sentence, spread, stones, unmask, Hint, Told, FILE,FIRST, FLOW, NEXT, PAGE, PAGES, WIDTH};
+    use crate::hints::{apply, item_text, labels, sentence, spread, stones, unmask, Hint, Told, FILE,FIRST, FLOW, NEXT, PAGE, PAGES, WIDTH};
+    use crate::npc_hints::{HI, LO};
     use std::collections::BTreeMap as BM;
 
     fn romfs() -> Option<Romfs> {
@@ -223,13 +224,13 @@ mod tests {
     fn the_tag_prints_the_flag_and_wraps_for_the_longest_name() {
         for fam in all() {
             let h: Said = said(fam);
-            let m: String = markup_of(&h).unwrap();
+            let m: String = h.markup().unwrap();
             let t: String = tag(fam).unwrap();
             assert_eq!(m.matches(&t).count(), 1, "{m}");
             assert_eq!(msbt::to_markup(&msbt::from_markup(&m).unwrap()), m);
             for n in names(fam).unwrap() {
                 let shown: String = m.replace(&t, n);
-                let lines: Vec<String> = shown.split(PAGE).flat_map(|p| p.split('\n')).map(|l| l.replace(FIRST, "").replace(NEXT, "")).collect();
+                let lines: Vec<String> = shown.split(PAGE).flat_map(|p| p.split('\n')).map(|l| [FIRST, NEXT, HI, LO].iter().fold(l.to_string(), |x, t| x.replace(t, ""))).collect();
                 assert!(lines.iter().all(|l| l.len() <= WIDTH), "{lines:?}");
                 assert!(shown.matches(PAGE).count() < PAGES);
                 assert_eq!(lines.join(" "), format!("They say that {n} lies in the area outside Ganon's Castle."));
@@ -241,7 +242,7 @@ mod tests {
     fn a_place_with_markup_is_still_refused_beside_a_tag() {
         for bad in ["a {0.4} b", "a } b", "a \\ b"] {
             let h: Said = Said::Item(Told::wanted("Progressive Hookshot", Hint::own("Progressive Hookshot", bad.to_string(), false), None));
-            assert!(markup_of(&h).is_err(), "{bad}");
+            assert!(h.markup().is_err(), "{bad}");
         }
     }
 
@@ -351,7 +352,7 @@ mod tests {
         let deal = |hs: &[Said]| -> Vec<(String, Said)> { ls.iter().cloned().zip(spread(&ls, hs)).collect() };
         for l in crate::hints::languages(&rf).unwrap() {
             let raw: Vec<u8> = rf.read_zs(&l).unwrap();
-            let es: Vec<Entry> = sarc::parse(&apply(&raw, &deal(&hs)).unwrap()).unwrap();
+            let es: Vec<Entry> = sarc::parse(&apply(&raw, &deal(&hs), &|_| Vec::new()).unwrap().0).unwrap();
             let m: Msbt = msbt::parse(&sarc::get(&es, MESSAGES).unwrap().data).unwrap();
             for f in &fams {
                 for (i, n) in names(f).unwrap().iter().enumerate() {
@@ -363,7 +364,7 @@ mod tests {
             for f in &fams {
                 assert!(text.iter().any(|t| t.contains(&tag(f).unwrap())), "{l} {f}");
             }
-            let plain: Vec<Entry> = sarc::parse(&apply(&raw, &deal(&[Said::Joke("x")])).unwrap()).unwrap();
+            let plain: Vec<Entry> = sarc::parse(&apply(&raw, &deal(&[Said::Joke("x")]), &|_| Vec::new()).unwrap().0).unwrap();
             let before: Vec<Entry> = sarc::parse(&raw).unwrap();
             assert_eq!(sarc::get(&plain, MESSAGES).unwrap().data, sarc::get(&before, MESSAGES).unwrap().data, "{l}");
         }

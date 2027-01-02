@@ -470,8 +470,13 @@ pub fn patch(b: &mut Bf, cards: &[Card], stones: &BM<u32, String>) -> Res<()> {
     let cases: Vec<Case> = (0..=STONES as u32).map(|val| Case { val, ev: to(&val) }).collect();
     let (actor, query): (u16, u16) = crate::start_state::query_slot(f, STARTER, WHICH)?;
     let ask: u16 = f.push_as(PREFIX, Kind::Switch { actor, query, cases, params: None })?;
-    if let Kind::Action { next, .. } = &mut f.events[*at].kind {
-        *next = ask;
+    for (i, e) in f.events.iter_mut().enumerate() {
+        let told: bool = i == *at || crate::hints::got::is_green_stone(e);
+        if let Kind::Action { next, .. } = &mut e.kind
+            && told
+        {
+            *next = ask;
+        }
     }
     list_call(f, call);
     Ok(())

@@ -409,7 +409,7 @@ mod tests {
             let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
             let m: crate::msbt::Msbt = crate::msbt::parse(&crate::sarc::get(&es, crate::hints::FILE).unwrap().data).unwrap();
             for (l, h) in ls.iter().zip(&want) {
-                assert_eq!(crate::msbt::to_markup(&m.text(l).unwrap()), crate::hints::markup_of(h).unwrap(), "{} {l}", o.path);
+                assert_eq!(crate::msbt::to_markup(&m.text(l).unwrap()), h.markup().unwrap(), "{} {l}", o.path);
             }
             files += 1;
         }

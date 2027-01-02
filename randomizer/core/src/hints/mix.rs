@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
-use super::{area_in, at_altar, put, sentence, sourced, tiers, Hint, HintKind as HK, Told, LABEL, MINOR, SKIP};
+use super::{area_in, at_altar, check, green, pages, put, red, sentence, sourced, tiers, Hint, HintKind as HK, Told, LABEL, MINOR, SKIP};
 use crate::error::Res;
 use crate::rng::Rng;
 use crate::settings::seed::SeedFile;
@@ -49,6 +49,7 @@ pub const LOCAL: [&str; 9] = [
 /// The item kinds a junk hint may name.
 pub const JUNK_KINDS: [&str; 3] = ["Item", "Refill", "Drop"];
 pub const NOT_JUNK: [&str; 4] = ["Nothing", "Fairy Drop", "Sold Out", "Business Scrub Seed"];
+const SLOT: &str = "\u{1}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Said {
@@ -59,13 +60,39 @@ pub enum Said {
 }
 
 impl Said {
-    pub fn text(&self) -> String {
+    fn line(&self, item: fn(&str) -> String, name: fn(&str) -> String) -> String {
         match self {
-            Said::Item(h) => sentence(h),
-            Said::Hero(p) => format!("They say that {p} is on the way of the hero."),
-            Said::Fool(p) => format!("They say that clearing {p} is a foolish choice."),
+            Said::Item(h) => sentence(&Hint { item: item(&h.item), place: name(&h.place), ..Hint::default() }),
+            Said::Hero(p) => format!("They say that {} is on the way of the hero.", name(p)),
+            Said::Fool(p) => format!("They say that clearing {} is a foolish choice.", name(p)),
             Said::Joke(t) => t.to_string(),
         }
+    }
+
+    pub fn text(&self) -> String {
+        self.line(str::to_string, str::to_string)
+    }
+
+    pub fn colored(&self) -> String {
+        self.line(red, red)
+    }
+
+    pub fn markup(&self) -> Res<String> {
+        self.boxed(red)
+    }
+
+    pub fn markup_got(&self) -> Res<String> {
+        self.boxed(green)
+    }
+
+    fn boxed(&self, item: fn(&str) -> String) -> Res<String> {
+        check(&self.text())?;
+        let Said::Item(Told { hint: Hint { place, family: Some(f), .. }, .. }) = self else {
+            return pages(&self.line(item, red));
+        };
+        let slot: String = SLOT.repeat(tiers::longest(f)?);
+        let h: Hint = Hint { item: item(&slot), place: red(place), family: None };
+        Ok(pages(&sentence(&h))?.replacen(&slot, &tiers::tag(f)?, 1))
     }
 
     pub fn same(&self, s: &Said) -> bool {
@@ -449,7 +476,7 @@ pub fn spread(labels: &[String], hints: &[Said]) -> Vec<Said> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hints::{area_of, candidates, item_text, markup, markup_of};
+    use crate::hints::{area_of, candidates, item_text, markup};
 
     fn hint(item: &str, place: &str) -> Told {
         Told::new(HK::Important, item, Hint { item: item.to_string(), place: place.to_string(), family: None }, None)
@@ -518,7 +545,7 @@ mod tests {
     fn hero_and_foolish_lines_read_well_and_fit() {
         assert_eq!(Said::Hero("the Lost Woods".to_string()).text(), "They say that the Lost Woods is on the way of the hero.");
         assert_eq!(Said::Fool("Kokiri Forest".to_string()).text(), "They say that clearing Kokiri Forest is a foolish choice.");
-        assert!(markup(&Said::Fool("the area outside Ganon's Castle".to_string()).text()).is_ok());
+        assert!(Said::Fool("the area outside Ganon's Castle".to_string()).markup().is_ok());
     }
 
     #[test]
@@ -1158,7 +1185,7 @@ mod tests {
         assert_eq!(v.len(), 40);
         assert!(most(&v) <= COPIES);
         for s in &v {
-            assert!(markup_of(s).is_ok(), "{}", s.text());
+            assert!(s.markup().is_ok(), "{}", s.text());
         }
         let shown: Vec<String> = v.iter().map(Said::text).collect();
         eprintln!("{}", shown.join("\n"));

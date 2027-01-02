@@ -2595,6 +2595,27 @@ mod tests {
     }
 
     #[test]
+    fn feat_a_stone_read_in_green_notes_its_hint_like_a_red_one() {
+        use crate::hints::{got, tiers};
+        let Some(mut rf) = real() else { return };
+        let d: Data = Data::load().unwrap();
+        let log: Log = hinted(&mut rf, &d);
+        let held = |n: u32| -> Vec<String> { if DOUBLE.contains(&n) { vec!["IsGet.Item_Longshot".to_string()] } else { Vec::new() } };
+        let stones: crate::hints::Stones = crate::hints::stones(&mut rf).unwrap().into_iter().zip(0..).map(|(l, n)| (l, held(n))).collect();
+        let raw: Vec<u8> = tiers::branch(&stone_flow(&mut rf).write_checked().unwrap(), &["Hookshot"]).unwrap();
+        let mut b: Bf = Bf::parse(&got::patch_stones(&raw, &stones).unwrap()).unwrap();
+        rumors::patch(&mut b, &log.cards, &log.stones).unwrap();
+        let b: Bf = Bf::parse(&b.write_checked().unwrap()).unwrap();
+        let f: &Flow = flow_of(&b, rumors::STONE_FLOW);
+        let red: &crate::bfevfl::Event = f.events.iter().find(|e| e.name == tiers::HINT_TALK).unwrap();
+        let green: Vec<&crate::bfevfl::Event> = f.events.iter().filter(|e| got::is_green_stone(e)).collect();
+        assert_eq!(green.len(), DOUBLE.len());
+        assert!(green.iter().all(|e| e.kind.nexts() == red.kind.nexts()));
+        let Kind::Switch { cases, .. } = &f.events[usize::from(red.kind.nexts()[0])].kind else { panic!("no stone question after the hint") };
+        assert_eq!(cases.len(), crate::hints::STONES + 1);
+    }
+
+    #[test]
     fn bug_a_read_stone_waits_a_frame_then_updates_its_hints_inside_its_own_flow() {
         let Some(mut rf) = real() else { return };
         let d: Data = Data::load().unwrap();
