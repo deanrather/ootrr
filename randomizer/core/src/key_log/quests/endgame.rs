@@ -23,7 +23,7 @@ fn triforce_hunt(goal: u16, ganon: bool) -> Res<Quest> {
     }
     Ok(Quest {
         id: HUNT_ID.to_string(),
-        name: "Triforce Hunt".to_string(),
+        name: "Triforce Pieces".to_string(),
         description: if ganon { GANON_BODY } else { PIECES_BODY }.to_string(),
         heading: None,
         intro: false,
@@ -100,7 +100,7 @@ mod tests {
         ];
         let v: Vec<Card> = made(&plan(&sets));
         let [c] = v.as_slice() else { panic!("{} cards", v.len()) };
-        assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str()), ("OOTRR_TriforceHunt", Kind::Single, "Triforce Hunt", "Triforce Pieces"));
+        assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str()), ("OOTRR_TriforceHunt", Kind::Single, "Triforce Pieces", "Triforce Pieces"));
         assert_eq!(c.least, [AtLeast::new("OOTRR_Pieces_TriforceHunt_Goal_Exp", PIECES, 20)]);
         assert_eq!(c.ints().unwrap(), [PIECES]);
         c.clone()

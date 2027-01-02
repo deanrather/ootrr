@@ -14,7 +14,7 @@ pub fn quests(_: &Plan) -> Res<Vec<Quest>> {
     let tasks: Vec<Task> = REWARDS.iter().zip(gates).map(|((n, _), done)| Task::Left { done, text: format!("Claim the reward for {n} Tokens") }).collect();
     Ok(vec![Quest {
         id: ID.to_string(),
-        name: "Skulltula's Curse".to_string(),
+        name: "Gold Skulltulas".to_string(),
         description: "A family in Kakariko Village suffers under a dark curse.\nGold Skulltula Tokens are the only way to break it.".to_string(),
         heading: None,
         intro: false,
@@ -49,7 +49,7 @@ mod tests {
     fn feat_skulltulas_curse_counts_tokens_and_is_done_with_the_five_rewards() {
         let v: Vec<Card> = lower(&quests(&Plan::default()).unwrap()).unwrap();
         let [c] = v.as_slice() else { panic!("{} cards", v.len()) };
-        assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.intro), ("OOTRR_SkulltulasCurse", Kind::Single, "Skulltula's Curse", false));
+        assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.intro), ("OOTRR_SkulltulasCurse", Kind::Single, "Gold Skulltulas", false));
         assert_eq!(c.body, "A family in Kakariko Village suffers under a dark curse.\nGold Skulltula Tokens are the only way to break it.");
         assert_eq!(c.unlock.as_deref(), Some("GatheringTokenGold_FirstTalk"));
         assert_eq!(c.heading, format!("Tokens: {} of 100", number_tag(COUNT).unwrap()));

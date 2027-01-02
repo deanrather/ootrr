@@ -25,7 +25,7 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
     let tasks: Vec<Task> = vec![Task::count("Discovered", &seen, of)?, Task::count("Gifted", &given, of)?];
     Ok(vec![Quest {
         id: ID.to_string(),
-        name: "Trading".to_string(),
+        name: "Trades".to_string(),
         description: "Folks across Hyrule are searching for rare keepsakes.\nThe Hero can pass each one to the one who needs it.".to_string(),
         heading: None,
         intro: false,
@@ -52,7 +52,7 @@ mod tests {
     fn feat_trading_is_one_card_that_counts_items_discovered_and_gifted() {
         let v: Vec<Card> = made(true);
         let [c] = v.as_slice() else { panic!("{} cards", v.len()) };
-        assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str(), c.intro), ("OOTRR_Trading", Kind::Single, "Trading", "Hyrule's Keepsakes", false));
+        assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str(), c.intro), ("OOTRR_Trading", Kind::Single, "Trades", "Hyrule's Keepsakes", false));
         assert_eq!(c.body, "Folks across Hyrule are searching for rare keepsakes.\nThe Hero can pass each one to the one who needs it.");
         let line = |what: &str, int: &str| -> Line { Line::Shown(format!("{what}: {} of 10", number_tag(int).unwrap())) };
         assert_eq!(c.lines, [line("Discovered", "OOTRR_Tally_TradeFound"), line("Gifted", "OOTRR_Tally_TradeGiven")]);

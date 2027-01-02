@@ -61,7 +61,7 @@ fn rainbow_bridge(g: Goal) -> Res<Quest> {
     let c: Count = count(BRIDGE, "Awaken Sages", g)?;
     Ok(Quest {
         id: BRIDGE_ID.to_string(),
-        name: "Access Ganon's Castle".to_string(),
+        name: "Ganon's Castle".to_string(),
         description: BRIDGE_BODY.to_string(),
         heading: None,
         intro: false,
@@ -172,7 +172,7 @@ mod tests {
     }
 
     fn check_bridge(c: &Card, line: String) {
-        assert_eq!((c.id.as_str(), c.kind, c.title.as_str()), ("OOTRR_RainbowBridge", Kind::Single, "Access Ganon's Castle"));
+        assert_eq!((c.id.as_str(), c.kind, c.title.as_str()), ("OOTRR_RainbowBridge", Kind::Single, "Ganon's Castle"));
         assert_eq!((c.body.as_str(), c.heading.as_str()), ("A deep chasm bars the way to Ganon's Castle.\nThe power of the Sages may reveal a path across.", "Reveal a Path Across"));
         assert_eq!(c.lines, [Line::Shown(line)]);
         assert_eq!(c.gates(), [ALWAYS]);
