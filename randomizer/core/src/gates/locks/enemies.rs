@@ -7,7 +7,8 @@ use crate::custom_enemies::dead_hand::MOB_CLASS;
 use crate::difficulty::ambush::{actor, euler, floats, fresh, link, list, text, vec3};
 use crate::difficulty::encounters::{dead_hand_nodes, knight_node, HAND, KNIGHT};
 use crate::enemy_rando::data as ed;
-use crate::enemy_rando::write::Put as Pt;
+use crate::enemy_rando::stalfos_appear as sa;
+use crate::enemy_rando::write::{set_dyn_bool, Put as Pt};
 use crate::enemy_souls::souls::FLAG_PREFIX as FP;
 use crate::error::{Error as E, Res};
 use crate::gates::build::*;
@@ -146,6 +147,9 @@ pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, override
                         let up: f32 = ed::data()?.lifted_at(k, &pid, f64::from(at[1])) as f32;
                         actor(k, h, [at[0], up, at[2]], euler(0.0, turn_from(g, *at)))
                     };
+                    if sa::is_kind(k) {
+                        set_dyn_bool(&mut n, sa::KEY);
+                    }
                     if j == 0 && g.scale != 1.0 && k == base_k {
                         n.set("Scale", floats([g.scale; 3]));
                     }

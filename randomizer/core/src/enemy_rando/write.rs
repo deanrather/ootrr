@@ -10,6 +10,7 @@ use crate::difficulty::ground::{self, Ground as Gr};
 use crate::enemy_rando::data::{self as ed, Age, Source as Src};
 use crate::custom_enemies::{self as cp, beamos as bm, dead_hand as dh, leevers as lv, mad_scrub as msf, moblin_spear as rl, tektites as tk, volvagia as vg, wallmaster as wm};
 use crate::enemy_rando::plan::{self as plan, Add as Ad, Pick as Pk};
+use crate::enemy_rando::stalfos_appear as sa;
 use crate::enemy_rando::swap_why::Why as W;
 use crate::difficulty::extras::{boss_rooms, files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
 use crate::enemy_rando::swap_ceiling::{self as sc, Wrote as Wr};
@@ -294,6 +295,9 @@ pub fn generic(a: &Nd, g: &str, shape: &[(String, Nd)]) -> Nd {
     raise(a, &mut n, g);
     if g == hd::wake_kind() {
         woken(&mut n);
+    }
+    if sa::is_kind(g) {
+        set_dyn_bool(&mut n, sa::KEY);
     }
     n
 }
@@ -1361,6 +1365,10 @@ pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<W
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
         outs.extend(wk::stage(rf, have)?);
     }
+    let stalfos: bool = picks.iter().any(|p| p.from != p.to && sa::is_kind(&p.to));
+    if stalfos && !outs.iter().any(|o| o.path == sa::PACK) && !sa::done(rf, have)? {
+        outs.extend(sa::stage(rf, have)?);
+    }
     cp::anchors::attach(rf, picks.iter().map(|p: &Pk| p.to.as_str()), &mut outs)?;
     patch_sun_switch_appear_flows(rf, have, picks, &mut outs)?;
     Ok(Written { outs, leevers: picks.iter().any(|p| lv::is_custom(&p.to)), linked, fates, points })
@@ -1606,6 +1614,9 @@ pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &m
                 if needs_wake(&a.kind) && !dyn_m.iter().any(|e| e.0 == wk::KEY) {
                     dyn_m.push((wk::KEY.to_string(), Nd::Bool(true)));
                 }
+                if sa::is_kind(&a.kind) && !dyn_m.iter().any(|e| e.0 == sa::KEY) {
+                    dyn_m.push((sa::KEY.to_string(), Nd::Bool(true)));
+                }
                 if !dyn_m.is_empty() {
                     dyn_m.sort_by(|x, y| x.0.cmp(&y.0));
                     n.set("Dynamic", Nd::Map(dyn_m));
@@ -1659,6 +1670,10 @@ pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &m
     let woke: bool = live.iter().any(|a| needs_wake(&a.kind));
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
         outs.extend(wk::stage(rf, have)?);
+    }
+    let stalfos: bool = live.iter().any(|a| sa::is_kind(&a.kind));
+    if stalfos && !outs.iter().any(|o| o.path == sa::PACK) && !sa::done(rf, have)? {
+        outs.extend(sa::stage(rf, have)?);
     }
     cp::anchors::attach(rf, live.iter().map(|a| a.kind.as_str()), &mut outs)?;
     Ok((outs, puts, adds.len().saturating_sub(total_skipped)))
@@ -4046,5 +4061,34 @@ mod tests {
         let dacts: &[Nd] = dy.root.get("Actors").and_then(|v| v.as_arr()).unwrap();
         let d_hidden: usize = dacts.iter().filter(|a| matches!(gy(a), "GuaySpawnPosAnchor" | "GuayBossSpawnPosAnchor") && a.get("Presence") == Some(&hide)).count();
         assert_eq!(d_hidden, 15);
+    }
+
+    #[test]
+    fn swapped_and_extra_stalfos_set_skip_appear_and_stage_packs() {
+        let Some(mut rf) = game() else { return };
+        let d: &ed::Data = ed::data().unwrap();
+        let from: &ed::Placement = d.placements.iter().find(|p| p.can_be_swapped && p.source == Src::Vanilla && p.kind == "Enemy_Keese").unwrap();
+        let pk: Pk = pick_of(&from.id, "Enemy_Stalfos");
+        let w: Written = write_forced(&mut rf, &none, &[pk.clone()], &[]).unwrap();
+        for p in sa::PACKS {
+            assert_eq!(w.outs.iter().filter(|o| o.path == p).count(), 1, "missing {p}");
+        }
+        let n: Vec<Nd> = found(&mut rf, &w.outs, &pk);
+        assert_eq!(n[0].get("Dynamic").and_then(|x| x.get(sa::KEY)), Some(&Nd::Bool(true)));
+        let kept: &ed::Placement = d.placements.iter().find(|p| p.can_be_swapped && p.source == Src::Vanilla && p.kind == "Enemy_Stalfos").unwrap();
+        let same: Pk = pick_of(&kept.id, "Enemy_Stalfos");
+        let k: Written = write_forced(&mut rf, &none, &[same.clone()], &[]).unwrap();
+        assert!(k.outs.iter().all(|o| !sa::PACKS.contains(&o.path.as_str())));
+        let kept_n: Vec<Nd> = found(&mut rf, &k.outs, &same);
+        assert_eq!(kept_n[0].get("Dynamic").and_then(|x| x.get(sa::KEY)), None);
+        let add: Ad = Ad { id: "extra/test/stalfos".to_string(), map: "ZoraFountain".to_string(), age: Age::Child, room: Some(0), kind: "Enemy_Stalfos".to_string(), pos: [30.0, 102.0, 6.0], rot_y: 0.0, scale: None, behavior: None };
+        let ex: Vec<Ot> = write_extras(&mut rf, &none, &[add]).unwrap();
+        for p in sa::PACKS {
+            assert_eq!(ex.iter().filter(|o| o.path == p).count(), 1, "extra missing {p}");
+        }
+        let zf: &Ot = ex.iter().find(|o| o.path == "Banc/ZoraFountain/ZoraFountain_Child_Static.bcett.byml.zs").unwrap();
+        let y: By = By::parse(&rf.zs.decompress(&zf.z).unwrap()).unwrap();
+        let placed: &Nd = y.root.get("Actors").unwrap().as_arr().unwrap().iter().find(|a| gy(a) == "Enemy_Stalfos").unwrap();
+        assert_eq!(placed.get("Dynamic").and_then(|x| x.get(sa::KEY)), Some(&Nd::Bool(true)));
     }
 }

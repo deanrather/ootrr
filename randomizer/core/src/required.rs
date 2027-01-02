@@ -65,6 +65,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(enemy_shutters::SAFETY_TRIGGERS.iter().map(|s| format!("Logic/{}.logic.module.ainb", s.module)));
     out.insert(enemy_shutters::CARPENTER_FILE.to_string());
     out.extend(crate::enemy_rando::write::drown_packs());
+    out.extend(crate::enemy_rando::stalfos_appear::PACKS.iter().map(|s| s.to_string()));
     out.insert(crate::difficulty::fast_redead::FILE.to_string());
     out.insert(crate::difficulty::dead_hand_darkness::PALETTES.to_string());
     out.extend(crate::difficulty::flows::BOTTLE_FLOWS.iter().map(|(f, _)| f.to_string()));
@@ -127,6 +128,9 @@ mod tests {
         assert!(l.iter().any(|x| x.contains("Enemy_Scrub_Business_Common")));
         for p in crate::enemy_rando::write::drown_packs() {
             assert!(l.iter().any(|x| *x == p), "missing {p}");
+        }
+        for p in crate::enemy_rando::stalfos_appear::PACKS {
+            assert!(l.iter().any(|x| x == p), "missing {p}");
         }
         assert!(l.iter().any(|x| x == crate::difficulty::fast_redead::FILE), "missing fast redead death table");
         for p in [crate::difficulty::elink::FILE, crate::difficulty::fx::EFFECT_INFO] {

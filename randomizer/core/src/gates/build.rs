@@ -6,6 +6,7 @@ use crate::ainb::{audit, Ainb};
 use crate::byml::Byml;
 use crate::enemy_rando::data as ed;
 use crate::enemy_rando::gate_lock::{self as gl, Lock, Target};
+use crate::enemy_rando::stalfos_appear as sa;
 use crate::enemy_rando::write::Put as Pt;
 use crate::difficulty::encounters::KNIGHT;
 use crate::gates::locks::enemies::*;
@@ -652,6 +653,9 @@ pub fn stage_in(rf: &mut Romfs, have: Have, d: &ed::Data, gates: &[Gate], overri
     }
     if (gates.iter().any(|x| x.new_kind == KNIGHT || x.spot_kinds.iter().any(|k| k == KNIGHT)) || overrides.values().any(|k| k == KNIGHT)) && have(wake::PACK).is_none() {
         outs.extend(wake::stage(rf, have)?);
+    }
+    if (gates.iter().any(|x| sa::is_kind(&x.new_kind) || sa::is_kind(&x.more_kind) || x.spot_kinds.iter().any(|k| sa::is_kind(k))) || overrides.values().any(|k| sa::is_kind(k))) && !sa::done(rf, have)? {
+        outs.extend(sa::stage(rf, have)?);
     }
     if ed_data.is_some() && plans.iter().any(|(p, _, _, _)| p.soul_flags.iter().any(|f| f.is_some())) {
         outs.extend(stage_barrier_soul_pack(rf, have)?);
@@ -1357,6 +1361,14 @@ mod tests {
         knight_ovr.insert(format!("extra/gate/{:02}/0", first_gate.id), KNIGHT.to_string());
         let (with_knight, _): (Vec<Out>, Vec<Pt>) = stage_with_mode(&mut rf, &none, std::slice::from_ref(first_gate), &knight_ovr, crate::enemy_souls::Mode::Off).unwrap();
         assert!(with_knight.iter().any(|o| o.path == wake::PACK));
+        let needs_stalfos: bool = gs().iter().any(|g| sa::is_kind(&g.new_kind) || sa::is_kind(&g.more_kind) || g.spot_kinds.iter().any(|k| sa::is_kind(k)));
+        let mut stalfos_ovr: Map<String, String> = Map::new();
+        stalfos_ovr.insert(format!("extra/gate/{:02}/0", first_gate.id), SKELETON_GUARD.to_string());
+        let (with_stalfos, _): (Vec<Out>, Vec<Pt>) = stage_with_mode(&mut rf, &none, std::slice::from_ref(first_gate), &stalfos_ovr, crate::enemy_souls::Mode::Off).unwrap();
+        for p in sa::PACKS {
+            assert_eq!(outs.iter().any(|o| o.path == p), needs_stalfos, "{p}");
+            assert!(with_stalfos.iter().any(|o| o.path == p), "missing {p}");
+        }
         let raw: Vec<u8> = rf.read(GRAPH).unwrap();
         let old: Ainb = Ainb::parse(&raw).unwrap();
         let graphs: Vec<&Out> = outs.iter().filter(|o| o.path.starts_with("Logic/Gimmick_EnemyGate_")).collect();
@@ -1488,6 +1500,10 @@ mod tests {
         let k: Found = resolve(&ys, &mut yd, &[], &knight).unwrap().unwrap();
         assert_eq!(text(&k.guards[0], "Gyaml"), KNIGHT);
         assert!(k.guards[0].get("Dynamic").unwrap().get(wake::KEY).is_some());
+        let stalfos: Gate = Gate { new_kind: SKELETON_GUARD.to_string(), ..G.clone() };
+        let s: Found = resolve(&ys, &mut yd, &[], &stalfos).unwrap().unwrap();
+        assert_eq!(text(&s.guards[0], "Gyaml"), SKELETON_GUARD);
+        assert_eq!(s.guards[0].get("Dynamic").unwrap().get(sa::KEY), Some(&Node::Bool(true)));
         let mut y: Byml = map(Vec::new(), true);
         let plan: Plan = place(&mut y, &[], &hand, &f).unwrap();
         assert_eq!(plan.hands.len(), 6);
