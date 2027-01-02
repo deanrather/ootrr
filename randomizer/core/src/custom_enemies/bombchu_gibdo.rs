@@ -123,10 +123,10 @@ mod tests {
     use std::path::PathBuf as PB;
 
     #[test]
-    fn bombchu_gibdo_is_hand_only_and_excluded_from_random_pool() {
+    fn bombchu_gibdo_is_a_demonstration_kind_that_is_never_placed() {
         let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
         assert!(!d.can_be_randomly_placed(CLASS));
-        assert!(d.can_be_hand_placed(CLASS));
+        assert!(!d.can_be_hand_placed(CLASS));
         assert!(!d.placeable().iter().any(|k| k.id == CLASS));
         assert!(!crate::enemy_rando::plan::eligible_kinds(d, None).iter().any(|k| k.id == CLASS));
     }

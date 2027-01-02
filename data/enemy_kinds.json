@@ -1826,7 +1826,8 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": false,
-    "can_be_hand_placed": true,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "out of scope: demonstration enemy for the custom enemy framework",
     "enhanced": "wip"
   },
   "Enemy_C_BongoHand": {
@@ -1874,7 +1875,8 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": false,
-    "can_be_hand_placed": true,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "out of scope: demonstration enemy for the custom enemy framework",
     "enhanced": "todo"
   },
   "Enemy_C_BubbleBlue": {
@@ -2690,7 +2692,8 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": false,
-    "can_be_hand_placed": true,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "out of scope: demonstration enemy for the custom enemy framework",
     "enhanced": "wip"
   },
   "Enemy_C_KnuckleBlack": {
@@ -3107,7 +3110,8 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": false,
-    "can_be_hand_placed": true,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "out of scope: demonstration enemy for the custom enemy framework",
     "enhanced": "todo"
   },
   "Enemy_C_MoblinClub": {
@@ -4020,7 +4024,8 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": false,
-    "can_be_hand_placed": true,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "out of scope: demonstration enemy for the custom enemy framework",
     "enhanced": "wip"
   },
   "Enemy_C_Volvagia": {

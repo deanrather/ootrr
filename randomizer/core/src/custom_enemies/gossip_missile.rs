@@ -186,10 +186,10 @@ mod tests {
     }
 
     #[test]
-    fn mimic_gossip_stone_is_hand_only_and_excluded_from_random_pool() {
+    fn mimic_gossip_stone_is_a_demonstration_kind_that_is_never_placed() {
         let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
         assert!(!d.can_be_randomly_placed(CLASS));
-        assert!(d.can_be_hand_placed(CLASS));
+        assert!(!d.can_be_hand_placed(CLASS));
         assert!(!d.placeable().iter().any(|k| k.id == CLASS));
         assert_eq!(crate::custom_enemies::base_of(CLASS), Some(BASE));
     }
