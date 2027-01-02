@@ -22,6 +22,7 @@ pub const TARGET: &str = "QueryTargetIsValid";
 pub const BATTLE: i32 = 0;
 pub const RETURNING: i32 = 7;
 pub const ADD: i32 = 0;
+pub const CALM_DELAY: f32 = 120.0;
 pub const HEAP_EXTRA: i32 = 0x18000;
 pub const LABEL: &str = "enemy regen";
 
@@ -34,13 +35,13 @@ pub struct Tier {
 }
 
 pub const TIERS: [Tier; 4] = [
-    Tier { max_hp: 4, delay: 300.0, every: 300.0, amount: 1 },
-    Tier { max_hp: 18, delay: 480.0, every: 300.0, amount: 2 },
-    Tier { max_hp: 60, delay: 600.0, every: 300.0, amount: 3 },
-    Tier { max_hp: i32::MAX, delay: 720.0, every: 300.0, amount: 6 },
+    Tier { max_hp: 4, delay: 600.0, every: 300.0, amount: 1 },
+    Tier { max_hp: 12, delay: 900.0, every: 300.0, amount: 2 },
+    Tier { max_hp: 40, delay: 1200.0, every: 300.0, amount: 3 },
+    Tier { max_hp: i32::MAX, delay: 1500.0, every: 300.0, amount: 4 },
 ];
 
-const GUARDS: usize = 14;
+const GUARDS: usize = 16;
 const CALM_TIER: usize = 3 + fx::CUE_ADDED;
 const COMBAT_TIER: usize = CALM_TIER + 2;
 const RETURN_CHECK: usize = 3;
@@ -60,7 +61,9 @@ pub fn build(a: &mut Ainb, tag: &str) -> Res<usize> {
     let life: usize = a.add_node(&Spec::query(fx::LIFE, &s("life")).out(0, "Max").out(0, "Now").spare(2, "RemainingPercent"))?;
     let brain: bool = has_brain(a);
     let combat: usize = tiers(a, &s("combat"), life, true)?;
-    let calm: usize = tiers(a, &s("calm"), life, false)?;
+    let calm_tiers: usize = tiers(a, &s("calm"), life, false)?;
+    let calm_pending: usize = a.add_node(&Spec::node(IDLE, &s("calm idle pending")))?;
+    let calm: usize = a.add_node(&counter(&s("calm quiet timer"), CALM_DELAY, false, calm_pending, calm_tiers))?;
     let relaxed: usize = if brain { unless_returning(a, tag, calm)? } else { calm };
     let battle: usize = if brain {
         a.add_node(&Spec::query(VERB, &s("battle")).idle(0, "Attribute", BATTLE.to_le_bytes().to_vec()).out(1, "Bool"))?
@@ -244,10 +247,10 @@ mod tests {
     }
 
     fn check_behavior(a: &Ainb, name: &str, brain: bool) {
-        for (max, delay, amount) in [(1, 300.0, 1), (4, 300.0, 1), (5, 480.0, 2), (18, 480.0, 2), (19, 600.0, 3), (60, 600.0, 3), (61, 720.0, 6), (300, 720.0, 6)] {
+        for (max, delay, amount) in [(1, 600.0, 1), (4, 600.0, 1), (5, 900.0, 2), (12, 900.0, 2), (13, 1200.0, 3), (40, 1200.0, 3), (41, 1500.0, 4), (300, 1500.0, 4)] {
             let calm: State = State { max, now: max - 1, ..CALM };
             let fight: State = State { fight: true, ..calm };
-            assert_eq!(outcome(a, &calm), Some((vec![(300.0, true)], amount)), "{name} at {max} out of combat");
+            assert_eq!(outcome(a, &calm), Some((vec![(CALM_DELAY, false), (300.0, true)], amount)), "{name} at {max} out of combat");
             assert_eq!(outcome(a, &fight), Some((vec![(delay, false), (300.0, true)], amount)), "{name} at {max} in combat");
             for w in [calm, fight] {
                 for idle in [State { hit: true, ..w }, State { alive: false, ..w }, State { dead: true, ..w }, State { now: max, ..w }] {
@@ -263,7 +266,7 @@ mod tests {
     fn the_tiers_grow_with_max_health_and_the_last_one_takes_the_rest() {
         assert!(TIERS.windows(2).all(|w| w[0].max_hp < w[1].max_hp && w[0].delay < w[1].delay && w[0].amount < w[1].amount));
         assert_eq!(TIERS[TIERS.len() - 1].max_hp, i32::MAX);
-        assert_eq!((ADDED, ADDED_NON_BSA), (71, 68));
+        assert_eq!((ADDED, ADDED_NON_BSA), (73, 70));
     }
 
     #[test]
@@ -295,7 +298,7 @@ mod tests {
         let before: Vec<usize> = old.params[parent].group(2).iter().map(|g| g.a as usize).collect();
         assert_eq!(&kids[..before.len()], &before[..], "the old children keep their places");
         assert_eq!((kids.len(), a.el_type(kids[kids.len() - 1])), (before.len() + 1, SWITCH));
-        assert_eq!((a.find_els(HEAL).len(), a.find_els(TIMER).len(), a.find_els(TARGET).len()), (2 * TIERS.len(), 3 * TIERS.len(), old.find_els(TARGET).len()));
+        assert_eq!((a.find_els(HEAL).len(), a.find_els(TIMER).len(), a.find_els(TARGET).len()), (2 * TIERS.len(), 3 * TIERS.len() + 1, old.find_els(TARGET).len()));
         let cues: usize = a.find_els(fx::EMIT).into_iter().filter(|i| a.in_str(*i, "XLinkKeyName") == Some(fx::REGEN_KEY)).count();
         assert_eq!(cues, 2 * TIERS.len());
         check_behavior(&a, name, true);
@@ -303,7 +306,7 @@ mod tests {
             assert!(a.role(i) == crate::ainb::build::QUERY || a.parent_of(i).is_ok(), "element {i} has one parent");
         }
         let shown: String = show(&a);
-        for line in ["prop bool IsLoop = true", "prop f32 CountFrames = 300", "prop f32 CountFrames = 480", "prop f32 CountFrames = 600", "prop f32 CountFrames = 720", "prop bool IsLoop = false","\"True\"", "\"False\"", "out f32 CurrentFrame flags 0x0", "out bool IsDead flags 0x2", "out s32 DeathReason flags 0x0", "\"NotFinish\"", "\"Finish\""] {
+        for line in ["prop bool IsLoop = true", "prop f32 CountFrames = 120", "prop f32 CountFrames = 300", "prop f32 CountFrames = 600", "prop f32 CountFrames = 900", "prop f32 CountFrames = 1200", "prop f32 CountFrames = 1500", "prop bool IsLoop = false", "\"True\"", "\"False\"", "out f32 CurrentFrame flags 0x0", "out bool IsDead flags 0x2", "out s32 DeathReason flags 0x0", "\"NotFinish\"", "\"Finish\""] {
             assert!(shown.contains(line), "{line} is missing from\n{shown}");
         }
         assert_eq!(shown.matches("Blackboard").count(), show(&old).matches("Blackboard").count(), "regen reads and writes no key");
