@@ -106,8 +106,8 @@ pub const FAIRIES: [(&str, &str, &str); 6] = [
 ];
 
 pub const MALON_EGG: &str = "HC Malon Egg";
-pub const FROG_GAME: &str = "ZR Frogs Ocarina Game";
-pub const FROG_RAIN: &str = "ZR Frogs in the Rain";
+pub const FROG_GAME: &str = crate::flow_extra::frogs::BUG;
+pub const FROG_RAIN: &str = "ZR Frogs Ocarina Game";
 
 pub const ALTAR_FILE: &str = "EventFlowMsg/SignboardWood.msbt";
 pub const ALTAR_LABEL: &str = "TempleOfTime_000";
@@ -905,12 +905,26 @@ mod tests {
         let es: Vec<Edit> = edits(&d, &s, &all());
         let mido: &Edit = es.iter().find(|e| e.kind == Kind::Mido).unwrap();
         assert!(matches!(&mido.op, Op::Append(t) if t.contains("the Graveyard")), "{mido:?}");
-        let frog: &Edit = es.iter().find(|e| e.label == "Talk_19").unwrap();
-        assert!(matches!(&frog.op, Op::Set(t) if t.contains("the Light Arrows")), "{frog:?}");
+        for l in FROG_INVITES {
+            let frog: &Edit = es.iter().find(|e| e.file == FROG_FILE && e.label == l).unwrap();
+            assert!(matches!(&frog.op, Op::Append(t) if t.contains("the Light Arrows")), "{frog:?}");
+        }
+        let game: &Edit = es.iter().find(|e| e.file == FROG_FILE && e.label == "Talk_19").unwrap();
+        assert!(matches!(&game.op, Op::Set(t) if t.contains("a Piece of Heart")), "{game:?}");
         let sheik: &Edit = es.iter().find(|e| e.kind == Kind::Sheik).unwrap();
         assert!(matches!(&sheik.op, Op::Append(t) if t.contains("Zora's River")), "{sheik:?}");
         let malon: &Edit = es.iter().find(|e| e.kind == Kind::Malon).unwrap();
         assert!(matches!(&malon.op, Op::Append(t) if t.contains("Lake Hylia")), "{malon:?}");
+    }
+
+    #[test]
+    fn fix_each_frog_line_names_the_reward_of_its_own_game() {
+        let d: Data = Data::load().unwrap();
+        let s: SeedFile = seed(&[("ZR Frogs Bug Game", "Boomerang"), ("ZR Frogs Ocarina Game", "Megaton Hammer")]);
+        let es: Vec<Edit> = edits(&d, &s, &Opts { on: [Kind::Frogs].into() });
+        let told = |item: &str| -> Vec<&str> { es.iter().filter(|e| matches!(&e.op, Op::Set(t) | Op::Append(t) if t.contains(item))).map(|e| e.label.as_str()).collect() };
+        assert_eq!(told("the Boomerang"), ["Talk_19"]);
+        assert_eq!(told("the Megaton Hammer"), FROG_INVITES);
     }
 
     #[test]
