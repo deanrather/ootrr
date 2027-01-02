@@ -1,12 +1,14 @@
-use std::collections::BTreeSet as BS;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use super::routes::{ends, spins, Ends};
 use super::rows::{rows, Row, NPCS, ROWS, SILENT, TWINS};
 use super::{files, id, patch, plain, sources, stage, stage_text, talks, FILE, LABEL, TAG};
 use crate::bfevfl::{Bf, Flow, Kind, Val};
 use crate::cutscene_skips::facts::{every, reach};
-use crate::flow_extra::{cut_ops, edit_flow, ops_of, Op};
+use crate::flow_extra::{cut_ops, edit_flow, ops_of, Op, MEDIGORON};
 use crate::flow_ops::{action_of, next_of, NONE};
+use crate::prize_text::ammo::{Bags, Fork};
+use crate::prize_text::data::{AmmoMode, ENTRIES};
 use crate::romfs::Romfs;
 use crate::staging::Out;
 use crate::story_skip::{Village, NOCTURNE, NOCTURNE_LINE};
@@ -16,7 +18,16 @@ const MET: &str = "FirstTimeAnother";
 const AGAIN: [&str; 8] = ["VisitedNoAbility", "GreatFairy_RestCheck", "GreatFairy_Disappear", "DontPay1", "DontPay2", "Pay", "RecoverSequence", "C10-1"];
 const SKULL: &str = "GatheringTokenGold";
 const ENOUGH: [&str; 6] = ["Event40", "Event183", "Event184", "Event185", "Event186", "Event269"];
-const GIVES: [(&str, &[&str]); 2] = [("MiniGame_FrogTenors", &["Event381", "Event384", "Event388", "Event389", "Event390", "Event391"]), ("Npc_Goron_Biggoron_Adult", &["Event123"])];
+const GIVES: [(&str, &[&str]); 4] = [
+    ("Enemy_Scrub_Business_Common", &["Event4"]),
+    ("MiniGame_Fishing", &["Event821", "Event822"]),
+    ("MiniGame_FrogTenors", &["Event381", "Event384", "Event388", "Event389", "Event390", "Event391"]),
+    ("SimpleShop", &["Event119", "Event182"]),
+];
+const SALES: [(&str, &[&str]); 3] = [("Enemy_Scrub_Business_Common", &["Event4"]), ("Npc_Hylia_053_Adult", &["Event12"]), ("SimpleShop", &["Event119", "Event182"])];
+const BARE: [(&str, &[&str]); 3] =
+    [("MiniGame_BombchuBowling", &["Event143", "Event304", "Event306", "Event309"]), ("MiniGame_Fishing", &["Event573", "Event579"]), ("MiniGame_FrogTenors", &["Event75", "Event161"])];
+const MEDIGORON_SHOP: &str = "SimpleShop";
 
 fn game() -> Option<Romfs> {
     let p: std::path::PathBuf = ootrr_game::test_romfs::path();
@@ -38,9 +49,33 @@ fn gives(flow: &str, f: &Flow) -> BS<u16> {
         Some((_, own)) => own.iter().map(|n| n.to_string()).collect(),
         None => d.locs.into_iter().flat_map(|l| l.edits).filter(|e| e.file == file).map(|e| e.event).collect(),
     };
-    let out: BS<u16> = (0..f.events.len()).filter(|i| names.contains(&f.events[*i].name)).map(|i| u16::try_from(i).unwrap()).collect();
-    assert_eq!(out.len(), names.len(), "{flow}");
+    at(f, &names.iter().map(String::as_str).collect::<Vec<&str>>())
+}
+
+fn at(f: &Flow, names: &[&str]) -> BS<u16> {
+    let out: BS<u16> = (0..f.events.len()).filter(|i| names.contains(&f.events[*i].name.as_str())).map(|i| u16::try_from(i).unwrap()).collect();
+    assert_eq!(out.len(), names.len(), "{}", f.name);
     out
+}
+
+fn says_once(flow: &str, f: &Flow, why: &str) {
+    let sold: BS<u16> = SALES.iter().find(|(n, _)| *n == flow).map(|(_, own)| at(f, own)).unwrap_or_default();
+    let free: BS<u16> = &gives(flow, f) - &sold;
+    for (g, want) in [(free, 1), (sold, 0)] {
+        let e: Ends = ends(f, &said(f), &g);
+        let given: BS<u8> = e.iter().filter(|(_, g)| *g).map(|(n, _)| *n).collect();
+        assert!(g.is_empty() || given == BS::from([want]), "{flow} {why}: {e:?}");
+    }
+}
+
+fn tied(f: &Flow, g: &BS<u16>) -> BS<u16> {
+    (0..u16::try_from(f.events.len()).unwrap())
+        .filter(|i| plain(f, &f.events[usize::from(*i)]))
+        .filter(|i| {
+            let e: Ends = ends(f, &BS::from([*i]), g).into_iter().filter(|(n, _)| *n > 0).collect();
+            !e.is_empty() && e.iter().all(|(_, given)| *given)
+        })
+        .collect()
 }
 
 fn said(f: &Flow) -> BS<u16> {
@@ -108,7 +143,7 @@ fn feat_every_event_that_stays_leads_to_the_same_next_event() {
         let before = |t: u16| -> u16 { skim(&p.was, |i| p.gone.contains(&i), t) };
         let copy: Option<u16> = said(&p.now).into_iter().find(|i| *i >= n);
         assert_eq!(copy.is_some(), p.row.after.is_some(), "{}", p.name);
-        let first: u16 = u16::try_from(p.was.events.iter().position(|e| e.name == p.row.line).unwrap()).unwrap();
+        let first: u16 = p.row.line.map_or(NONE, |l| u16::try_from(p.was.events.iter().position(|e| e.name == l).unwrap()).unwrap());
         let after = |t: u16| -> u16 {
             let to: u16 = skim(&p.now, |i| i >= n && copy != Some(i), t);
             if to != NONE && copy == Some(to) { first } else { to }
@@ -139,14 +174,17 @@ fn feat_every_event_that_stays_leads_to_the_same_next_event() {
         assert!(all.is_disjoint(&p.gone), "{}", p.name);
         let added: usize = p.now.events.len() - p.was.events.len() - usize::from(copy.is_some());
         println!("{}: {} talks cut, {added} waits", p.name, p.gone.len());
+        if p.name.ends_with(".110") {
+            continue;
+        }
         if p.row.cut.is_some() {
             npc = (npc.0 + p.gone.len(), npc.1 + added, npc.2 + 1);
-        } else if !p.name.ends_with(".110") {
+        } else {
             (cut, waits, flows) = (cut + p.gone.len(), waits + added, flows + 1);
         }
     }
     println!("{cut} talks cut and {waits} waits added in {flows} flows, {npc:?} at characters");
-    assert_eq!((flows, npc.0, npc.2), (35, 94, 16));
+    assert_eq!((flows, npc.0, npc.2), (35, 166, 33));
 }
 
 #[test]
@@ -157,10 +195,49 @@ fn feat_every_route_through_a_give_says_the_line_once() {
     for p in pairs(&mut rf) {
         let line: BS<u16> = said(&p.now);
         assert_eq!(line.len(), p.row.lines().count(), "{}", p.name);
-        let e: Ends = ends(&p.now, &line, &gives(&p.name, &p.now));
-        let given: BS<u8> = e.iter().filter(|(_, g)| *g).map(|(n, _)| *n).collect();
-        assert_eq!(given, BS::from([1]), "{}: {e:?}", p.name);
+        says_once(&p.name, &p.now, "alone");
+        if p.row.cut.is_some() {
+            let now: Flow = if p.name == SKULL { paid(&p.now) } else { p.now };
+            let e: Ends = ends(&now, &line, &gives(&p.name, &now));
+            assert!(e.iter().all(|(n, given)| *given || *n == 0), "{}: {e:?}", p.name);
+        }
     }
+}
+
+#[test]
+fn feat_the_checks_left_alone_have_no_talk_tied_to_their_give() {
+    let Some(mut rf) = game() else {
+        return;
+    };
+    for (flow, own) in BARE {
+        let f: Flow = read(&mut rf, flow).flows.remove(0);
+        assert_eq!(tied(&f, &at(&f, own)), BS::new(), "{flow}");
+    }
+}
+
+#[test]
+fn feat_a_line_that_asks_for_an_ammo_bag_is_still_shortened() {
+    let Some(mut rf) = game() else {
+        return;
+    };
+    let ask: Bags = &["Item_BombBag_Medium", "Item_BombBag_Large"];
+    let mut asked: BS<&str> = BS::new();
+    for r in rows() {
+        for e in ENTRIES.iter().filter(|e| matches!(e.ammo, AmmoMode::Flow(fs) if fs.contains(&r.flow))) {
+            let forks: Vec<Fork> = e.lines.iter().map(|l| Fork { file: e.file, key: l.key, asks: vec![ask, ask] }).collect();
+            let mut b: Bf = read(&mut rf, r.flow);
+            crate::prize_text::ammo::patch(&mut b, &forks.iter().collect::<Vec<&Fork>>()).unwrap();
+            let hit: bool = r.named().any(|n| matches!(b.flows[0].events.iter().find(|x| x.name == n).unwrap().kind, Kind::Switch { .. }));
+            patch(&mut b, r).unwrap();
+            b.write_checked().unwrap();
+            says_once(r.flow, &b.flows[0], "with a bag question");
+            if hit {
+                asked.insert(r.flow);
+            }
+        }
+    }
+    println!("bag questions replaced in {asked:?}");
+    assert!(asked.contains("Npc_Hylia_020_Shop_Child"));
 }
 
 fn paid(f: &Flow) -> Flow {
@@ -183,13 +260,8 @@ fn feat_at_characters_talk_goes_only_when_every_route_through_it_gives() {
     for p in pairs(&mut rf).into_iter().filter(|p| p.row.cut.is_some()) {
         let g: BS<u16> = gives(&p.name, &p.was);
         let was: Flow = if p.name == SKULL { paid(&p.was) } else { p.was.clone() };
-        for i in (0..u16::try_from(was.events.len()).unwrap()).filter(|i| plain(&was, &was.events[usize::from(*i)])) {
-            let n: &str = &was.events[usize::from(i)].name;
-            let e: Ends = ends(&was, &BS::from([i]), &g).into_iter().filter(|(n, _)| *n > 0).collect();
-            let tied: bool = !e.is_empty() && e.iter().all(|(_, given)| *given);
-            let cut: bool = p.gone.contains(&i) || (p.row.after.is_none() && p.row.lines().any(|l| l == n));
-            assert_eq!(cut, tied, "{} {n}", p.name);
-        }
+        let lines: BS<u16> = if p.row.after.is_none() { at(&was, &p.row.lines().collect::<Vec<&str>>()) } else { BS::new() };
+        assert_eq!(&p.gone | &lines, tied(&was, &g), "{}", p.name);
     }
 }
 
@@ -199,12 +271,12 @@ fn feat_the_character_lines_compose_with_the_item_edits_and_speech_cuts() {
         return;
     };
     let d: crate::flow_locations::Data = crate::flow_locations::Data::load().unwrap();
-    let cuts: std::collections::BTreeMap<String, Vec<Op>> = cut_ops().unwrap();
+    let cuts: BM<String, Vec<Op>> = cut_ops().unwrap();
     let (mut edited, mut shortened): (usize, usize) = (0, 0);
     for r in &NPCS {
         let file: String = format!("{}.bfevfl", r.flow);
         let raw: Vec<u8> = rf.read_zs(&format!("Event/EventFlow/{file}.zs")).unwrap();
-        for l in d.locs.iter().filter(|l| l.edits.iter().any(|e| e.file == file)) {
+        for l in d.locs.iter().filter(|l| l.edits.iter().any(|e| e.file == file) || (r.flow == MEDIGORON_SHOP && l.name == MEDIGORON)) {
             for with in [false, true] {
                 let mut ops: Vec<Op> = if with { cuts.get(&file).cloned().unwrap_or_default() } else { Vec::new() };
                 shortened += usize::from(!ops.is_empty());
@@ -214,14 +286,12 @@ fn feat_the_character_lines_compose_with_the_item_edits_and_speech_cuts() {
                 let mut b: Bf = edit_flow(&raw, &[], &ops).unwrap();
                 patch(&mut b, r).unwrap();
                 b.write_checked().unwrap();
-                let f: &Flow = &b.flows[0];
-                let given: BS<u8> = ends(f, &said(f), &gives(r.flow, f)).into_iter().filter(|(_, g)| *g).map(|(n, _)| n).collect();
-                assert_eq!(given, BS::from([1]), "{} {with}", l.name);
+                says_once(r.flow, &b.flows[0], &format!("{} {with}", l.name));
             }
         }
     }
     println!("{edited} item edits and {shortened} speech cuts composed");
-    assert!(edited > 0 && shortened == 3);
+    assert_eq!((edited, shortened), (24, 7));
 }
 
 #[test]
@@ -240,9 +310,7 @@ fn feat_a_progressive_item_still_gets_the_line_once() {
             }
             patch(&mut b, r).unwrap();
             b.write_checked().unwrap();
-            let f: &Flow = &b.flows[0];
-            let given: BS<u8> = ends(f, &said(f), &gives(r.flow, f)).into_iter().filter(|(_, g)| *g).map(|(n, _)| n).collect();
-            assert_eq!(given, BS::from([1]), "{} {}", r.flow, e.event);
+            says_once(r.flow, &b.flows[0], &e.event);
             wrapped.insert(r.flow);
         }
     }
@@ -274,7 +342,7 @@ fn feat_only_talk_tied_to_a_give_goes_and_later_visits_keep_theirs() {
         assert!(p.gone.is_disjoint(&again), "{}", p.name);
         for i in (0..u16::try_from(p.was.events.len()).unwrap()).filter(|i| plain(&p.was, &p.was.events[usize::from(*i)])) {
             let tied: bool = ends(&p.was, &BS::from([i]), &g).iter().any(|(n, given)| *n > 0 && *given);
-            let cut: bool = p.gone.contains(&i) || p.was.events[usize::from(i)].name == p.row.line;
+            let cut: bool = p.gone.contains(&i) || p.row.lines().any(|l| l == p.was.events[usize::from(i)].name);
             assert!(cut == tied || met.contains(&i) || again.contains(&i), "{} {}: cut {cut}, tied {tied}", p.name, p.was.events[usize::from(i)].name);
         }
     }
@@ -344,8 +412,7 @@ fn feat_the_line_and_the_skips_are_staged_together_on_the_story_cuts() {
         }
         for r in rows().filter(|r| !cuts && r.flow != NOCTURNE) {
             let f: Flow = unpack(&mut rf, outs.iter().find(|o| o.path == format!("Event/EventFlow/{}.bfevfl.zs", r.flow)).unwrap());
-            let e: Ends = ends(&f, &said(&f), &gives(r.flow, &f));
-            assert!(e.iter().all(|(n, given)| !given || *n == 1), "{}: {e:?}", r.flow);
+            says_once(r.flow, &f, "with the skips");
         }
     }
 }

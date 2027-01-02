@@ -16,7 +16,7 @@ pub const SHORT: &str = "10 rupees";
 pub const SHORT_SHOWN: &str = "5 rupees";
 pub const SHOWN: [&str; 1] = [crate::flow_extra::frogs::BUG];
 const MARK: &str = "_OOTRR_Short";
-const EVENT: &str = "OOTRR_PrizeBag";
+pub const EVENT: &str = "OOTRR_PrizeBag";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fork {

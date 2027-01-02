@@ -15,6 +15,7 @@ use crate::cutscene_skips::facts::{every, reach};
 use crate::error::{Error, Res};
 use crate::flow_extra::potion_line::put_line;
 use crate::flow_ops::{act, action_of, chain, flag, item, next_of, NONE};
+use crate::prize_text::ammo::EVENT;
 use crate::romfs::Romfs;
 use crate::shelf::hook::retarget;
 use crate::staging::Out;
@@ -67,6 +68,19 @@ fn named(f: &Flow, n: &str) -> Res<u16> {
     idx(f.events.iter().position(|e| e.name == n).ok_or_else(|| wrong(f, &format!("has no {n}, the game files differ")))?)
 }
 
+fn unasked(f: &mut Flow, n: &str) -> Res<()> {
+    let at: usize = usize::from(named(f, n)?);
+    let mut k: Kind = f.events[at].kind.clone();
+    while let Kind::Switch { cases, .. } = &k {
+        let Some(e) = cases.first().and_then(|c| f.events.get(usize::from(c.ev))).filter(|e| e.name.starts_with(EVENT)) else {
+            break;
+        };
+        k = e.kind.clone();
+    }
+    f.events[at].kind = k;
+    Ok(())
+}
+
 fn spoken(f: &Flow, n: &str) -> Res<u16> {
     let i: u16 = named(f, n)?;
     if plain(f, &f.events[usize::from(i)]) {
@@ -98,6 +112,9 @@ fn patch(b: &mut Bf, r: &Row) -> Res<usize> {
     let f: &mut Flow = b.flows.first_mut().ok_or(Error::Format("shorten dialog: the file holds no flow"))?;
     if f.events.iter().any(|e| e.name.starts_with(TAG)) {
         return Err(wrong(f, "is already shortened"));
+    }
+    for n in r.named() {
+        unasked(f, n)?;
     }
     let mut gone: BS<u16> = talks(f, r)?;
     let mut lines: Vec<u16> = Vec::new();

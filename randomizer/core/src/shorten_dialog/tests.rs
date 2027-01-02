@@ -1,12 +1,12 @@
-use std::collections::BTreeSet as BS;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
-use super::rows::{Row, NPCS, ROWS, SILENT, TWINS};
+use super::rows::{rows, Row, NPCS, ROWS, SILENT, TWINS};
 use super::routes::{ends, spins};
 use super::{id, patch, TAG};
 use crate::bfevfl::{Actor, Bf, Case, Cont, Entry, Event, Flow, Kind, Val};
 use crate::flow_ops::{flag, item, next_of, NONE};
 
-const LINE: Row = Row { flow: "F", line: "Line", more: &[], within: &[], cut: None, after: None };
+const LINE: Row = Row { flow: "F", line: Some("Line"), more: &[], within: &[], cut: None, after: None };
 
 fn talk(name: &str, next: u16, choice: i32) -> Event {
     let items: Vec<(String, Val)> = vec![item("MessageId", Val::Str(format!("Old:{name}"))), item("ChoiceNumber", Val::Int(choice)), item("IsCloseDialog", flag(false)), item("EndDialogOption", Val::Int(3)), item("IsWaitEnd", flag(true))];
@@ -96,19 +96,51 @@ fn feat_every_way_out_of_a_split_give_gets_the_copied_line() {
 }
 
 #[test]
-fn feat_the_npc_table_covers_28_checks_in_16_flows() {
+fn feat_every_check_is_shortened_or_known_to_have_nothing_to_cut() {
     let d: crate::flow_locations::Data = crate::flow_locations::Data::load().unwrap();
-    let other: [&str; 2] = ["ZR Frogs Bug Game", "DMT Trade Broken Sword"];
+    let bare: [&str; 4] = ["ZR Frogs Bug Game", "Market Bombchu Bowling First Prize", "Market Bombchu Bowling Second Prize", "Market Bombchu Bowling Bombchus"];
     let flows: Vec<&str> = NPCS.iter().map(|r| r.flow).collect();
     assert!(flows.iter().all(|f| !ROWS.iter().any(|r| r.flow == *f)));
-    assert_eq!(flows.iter().collect::<BS<&&str>>().len(), 16);
-    let got: BS<&str> = d.locs.iter().filter(|l| l.edits.iter().any(|e| flows.contains(&e.file.trim_end_matches(".bfevfl")))).map(|l| l.name.as_str()).filter(|n| !other.contains(n)).collect();
-    assert_eq!(got.len(), 28, "{got:?}");
+    assert_eq!(flows.iter().collect::<BS<&&str>>().len(), NPCS.len());
+    let mut n: BM<&str, usize> = BM::new();
+    for l in &d.locs {
+        let held = |all: &[&str]| -> bool { l.edits.iter().any(|e| all.contains(&e.file.trim_end_matches(".bfevfl"))) };
+        let what: &str = if l.cat == "scrub_menu" {
+            "menu scrub"
+        } else if l.cat == "cow" {
+            "cow"
+        } else if l.edits.is_empty() {
+            "no flow"
+        } else if bare.contains(&l.name.as_str()) {
+            "bare"
+        } else if held(&SILENT) {
+            "silent"
+        } else if held(&ROWS.each_ref().map(|r| r.flow)) {
+            "cutscene"
+        } else if held(&flows) || l.name == crate::flow_extra::MEDIGORON {
+            "character"
+        } else {
+            panic!("{}", l.name)
+        };
+        *n.entry(what).or_default() += 1;
+    }
+    assert_eq!(n, BM::from([("bare", 4), ("character", 54), ("cow", 8), ("cutscene", 35), ("menu scrub", 10), ("no flow", 3), ("silent", 2)]));
+}
+
+#[test]
+fn feat_a_sale_loses_its_talk_and_gets_no_line() {
+    let row: Row = Row { line: None, cut: Some(&["Thanks"]), ..LINE };
+    let give: Event = other("Give", Kind::Action { next: 1, actor: 0, act: 1, params: None });
+    let mut b: Bf = file(vec![give, talk("Thanks", 2, 0), talk("Bye", NONE, 0)], &[("Start", 0)]);
+    assert_eq!(patch(&mut b, &row).unwrap(), 1);
+    let f: &Flow = &b.flows[0];
+    assert_eq!((next_of(&f.events[0].kind), f.events.len()), (Some(2), 3));
+    assert!(f.events.iter().all(|e| !e.name.starts_with(TAG)));
 }
 
 #[test]
 fn feat_a_flow_that_differs_is_refused() {
-    let gone: Row = Row { line: "Nope", ..LINE };
+    let gone: Row = Row { line: Some("Nope"), ..LINE };
     let part: Row = Row { within: &["Nope"], ..LINE };
     let cut: Row = Row { cut: Some(&["Ask"]), ..LINE };
     let after: Row = Row { cut: Some(&[]), after: Some("A"), ..LINE };
@@ -151,7 +183,7 @@ fn feat_the_table_names_every_cutscene_check_once() {
         .collect();
     let mut got: Vec<&str> = ROWS.iter().map(|r| r.flow).collect();
     assert!(got.windows(2).all(|w| w[0] < w[1]));
-    assert!(TWINS.iter().all(|t| got.contains(t)));
+    assert!(TWINS.iter().all(|t| rows().any(|r| r.flow == *t)));
     got.extend(SILENT);
     assert_eq!(got.len(), 37);
     assert_eq!(got.into_iter().map(str::to_string).collect::<BS<String>>(), want);
