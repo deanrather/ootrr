@@ -1,6 +1,7 @@
 use std::collections::BTreeMap as BM;
 use std::path::Path as P;
 
+use crate::ap::watch::MAIN;
 use crate::byml::{Byml, Node};
 use crate::compass_tracker::logic::CompiledLogic;
 use crate::error::{Error as E, Res};
@@ -53,7 +54,7 @@ pub fn patch_heap_def(raw: &[u8], map_bytes: usize) -> Res<Vec<u8>> {
 }
 
 pub fn sources() -> Vec<String> {
-    [HEAP_DEF, NODE_DEFS, MAP_AINB, hud::BLARC_PATH, hud::BNTX_PATH, crate::chest_slot::LIST, pins::MAP_PARAM].map(str::to_string).to_vec()
+    [HEAP_DEF, NODE_DEFS, MAP_AINB, MAIN, hud::BLARC_PATH, hud::BNTX_PATH, crate::chest_slot::LIST, pins::MAP_PARAM].map(str::to_string).to_vec()
 }
 
 pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, d: &Data, seed: &Sf, p: &Sp, areas: &BM<&'static str, Vec<TrackedCheck>>) -> Res<()> {
@@ -66,14 +67,20 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, d: &Data, seed: &Sf,
     marks.stage(rf, work, outs)?;
     edit_zs(rf, work, outs, hud::BLARC_PATH, layout::patch_blarc)?;
     edit_staged(rf, outs, work, MAP_AINB, false, |raw: &[u8]| menu::patch(raw, &logic, &hides))?;
-    let map_bytes: usize = outs.iter().find(|o| o.path == MAP_AINB).map(|o| o.new).ok_or(E::Format("compass tracker: the map graph was not staged"))?;
-    edit_zs(rf, work, outs, HEAP_DEF, |raw: &[u8]| patch_heap_def(raw, map_bytes))
+    let live: BM<&str, Vec<&pins::Pin>> = marks.live();
+    if !live.is_empty() {
+        edit_staged(rf, outs, work, MAIN, false, |raw: &[u8]| pins::live::patch(raw, &live))?;
+    }
+    let graphs: usize = outs.iter().filter(|o| [MAP_AINB, MAIN].contains(&o.path.as_str())).map(|o| o.new).sum();
+    edit_zs(rf, work, outs, HEAP_DEF, |raw: &[u8]| patch_heap_def(raw, graphs))
 }
 
 pub fn budget(t: &mut Rst) -> Res<()> {
-    let now: u32 = t.get(MAP_AINB).ok_or(E::Format("compass tracker: the map graph has no size entry"))?;
-    let room: u32 = now.checked_add(MAP_ROOM).ok_or(E::Format("compass tracker: the map graph is too large"))?;
-    t.set_size(MAP_AINB, room)?;
+    for path in [MAP_AINB, MAIN] {
+        let now: u32 = t.get(path).ok_or_else(|| E::Msg(format!("compass tracker: {path} has no size entry")))?;
+        let room: u32 = now.checked_add(MAP_ROOM).ok_or_else(|| E::Msg(format!("compass tracker: {path} is too large")))?;
+        t.set_size(path, room)?;
+    }
     Ok(())
 }
 

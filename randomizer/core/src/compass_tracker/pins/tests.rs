@@ -228,7 +228,54 @@ fn feat_real_romfs_the_pin_files_read_back_and_every_pin_reaches_its_flag() {
         assert_ne!(before[b.off..b.off + b.size], before[a.off..a.off + a.size], "{to}");
         same[b.off..b.off + b.size].copy_from_slice(&before[b.off..b.off + b.size]);
     }
-    assert!(same == before, "another picture than the five icons changed");
+    for (name, _, _) in icons::OPENED {
+        let t: &Tex = bntx::find(&ts, name).unwrap();
+        same[t.off..t.off + t.size].copy_from_slice(&before[t.off..t.off + t.size]);
+    }
+    assert!(same == before, "another picture than the seven icons changed");
+}
+
+#[test]
+fn bug_real_romfs_an_opened_chest_leaves_no_icon_even_when_no_other_check_has_a_pin() {
+    let Some(mut rf) = romfs() else { return };
+    let was: Vec<u8> = rf.read_zs(hud::BNTX_PATH).unwrap();
+    let ts: Vec<Tex> = bntx::parse(&was).unwrap();
+    let mut outs: Vec<Out> = Vec::new();
+    Plan::default().stage(&mut rf, &PB::from("no work folder"), &mut outs).unwrap();
+    assert_eq!(outs.iter().map(|o| o.path.as_str()).collect::<Vec<&str>>(), [hud::BNTX_PATH]);
+    let now: Vec<u8> = rf.zs.decompress(&outs[0].z).unwrap();
+    let mut again: Vec<u8> = now.clone();
+    icons::clear(&mut again).unwrap();
+    assert!(again == now, "a second pass changed the icons");
+    assert_eq!(bntx::parse(&now).unwrap(), ts);
+    let [icon, shade]: [&Tex; 2] = icons::OPENED.map(|x| bntx::find(&ts, x.0).unwrap());
+    assert_eq!([(icon.w, icon.h, icon.size), (shade.w, shade.h, shade.size)], [(128, 128, 0x4000), (128, 128, 0x2000)]);
+    let alpha = |raw: &[u8]| -> usize {
+        let (im, bad): (crate::tex::image::Img, usize) = bntx::decode(raw, icon).unwrap();
+        assert_eq!(bad, 0);
+        im.px.chunks_exact(4).filter(|p| p[3] != 0).count()
+    };
+    assert!(alpha(&was) > 1000);
+    assert_eq!(alpha(&now), 0);
+    assert!(was[icon.off..icon.off + icon.size].chunks_exact(16).any(|b| b == icons::CLEAR_ASTC), "the game has no such clear block in this icon");
+    assert_eq!(shade.comp, [1, 1, 1, 2], "the shadow is not read as alpha");
+    let mut px: [[u8; 4]; 16] = [[9; 4]; 16];
+    assert!(crate::tex::bcn::decode_bc4(&icons::CLEAR_BC4, &mut px) && px.iter().all(|p| p[0] == 0));
+    assert!(now[shade.off..shade.off + shade.size].iter().all(|b| *b == 0));
+    let mut same: Vec<u8> = now.clone();
+    for t in [icon, shade] {
+        same[t.off..t.off + t.size].copy_from_slice(&was[t.off..t.off + t.size]);
+    }
+    assert!(same == was, "another picture than the opened chest changed");
+}
+
+#[test]
+fn feat_real_romfs_only_dungeon_floors_and_the_desert_colossus_list_chest_pins() {
+    let Some(mut rf) = romfs() else { return };
+    let y: Byml = rf.read_byml(MAP_PARAM).unwrap();
+    let out: Vec<&str> = maps(&y).unwrap().iter().filter(|(_, m)| !rows(m, table::CHEST).is_empty()).map(|(k, _)| k.as_str()).collect();
+    assert_eq!(out, ["DesertColossus_Adult", "DesertColossus_Child"]);
+    assert!(maps(&y).unwrap().iter().all(|(_, m)| rows(m, FLOOR).is_empty() || rows(m, table::CHEST).is_empty()));
 }
 
 fn files(p: &P, out: &mut BM<String, PB>) {
@@ -257,7 +304,7 @@ fn feat_real_romfs_a_build_without_gold_compasses_keeps_the_map_table_and_the_ic
     if let Some(z) = pics {
         let (now, was): (Vec<u8>, Vec<u8>) = (rf.zs.decompress(&z).unwrap(), rf.read_zs(hud::BNTX_PATH).unwrap());
         let ts: Vec<Tex> = bntx::parse(&was).unwrap();
-        for (_, to) in icons::SWAPS {
+        for to in icons::SWAPS.map(|x| x.1).into_iter().chain(icons::OPENED.map(|x| x.0)) {
             let b: &Tex = bntx::find(&ts, to).unwrap();
             assert!(now[b.off..b.off + b.size] == was[b.off..b.off + b.size], "{to}");
         }

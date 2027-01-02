@@ -20,6 +20,7 @@ use crate::world::World;
 
 pub mod flags;
 pub mod icons;
+pub mod live;
 pub mod places;
 pub mod table;
 
@@ -140,9 +141,18 @@ impl Plan {
         self.pins.iter().filter(move |p| ins.contains(&p.id) || (out.contains(&p.id) && flags::formula(p).is_none()))
     }
 
+    pub fn live(&self) -> BM<&str, Vec<&Pin>> {
+        let by_id: BM<usize, &Pin> = self.pins.iter().map(|p| (p.id, p)).collect();
+        let mut out: BM<&str, Vec<&Pin>> = BM::new();
+        for s in self.spots.iter().filter(|s| s.floor.is_some()) {
+            out.entry(s.map.as_str()).or_default().extend(by_id.get(&s.pin).copied());
+        }
+        out
+    }
+
     pub fn stage(&self, rf: &mut Romfs, work: &P, outs: &mut Vec<Out>) -> Res<()> {
         if self.spots.is_empty() {
-            return Ok(());
+            return hud::stage_with(rf, work, outs, icons::clear);
         }
         let doors: Vec<u64> = table::door_ids(&rf.read_byml(MAP_PARAM)?)?;
         edit_zs(rf, work, outs, MAP_PARAM, |raw: &[u8]| table::patch(raw, self))?;

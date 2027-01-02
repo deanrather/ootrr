@@ -35,7 +35,7 @@ const S32_LINKS: usize = 5;
 const HIDES_PER_NODE: usize = 200;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Sig {
+pub(super) enum Sig {
     Is(bool),
     At(usize),
 }
@@ -46,8 +46,8 @@ enum Op {
     Or,
 }
 
-struct Net {
-    a: Ainb,
+pub(super) struct Net {
+    pub(super) a: Ainb,
     visits: Option<usize>,
     reads: HM<(&'static str, String), usize>,
     less: HM<(String, i32), usize>,
@@ -80,7 +80,7 @@ fn hand_back(a: &mut Ainb, reader: usize, out: &str) -> Res<()> {
 }
 
 impl Net {
-    fn new(a: Ainb) -> Net {
+    pub(super) fn new(a: Ainb) -> Net {
         let live = |i: usize| a.prop_bool(i, "OutputOnlyOnEnter") == Some(false);
         let visits: Option<usize> = a.find_els(STRUCT_NODE).into_iter().find(|&i| live(i) && a.in_str(i, "GameDataFullName") == Some(VISIT));
         let mut reads: HM<(&'static str, String), usize> = HM::new();
@@ -95,11 +95,11 @@ impl Net {
         Net { a, visits, reads, less: HM::new(), joins: HM::new(), nots: HM::new(), levels: HM::new() }
     }
 
-    fn seed(&self) -> String {
+    pub(super) fn seed(&self) -> String {
         format!("ootrr-compass#{}", self.a.els.len())
     }
 
-    fn add(&mut self, s: &Spec) -> Res<usize> {
+    pub(super) fn add(&mut self, s: &Spec) -> Res<usize> {
         if self.a.els.len() >= i16::MAX as usize {
             return Err(E::Format("compass tracker: the map graph has too many nodes to link"));
         }
@@ -270,7 +270,7 @@ impl Net {
         Ok([self.join(Op::And, unlocked, ready)?, self.join(Op::And, unlocked, locked)?, self.join(Op::And, unlocked, done)?])
     }
 
-    fn banc(&mut self) -> Res<usize> {
+    pub(super) fn banc(&mut self) -> Res<usize> {
         let (seed, full): (String, Vec<u8>) = (self.seed(), str_val(&mut self.a, BANC));
         let get: usize = self.add(&Spec::query(TEXT_NODE, &seed).constant(S32, "GameDataIndex", none()).idle(BOOL, "IsDirect", on(false)).constant(STR, "GameDataFullName", full).out(STR, "Value"))?;
         let seed: String = self.seed();
@@ -279,7 +279,7 @@ impl Net {
         Ok(hash)
     }
 
-    fn inside(&mut self, banc: usize, scene: &str) -> Res<Sig> {
+    pub(super) fn inside(&mut self, banc: usize, scene: &str) -> Res<Sig> {
         let (seed, name): (String, Vec<u8>) = (self.seed(), str_val(&mut self.a, scene));
         let want: usize = self.add(&hash_spec(&seed).constant(STR, "String", name).out_ptr("MurMur3Hash", HASH_CLASS))?;
         let seed: String = self.seed();
@@ -300,7 +300,7 @@ impl Net {
         self.add(&Spec::node(SET_FLAG, &seed).prop(BOOL, "ExecuteEveryFrame", on(false)).idle(S32, "GameDataIndex", none()).constant(BOOL, "Value", on(v)).constant(STR, "GameDataFullName", full))
     }
 
-    fn hide(&mut self, pin: &Pin) -> Res<usize> {
+    pub(super) fn hide(&mut self, pin: &Pin) -> Res<usize> {
         let got: Sig = self.collected(&pin.flag)?;
         let mut need: Vec<Sig> = vec![self.flag(&pin.compass)?, self.not(got)?];
         for s in &pin.souls {
@@ -316,7 +316,7 @@ impl Net {
         add_gate(&mut self.a, &seed, input, yes, no)
     }
 
-    fn together(&mut self, kids: &[usize]) -> Res<usize> {
+    pub(super) fn together(&mut self, kids: &[usize]) -> Res<usize> {
         let seed: String = self.seed();
         let all: Spec = Spec::composite(SIMULTANEOUS, &seed).prop(S32, "EndPolicy", vec![0; 4]).prop(S32, "ResultPolicy", vec![0; 4]);
         self.add(&kids.iter().fold(all, |s, k| s.kid(*k, "")))
@@ -401,13 +401,14 @@ pub fn patch(raw: &[u8], logic: &Cl, hides: &[&Pin]) -> Res<Vec<u8>> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::collections::BTreeMap as BM;
     use std::path::PathBuf as PB;
 
     use super::*;
     use crate::ainb::audit;
     use crate::ainb::build::Slot;
+    use crate::ap::watch::MAIN;
     use crate::byml::{Byml, Node};
     use crate::compass_tracker::logic::tests::{l1, real, spread, widest, Real, Save, CHILD};
     use crate::compass_tracker::logic::Dag;
@@ -420,13 +421,13 @@ mod tests {
     use crate::staging::{grow_out, Out};
 
     #[derive(Default)]
-    struct State {
-        save: Save,
+    pub(crate) struct State {
+        pub(crate) save: Save,
         seen: BS<String>,
-        scene: String,
+        pub(crate) scene: String,
     }
 
-    fn romfs() -> Option<Romfs> {
+    pub(crate) fn romfs() -> Option<Romfs> {
         let p: PB = ootrr_game::test_romfs::path();
         if !p.join("Pack/ZsDic.pack.zs").is_file() {
             eprintln!("skipped: no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
@@ -471,11 +472,11 @@ mod tests {
         crate::map_tracker::menu::patch(raw, &pins).unwrap()
     }
 
-    fn slot<'a>(a: &'a Ainb, i: usize, name: &str) -> Slot<'a> {
+    pub(crate) fn slot<'a>(a: &'a Ainb, i: usize, name: &str) -> Slot<'a> {
         a.slots(i).into_iter().nth(1).unwrap().into_iter().find(|s| s.name == name).unwrap()
     }
 
-    fn src(a: &Ainb, i: usize, name: &str) -> usize {
+    pub(crate) fn src(a: &Ainb, i: usize, name: &str) -> usize {
         usize::try_from(slot(a, i, name).src).unwrap()
     }
 
@@ -488,7 +489,7 @@ mod tests {
         a.in_str(i, "String").unwrap().to_string()
     }
 
-    fn value(a: &Ainb, i: usize, st: &State, memo: &mut BM<usize, bool>) -> bool {
+    pub(crate) fn value(a: &Ainb, i: usize, st: &State, memo: &mut BM<usize, bool>) -> bool {
         if let Some(v) = memo.get(&i) {
             return *v;
         }
@@ -561,7 +562,7 @@ mod tests {
         (out, tally)
     }
 
-    fn roll(l: &Cl, r: &mut Rng) -> State {
+    pub(crate) fn roll(l: &Cl, r: &mut Rng) -> State {
         let mut st: State = State { scene: "HyruleField".to_string(), ..State::default() };
         if r.below(4) > 0 {
             st.scene = MAP_DUNGEONS[r.below(10) as usize].to_string();
@@ -839,7 +840,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_real_romfs_the_stage_edits_six_listed_files_and_leaves_room_for_the_graph() {
+    fn feat_real_romfs_the_stage_edits_seven_listed_files_and_leaves_room_for_both_graphs() {
         let Some(mut rf) = romfs() else { return };
         let work: PB = PB::from("no work folder");
         let mut outs: Vec<Out> = Vec::new();
@@ -847,19 +848,23 @@ mod tests {
         let pins: crate::compass_tracker::pins::Plan = crate::compass_tracker::pins::Plan::new(&mut rf, &r.d, &r.seed, &r.pr.p, &r.areas).unwrap();
         crate::compass_tracker::stage(&mut rf, &work, &mut outs, &r.d, &r.seed, &r.pr.p, &r.areas).unwrap();
         let paths: BS<&str> = outs.iter().map(|o| o.path.as_str()).collect();
-        assert_eq!(paths, BS::from([crate::flair::hud::BNTX_PATH, crate::flair::hud::BLARC_PATH, crate::compass_tracker::HEAP_DEF, MAP_AINB, crate::compass_tracker::pins::MAP_PARAM, crate::chest_slot::LIST]));
+        assert_eq!(paths, BS::from([crate::flair::hud::BNTX_PATH, crate::flair::hud::BLARC_PATH, crate::compass_tracker::HEAP_DEF, MAP_AINB, MAIN, crate::compass_tracker::pins::MAP_PARAM, crate::chest_slot::LIST]));
         let listed: Vec<String> = crate::required::list(&crate::slice::data::Data::load().unwrap());
         let read: Vec<String> = paths.iter().map(|p| p.to_string()).chain(crate::compass_gold::sources()).collect();
         assert!(read.iter().all(|p| listed.contains(p)), "{read:?}");
         let mut t: Rst = rsizetable::load(&mut rf).unwrap();
-        let was: u32 = t.get(MAP_AINB).unwrap();
-        let o: &Out = outs.iter().find(|o| o.path == MAP_AINB).unwrap();
-        grow_out(&mut rf, &mut t, o).unwrap();
+        let [o, play]: [&Out; 2] = [MAP_AINB, MAIN].map(|p| outs.iter().find(|o| o.path == p).unwrap());
+        let was: [u32; 2] = [o, play].map(|x| t.get(&x.path).unwrap());
+        for x in [o, play] {
+            grow_out(&mut rf, &mut t, x).unwrap();
+        }
         crate::compass_tracker::budget(&mut t).unwrap();
-        let grown: u64 = rsizetable::align(o.new as u64) - rsizetable::align(o.old as u64);
-        let now: u32 = t.get(MAP_AINB).unwrap();
-        println!("COMPASS size entry {was} -> {now} for {} bytes", o.new);
-        assert!(u64::from(now) >= u64::from(was) + grown + 65536);
+        for (x, was) in [o, play].into_iter().zip(was) {
+            let grown: u64 = rsizetable::align(x.new as u64) - rsizetable::align(x.old as u64);
+            let now: u32 = t.get(&x.path).unwrap();
+            println!("COMPASS size entry of {} {was} -> {now} for {} bytes", x.path, x.new);
+            assert!(u64::from(now) >= u64::from(was) + grown + 65536);
+        }
         assert!(o.z == patch(&rf.read(MAP_AINB).unwrap(), &r.out, &pins.hides().collect::<Vec<&Pin>>()).unwrap(), "the build reads other logic than the seed was made with");
         let heap: &Out = outs.iter().find(|o| o.path == crate::compass_tracker::HEAP_DEF).unwrap();
         let sizes = |raw: &[u8]| -> Vec<i64> {
@@ -868,7 +873,7 @@ mod tests {
         };
         let (own, new): (Vec<i64>, Vec<i64>) = (sizes(&rf.read_zs(crate::compass_tracker::HEAP_DEF).unwrap()), sizes(&rf.zs.decompress(&heap.z).unwrap()));
         println!("COMPASS heaps {own:?} -> {new:?} KB");
-        assert!(own.iter().zip(&new).all(|(x, y)| (y - x) * 1024 >= 4 * o.new as i64 + (8 << 20)));
+        assert!(own.iter().zip(&new).all(|(x, y)| (y - x) * 1024 >= 4 * (o.new + play.new) as i64 + (8 << 20)));
     }
 
     #[test]
