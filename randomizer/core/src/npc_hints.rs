@@ -688,7 +688,7 @@ pub fn tales(d: &Data, seed: &SeedFile, o: &Opts, ganon_soul: bool, shown: &std:
         let (Op::Set(text) | Op::Append(text)): &Op = &es.iter().find(|e| e.file == *file && e.label == *label)?.op;
         let hint: Hint = Hint { item: reward(d, seed, s.loc, shown)?, place: place(d, seed, s.loc)?, family: None };
         let told: Told = Told::wanted(&item_at(d, seed, s.loc)?, hint, Some(s.loc));
-        Some(Tale { giver: s.giver, told, text: text.replace("$0 ", ""), lines: s.lines, done: Some(s.done) })
+        Some(Tale { giver: s.giver, told, text: text.replace(&format!("{HI}$0 rupees{LO}"), "rupees"), lines: s.lines, done: Some(s.done) })
     };
     let mut out: Vec<Tale> = GIVERS.iter().filter_map(tale).collect();
     if o.has(Kind::Altar) {

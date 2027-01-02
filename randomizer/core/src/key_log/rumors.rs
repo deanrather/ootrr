@@ -16,7 +16,7 @@ use crate::kaepora::{label, Link, OWL};
 use crate::logic_items::ItemId;
 use crate::msbt::{from_markup, to_markup, Tok};
 use crate::npc_hints::{fountain, visible, Tale, FAIRIES, FROG_INVITES, HI as RED, LO as OFF, PAGE, SKULL_KIDS};
-use crate::npc_hints::{ALTAR_FILE, BEARDED_ADULT_FILE, BEARDED_CHILD_FILE, DIARY_ADULT, DIARY_CHILD, FAIRY_FILE, FROG_FILE, SARIA_SCENE_FILE, SKULL_FILE, SON_FILE};
+use crate::npc_hints::{ALTAR_FILE, ALTAR_NAME, BEARDED_ADULT_FILE, BEARDED_CHILD_FILE, DIARY_ADULT, DIARY_CHILD, FAIRY_FILE, FROG_FILE, SARIA_SCENE_FILE, SKULL_FILE, SKULL_NAME, SON_FILE};
 use crate::slice::data::{Data, Item};
 use crate::world::{Placement, World};
 
@@ -352,6 +352,15 @@ fn owl_body(text: &str) -> Res<String> {
     told_body(&format!("{OWL_NAME} Gaebora"), text, WIDTH)
 }
 
+fn told_lead(who: &str) -> String {
+    match who {
+        ALTAR_NAME => "The Temple Altar reads:".to_string(),
+        "Dampé's Diary" => "Dampé's Diary reads:".to_string(),
+        SKULL_NAME => "The Skulltula family said:".to_string(),
+        _ => format!("{who} said:"),
+    }
+}
+
 fn told_body(who: &str, text: &str, width: usize) -> Res<String> {
     let text: String = only_colors(&text.replace(PAGE, "|"))?;
     let pages: Vec<&str> = text.split('|').collect();
@@ -360,7 +369,7 @@ fn told_body(who: &str, text: &str, width: usize) -> Res<String> {
     let told: &[&str] = pages.get(1..).filter(|p| !p.is_empty()).unwrap_or(&pages);
     let fits = |r: &Vec<String>| -> bool { r.len() <= room };
     let rows: Vec<String> = [rows_of(&pages), rows_of(told)].into_iter().find(fits).unwrap_or_else(|| rows_of(&told[..1]).into_iter().take(room).collect());
-    Ok(format!("{who} said:\n{}", keep_red(&rows)))
+    Ok(format!("{}\n{}", told_lead(who), keep_red(&rows)))
 }
 
 fn same_flow(file: &'static str) -> &'static str {
@@ -887,7 +896,7 @@ pub mod tests {
         assert_eq!((v.len(), lines.len()), (6, 6));
         for (c, (m, place)) in v.iter().zip(want) {
             assert_eq!((c.title.as_str(), c.any[0].unset[0].clone()), ("Hint: Temple Altar", format!("IsGet.Item_Medal_{m}")));
-            assert_eq!(c.body, format!("Temple Altar said:\n\"The {RED}{m} Medallion{OFF} rests in {RED}{place}{OFF}.\""));
+            assert_eq!(c.body, format!("The Temple Altar reads:\n\"The {RED}{m} Medallion{OFF} rests in {RED}{place}{OFF}.\""));
             assert!(bare(&c.heading).starts_with(&format!("Find the {m} Medallion")), "{}", c.heading);
         }
         assert!(lines.iter().all(|x| (x.flow, x.label.as_str()) == ("DoorOfTime", "TempleOfTime_000")));
@@ -975,10 +984,10 @@ pub mod tests {
             assert_eq!(c.any, [AnyOf { unset: vec![got], ..AnyOf::all(&active, &[&seen]) }]);
             assert!(c.kind == Ck::Single && c.quiet_done && !is_hint(c) && !is_owl(c));
             assert_eq!(c.heading, format!("Find {RED}{item}{OFF} in {RED}{place}{OFF}"));
-            assert!(c.body.starts_with(&format!("{who} said:\n\"")) && c.body.ends_with('"'), "{}", c.body);
+            assert!(c.body.starts_with(&format!("{}\n\"", told_lead(who))) && c.body.ends_with('"'), "{}", c.body);
             assert_eq!(lines.iter().filter(|x| x.seen == seen).count(), said, "{who}");
         }
-        assert_eq!(bare(&v[6].body), "Dampé's Diary said: \"Dug up a real treasure today, one that stretches out real long! Hid it away in Kokiri Forest for safekeeping. Nobody'll find it there. Heh heh!\"");
+        assert_eq!(bare(&v[6].body), "Dampé's Diary reads: \"Dug up a real treasure today, one that stretches out real long! Hid it away in Kokiri Forest for safekeeping. Nobody'll find it there. Heh heh!\"");
         assert_eq!(flags(&v), (1..=NPC_CARDS).map(|n| format!("OOTRR_NpcHintSeen_{n:02}")).collect::<Vec<String>>());
         assert_eq!(bare(&v[3].body), "Mido said: \"Not that someone like you could ever find the Kokiri Sword anyway. Everybody knows it's hidden in Kokiri Forest! ...Wait, forget I said that!\"");
     }
@@ -1010,7 +1019,7 @@ pub mod tests {
                 assert!(text.contains(place), "{text}");
                 let b: String = told_body(t.giver, &text, BODY_CHARS).unwrap();
                 assert_fits(&b, BODY_ROWS, BODY_CHARS);
-                assert_eq!(bare(&b), format!("{} said: \"{}\"", t.giver, bare(&text).replace('|', " ")));
+                assert_eq!(bare(&b), format!("{} \"{}\"", told_lead(t.giver), bare(&text).replace('|', " ")));
                 let mut told: Told = t.told.clone();
                 told.hint.place = place.to_string();
                 let h: String = heading(&told);

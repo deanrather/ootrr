@@ -29,8 +29,7 @@ const REGIONS: [Region; 5] = [
             ("Round up Anju's cuccos", "MiniGame_CatchCucco_IsCompleted"),
             ("Win at the Shooting Gallery", "MiniGame_HitTarget_Kakariko_Get_Quiver"),
             ("Find the prize on Dampé's tour", "GraveYard_DiggingHoleTour_Drop_HeartPiece"),
-            ("Win the first prize in Dampé's race", "IsTreasureBoxOpen.16041366920820397198"),
-            ("Win the second prize in Dampé's race", "UnderTheGrave_DampeRace_HeartGeted"),
+            ("Win Dampé's race", "IsTreasureBoxOpen.16041366920820397198"),
         ],
     ),
     (
@@ -144,6 +143,9 @@ mod tests {
                 lines.push(Line::Shown(format!("Zora's River Frogs: {} of 2", number_tag("OOTRR_Tally_MinigamesFrogs").unwrap())));
                 gates.extend([NEVER, ALWAYS]);
             }
+            if name == "Kakariko" {
+                gates.push(ALWAYS);
+            }
             assert_eq!(c.lines, lines, "{name}");
             assert!(games.iter().all(|(t, _)| t.chars().count() <= LINE_CHARS), "{name}");
             assert_eq!(c.gates(), gates, "{name}");
@@ -152,7 +154,7 @@ mod tests {
 
     #[test]
     fn feat_each_region_counts_its_prizes_over_the_box_and_the_frogs_have_their_own_count() {
-        for (skip, sizes) in [(false, [5, 5, 5, 5, 5]), (true, [5, 5, 4, 5, 5])] {
+        for (skip, sizes) in [(false, [5, 4, 5, 5, 5]), (true, [5, 4, 4, 5, 5])] {
             let v: Vec<Card> = made(skip);
             assert!(v[1..].iter().all(|c| c.tallies.is_empty()));
             let [regions @ .., frogs] = v[0].tallies.as_slice() else { panic!("no tallies") };
@@ -180,7 +182,7 @@ mod tests {
     #[test]
     fn feat_a_skipped_epona_race_leaves_only_ingos_race_out() {
         let (with, without): (Vec<Card>, Vec<Card>) = (made(false), made(true));
-        assert_eq!(without.iter().map(|c| c.lines.len()).collect::<Vec<usize>>(), [0, 5, 5, 4, 4, 5]);
+        assert_eq!(without.iter().map(|c| c.lines.len()).collect::<Vec<usize>>(), [0, 5, 4, 4, 4, 5]);
         let mut lines: Vec<Line> = with[3].lines.clone();
         assert_eq!(lines.remove(1), Line::Left { done: INGO.to_string(), text: "Beat Ingo in a horse race".to_string() });
         assert_eq!(without[3].lines, lines);
