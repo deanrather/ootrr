@@ -2,11 +2,17 @@
   "version": 2,
   "bgm_candidates": [
     "BGM_BottomOfTheWell",
-    "BGM_ShadowTemple",
-    "BGM_ForestTemple",
-    "BGM_SpiritTemple",
+    "BGM_Dungeon",
     "BGM_Common_Dungeon",
-    "BGM_GanonTower"
+    "BGM_FireTemple",
+    "BGM_ForestTemple",
+    "BGM_GanonTower",
+    "BGM_IceCavern",
+    "BGM_InsideGanonCastle",
+    "BGM_InsideJabuJabuBelly",
+    "BGM_InsideTheDekuTree",
+    "BGM_SpiritTemple",
+    "BGM_SacredForestMeadow"
   ],
   "default": {
     "storm": false,
