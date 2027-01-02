@@ -359,11 +359,12 @@ mod tests {
     const SHARED_LAND: &str = "AI/Enemy_Bubble_Blue_LandBattle.actionseq.root.ainb";
     const INVOKES: [&str; 2] = ["ExecuteBSAInvokeActionVerbWithArgs", "ExecuteBSASetActionVerb"];
     const BLUE_MOVES: &[&str] = &["FrostfireSpit", "FrostfireNova"];
+    const GREEN_MOVES: &[&str] = &["TwinRush", "TwinRushLongTell", "PhantomFeint", "PaleWard"];
     const WHITE_MOVES: &[&str] = &["PhantomBolt", "TwinRush"];
     const FAMILY: [(&str, &str, i32, &[&str]); 6] = [
         (RED_BASE, "JumpAttack", 114, &["MagmaSpit"]),
         (BLUE_BASE, "BasicAttack", 112, BLUE_MOVES),
-        (GREEN_BASE, "BasicAttack", 112, &["TwinRush"]),
+        (GREEN_BASE, "BasicAttack", 112, GREEN_MOVES),
         (WHITE_BASE, "BasicAttack", 112, WHITE_MOVES),
         (BLUE, "BasicAttack", 112, BLUE_MOVES),
         (WHITE, "BasicAttack", 112, WHITE_MOVES),
@@ -591,6 +592,47 @@ mod tests {
         }
     }
 
+    fn held_poses(a: &Ainb, command: &str) -> Vec<(String, f32)> {
+        a.params[a.cmd_root(command).unwrap()]
+            .group(2)
+            .iter()
+            .filter_map(|p| {
+                let kids: Vec<usize> = a.params[p.a as usize].group(2).iter().map(|k| k.a as usize).collect();
+                let &[timer, play] = kids.as_slice() else {
+                    return None;
+                };
+                (a.el_name(timer) == "ExecuteGenericCounter" && a.el_name(play) == AS_PLAY)
+                    .then(|| (a.prop_str(play, AS_CMD).unwrap().to_string(), a.prop_f32(timer, "BaseFrameTime").unwrap()))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn feat_green_bubble_keeps_twin_rush_and_wards_only_the_pale_ward_rush() {
+        let Some(mut rf) = game() else { return };
+        let r: Recipe = Layers::enhanced(true).resolve(&shipped(GREEN_BASE)).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(GREEN_BASE)).unwrap()).unwrap();
+        let ap: fa::Applied = fa::apply(&es, &r, &mut rf).unwrap();
+        let (action, _): (String, Vec<String>) = live_graphs(&ap.entries, GREEN_BASE);
+        let a: Ainb = Ainb::parse(&entry(&ap.entries, &action).data).unwrap();
+        let want: [(&str, &[(&str, f32)]); 3] = [
+            ("BasicAttack:TwinRush", &[("Attack_St", 24.0), ("Wait", 60.0)]),
+            ("BasicAttack:TwinRushLongTell", &[("Find", 45.0), ("Attack_St", 48.0), ("Wait", 90.0)]),
+            ("BasicAttack:PhantomFeint", &[("Miss_Lp", 54.0), ("Wait", 60.0)]),
+        ];
+        for (command, poses) in want {
+            let exact: Vec<(String, f32)> = poses.iter().map(|(c, f)| (c.to_string(), *f)).collect();
+            assert_eq!(held_poses(&a, command), exact, "{command}");
+        }
+        let shields: Vec<usize> = a.find_els("ExecuteInvincible").into_iter().filter(|&i| a.prop_str(i, "InvincibleFlagName") == Some("OotrrAttackWard")).collect();
+        let &[shield] = shields.as_slice() else { panic!("{shields:?}") };
+        assert!(runs_from(&a, a.cmd_root("BasicAttack:PaleWard").unwrap(), shield));
+        for command in ["BasicAttack", "BasicAttack:TwinRush", "BasicAttack:TwinRushLongTell", "BasicAttack:PhantomFeint"] {
+            assert!(!runs_from(&a, a.cmd_root(command).unwrap(), shield), "{command} is warded");
+        }
+        assert_eq!(ap.wards.len(), 1);
+    }
+
     #[test]
     fn feat_enhanced_bubbles_only_name_animations_the_bubbles_have() {
         let Some(mut rf) = game() else { return };
@@ -598,7 +640,7 @@ mod tests {
             let raw: Vec<u8> = rf.read_zs(asb).unwrap();
             for enemy in [RED_BASE, BLUE_BASE, GREEN_BASE, WHITE_BASE] {
                 for card in &shipped(enemy).enhanced {
-                    for key in ["charge_as", "tell_as", "gap_as", "recover_as"] {
+                    for key in ["charge_as", "tell_as", "lead_as", "gap_as", "recover_as"] {
                         let Some(clip) = card.get("values").and_then(|v| v.get(key)).and_then(crate::json::Json::as_str) else {
                             continue;
                         };

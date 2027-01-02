@@ -49,6 +49,40 @@
         "gap": 0,
         "recovery": 24
       }
+    },
+    {
+      "op": "behavior",
+      "id": "withered_late_ambush",
+      "name": "Hidden Ambush (Late Bite)",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "GetUp",
+        "variation": "LateAmbush",
+        "chance": 40,
+        "steps": ["GetUp", "BasicAttack"],
+        "gap": 48,
+        "gap_as": "Wait_Battle_Wither",
+        "recovery": 60,
+        "recover_as": "Wait_Battle_Wither",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "withered_double_ambush",
+      "name": "Hidden Ambush (Two Bites)",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "GetUp",
+        "variation": "DoubleAmbush",
+        "chance": 30,
+        "steps": ["GetUp", "BasicAttack", "BasicAttack"],
+        "gap": 24,
+        "gap_as": "Wait_Battle_Wither",
+        "recovery": 72,
+        "recover_as": "Wait_Battle_Wither",
+        "in_action_root": true
+      }
     }
   ]
 }

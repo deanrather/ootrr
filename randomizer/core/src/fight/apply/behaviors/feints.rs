@@ -2092,6 +2092,40 @@ mod tests {
     }
 
     #[test]
+    fn feat_dekubaba_withered_ambush_copies_wait_longer_and_keep_the_first_ambush() {
+        let Some(mut rf) = romfs() else { return };
+        let enemy: &str = "Enemy_Dekubaba_Withered";
+        let (es, ap): (Vec<Entry>, Applied) = apply_shipped(&mut rf, enemy);
+        let old: Ainb = Ainb::parse(&find_entry(&es, "AI/Enemy_Dekubaba_Withered.action.root.ainb").unwrap().data).unwrap();
+        let a: Ainb = own_graph(&ap, "AI/Enemy_Dekubaba_Withered_Ootrr.action.root.ainb");
+        let (rise, bite): (usize, usize) = (old.cmd_root("GetUp").unwrap(), old.cmd_root("BasicAttack").unwrap());
+        assert_eq!(a.cmd_root("BasicAttack"), Some(bite));
+        let kids = |i: usize| -> Vec<usize> { a.params[i].group(2).iter().map(|p| p.a as usize).collect() };
+        let frames = |command: &str| -> Vec<f32> { kids(a.cmd_root(command).unwrap()).into_iter().flat_map(&kids).filter_map(|i| a.prop_f32(i, "BaseFrameTime")).collect() };
+        let steps = |top: usize| -> Vec<usize> { kids(top).into_iter().filter(|&i| i == rise || i == bite).collect() };
+        for (command, want, held) in [
+            ("GetUp:LateAmbush", vec![rise, bite], vec![48.0f32, 60.0]),
+            ("GetUp:DoubleAmbush", vec![rise, bite, bite], vec![24.0, 24.0, 72.0]),
+        ] {
+            assert!(old.cmd_root(command).is_none(), "{command}");
+            assert_eq!(steps(a.cmd_root(command).unwrap()), want, "{command}");
+            assert_eq!(frames(command), held, "{command}");
+        }
+        let mut open: Vec<usize> = vec![a.cmd_root("GetUp").unwrap()];
+        let mut first: usize = 0;
+        while let Some(i) = open.pop() {
+            if a.el_type(i) == hook::SWITCH && i != rise {
+                open.extend(kids(i));
+            } else if steps(i) == [rise, bite] && Some(i) != a.cmd_root("GetUp:LateAmbush") {
+                first += 1;
+            }
+        }
+        assert_eq!(first, 1, "the first ambush is still one of the picks");
+        let clips: Vec<u8> = rf.read_zs("AS/Enemy_Dekubaba_Withered.root.asb.zs").unwrap();
+        assert!(crate::fight::cards::has_clip(&clips, "Wait_Battle_Wither"));
+    }
+
+    #[test]
     fn feat_dekubaba_movesets_ship_in_the_standalone_enemy_build() {
         let Some(dir) = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.is_dir()) else {
             return;

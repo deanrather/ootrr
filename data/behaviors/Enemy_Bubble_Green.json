@@ -21,6 +21,71 @@
         "recovery": 60,
         "recover_as": "Wait"
       }
+    },
+    {
+      "op": "behavior",
+      "id": "twin_rush_long_tell",
+      "name": "Twin Rush (Long Tell)",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "TwinRushLongTell",
+        "chance": 20,
+        "lead_as": "Find",
+        "lead_frames": 45,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "cut": 95,
+        "gap": 48,
+        "gap_as": "Attack_St",
+        "recovery": 90,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "phantom_feint",
+      "name": "Phantom Feint",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "PhantomFeint",
+        "chance": 20,
+        "lead_as": "Miss_Lp",
+        "lead_frames": 54,
+        "steps": ["BasicAttack"],
+        "recovery": 60,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "pale_ward_rush",
+      "name": "Pale Ward (Rush)",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "PaleWard",
+        "chance": 20,
+        "lead_as": "Interest_St",
+        "lead_frames": 48,
+        "steps": ["BasicAttack"],
+        "recovery": 72,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "pale_ward",
+      "name": "Pale Ward (Flame)",
+      "card": "attack_ward",
+      "values": {
+        "command": "BasicAttack:PaleWard",
+        "chance": 100,
+        "player_only": true,
+        "look": "white_flame",
+        "scale": 1.0,
+        "break_sound": ""
+      }
     }
   ]
 }
