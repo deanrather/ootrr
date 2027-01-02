@@ -221,7 +221,7 @@ fn target_of(key: &str) -> Option<Target> {
     match key {
         "bgdif" => Some(Target::Scalar(&["BgDifIntensity"])),
         "skysun" => Some(Target::Scalar(&["SkySunColorIntensity"])),
-        "hemi" => Some(Target::Scalar(&["HemiLightIntensity", "SubCharaLightIntensity"])),
+        "hemi" => Some(Target::Scalar(&["HemiLightIntensity"])),
         "ambient" => Some(Target::Scalar(&["AmbientIntensity"])),
         "skybounce" => Some(Target::Scalar(&["SkyLightBounceScale", "DirectionalLightBounceScale"])),
         "skyadhoc" => Some(Target::Scalar(&["SkyLightAdhocScale"])),
@@ -1644,7 +1644,7 @@ mod tests {
         assert_eq!(s_byml.root.get("VolumeFogProbeBakeLightScale"), Some(&Node::F32(0.02)));
         assert_eq!(s_byml.root.get("SpecularIntensity"), Some(&Node::F32(0.0)));
         assert_eq!(s_byml.root.get("SkyCubeMapCoef"), Some(&Node::F32(0.0)));
-        assert_eq!(s_byml.root.get("SubCharaLightIntensity"), Some(&Node::F32(0.06)));
+        assert_eq!(s_byml.root.get("SubCharaLightIntensity"), None);
         assert_eq!(s_byml.root.get("VolumeFogProbeSkyLightScale"), Some(&Node::F32(0.096)));
         assert_eq!(s_byml.root.get("VolumeFogProbeBounceLightScale"), Some(&Node::F32(0.096)));
         let bgm_es: Vec<Entry> = dynamic::build_bgm_pack(&[], "BGM_OotrrDark_BGM_ShadowTemple", "BGM_ShadowTemple").unwrap();
@@ -1930,9 +1930,9 @@ mod tests {
             assert_eq!(e.get("PointLightRigHash"), Some(&hash(new_ref)));
             let l: Byml = Byml::parse(&light.z).unwrap();
             let color: &Node = l.root.get("Color").unwrap();
-            assert_eq!(color.get("R"), Some(&Node::F32(1.0)));
-            assert_eq!(color.get("G"), Some(&Node::F32(0.6)));
-            assert_eq!(color.get("B"), Some(&Node::F32(0.45)));
+            assert_eq!(color.get("R"), Some(&Node::F32(navi_light::COLOR[0])));
+            assert_eq!(color.get("G"), Some(&Node::F32(navi_light::COLOR[1])));
+            assert_eq!(color.get("B"), Some(&Node::F32(navi_light::COLOR[2])));
             assert_eq!(l.root.get("Intensity"), Some(&Node::F32(0.0)));
             assert_eq!(l.root.get("IsEnableExposure"), Some(&Node::Bool(false)));
             assert_eq!(l.root.get("IsValidVolumeFog"), Some(&Node::Bool(false)));
@@ -1964,7 +1964,7 @@ mod tests {
             assert_eq!((x.src, x.flags), (-1, crate::ainb::build::CONST), "{name}");
             x.val
         };
-        let color: Vec<u8> = [1.0f32, 0.6, 0.45].iter().flat_map(|c| c.to_le_bytes()).collect();
+        let color: Vec<u8> = navi_light::COLOR.iter().flat_map(|c| c.to_le_bytes()).collect();
         let none: fn(&str) -> Option<Vec<u8>> = |_| None;
         let mut counts: BS<usize> = BS::new();
         for mode in [crate::enemy_souls::Mode::Off, crate::enemy_souls::Mode::Enemies] {
@@ -1979,7 +1979,7 @@ mod tests {
                 assert!(audit(&a).is_empty(), "{map}: {:?}", audit(&a));
                 let els: Vec<usize> = a.find_els(dynamic::RIG_LIGHT);
                 assert_eq!(els.len(), 2, "{map}");
-                for (el, intensity, frames, plug) in [(els[0], 4.0f32, 0i32, 0i16), (els[1], 0.0, 30, 1)] {
+                for (el, intensity, frames, plug) in [(els[0], navi_light::ON_INTENSITY, 0i32, 0i16), (els[1], 0.0, 30, 1)] {
                     assert_eq!(a.role(el), vanilla.role(peer), "{map}");
                     assert_eq!(shape(&a, el), shape(&vanilla, peer), "{map}");
                     let name: Vec<u8> = bytes(&a, el, 3, "LocationalLightRigName");

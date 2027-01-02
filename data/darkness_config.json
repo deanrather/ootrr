@@ -33,7 +33,7 @@
       "vfogbake": 0.02,
       "specular": 0.0,
       "cubemap": 0.02,
-      "fieldobj": 0.05,
+      "fieldobj": 0.6,
       "vfog1emissioncolor": 0.08,
       "vfog2emissioncolor": 0.08
     }

@@ -19,10 +19,10 @@ const NAVI: &str = "Work/Actor/Npc_Navi.engine__actor__ActorParam.gyml";
 const BONE: &str = "Root";
 const LIST: &str = "LightRigSettingList";
 const REFINE_BY_ACTOR: &str = "Actor";
-pub const COLOR: [f32; 3] = [1.0, 0.6, 0.45];
-pub const ON_INTENSITY: f32 = 4.0;
+pub const COLOR: [f32; 3] = [1.0, 0.80, 0.65];
+pub const ON_INTENSITY: f32 = 2.5;
 pub const OFF_INTENSITY: f32 = 0.0;
-const SOURCE_RADIUS: f32 = 0.5;
+const SOURCE_RADIUS: f32 = 1.2;
 const ENTRY_ROOM: u32 = 0x200;
 
 fn bad(m: &str) -> E {
