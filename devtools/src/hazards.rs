@@ -143,7 +143,7 @@ fn push_indent(out: &mut String, lvl: usize) {
     }
 }
 
-fn format_json(v: &Json, lvl: usize, out: &mut String) {
+pub(crate) fn format_json(v: &Json, lvl: usize, out: &mut String) {
     match v {
         Json::Null => out.push_str("null"),
         Json::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
@@ -199,17 +199,17 @@ pub fn format_doc(version: i64, items: &[Json]) -> String {
     out
 }
 
-fn save_atomic(p: &P, text: &str) -> Hr<()> {
+pub(crate) fn save_atomic(p: &P, text: &str) -> Hr<()> {
     let tmp: PB = p.with_extension(format!("json.{}.tmp", std::process::id()));
     let res: std::io::Result<()> = fs::write(&tmp, text.as_bytes()).and_then(|_| fs::rename(&tmp, p));
     if let Err(e) = res {
         let _ = fs::remove_file(&tmp);
-        return Err(Fail::new(500, &format!("the hazards file {} was not saved: {e}", p.display())));
+        return Err(Fail::new(500, &format!("the file {} was not saved: {e}", p.display())));
     }
     Ok(())
 }
 
-fn next_id(items: &[Json], rec: &Json) -> String {
+pub(crate) fn next_id(items: &[Json], rec: &Json) -> String {
     let kind: &str = rec.get("kind").and_then(Json::as_str).unwrap_or("hazard");
     let raw_map: &str = rec
         .get("map")

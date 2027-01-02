@@ -14,6 +14,7 @@ use crate::library::Library;
 use crate::mat::V3;
 use crate::opts::Opts;
 use crate::names::Names;
+use crate::no_spawn::{self, Zone};
 use crate::reach::{MARGIN, Reach};
 use crate::sound::{self, Found, Site, Stand};
 use crate::water::{self, Pool};
@@ -39,6 +40,7 @@ pub const SWAP_WALL: &str = "a_kind_it_may_become_is_in_collision";
 pub const SWAP_KILL: &str = "a_kind_it_may_become_cannot_be_killed";
 pub const NO_SPOT: &str = "no_spot";
 pub const NO_KIND: &str = "kind_or_its_size_not_in_the_data";
+pub const IN_NO_SPAWN: &str = "in_no_spawn";
 
 pub struct Ground {
     pub land: Land,
@@ -195,9 +197,13 @@ pub fn swaps<'a>(d: &'a ed::Data, p: &Placement) -> Vec<&'a Kind> {
     d.placeable().into_iter().filter(|k| plan::age_fits(d, k, p, false) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && plan::holds(d, k, p) && plan::rails(k, p)).collect()
 }
 
-pub fn check(site: &Site, d: &ed::Data, row: &Row) -> (Verdict, Option<Found>) {
+pub fn check(site: &Site, d: &ed::Data, row: &Row, zones: &[Zone]) -> (Verdict, Option<Found>) {
     let p: &Placement = &row.p;
     let mut v: Verdict = Verdict::default();
+    if let Some(z) = zones.iter().find(|z| z.matches(&p.map, p.age) && z.contains(p.pos)) {
+        v.codes.push(IN_NO_SPAWN);
+        v.notes.push(format!("{IN_NO_SPAWN}: {}", z.id));
+    }
     let Some(s) = p.spot.as_ref() else {
         v.codes.push(NO_SPOT);
         return (v, None);
@@ -359,7 +365,7 @@ fn probed(r: &Row, variant: &str, stand: Stand, v: &Verdict, f: Option<&Found>) 
         .with("nearest_up", near.map_or(Json::Null, |n| Json::Num(n.1)))
 }
 
-pub fn run(lib: &mut Library, names: &Names, d: &ed::Data, rows: &[Row], only: Option<&str>, probe: &[String]) -> Res<Json> {
+pub fn run(lib: &mut Library, names: &Names, d: &ed::Data, rows: &[Row], only: Option<&str>, probe: &[String], zones: &[Zone]) -> Res<Json> {
     let mut by_map: BM<String, Vec<usize>> = BM::new();
     let mut unknown: BM<String, usize> = BM::new();
     for (i, r) in rows.iter().enumerate() {
@@ -397,7 +403,7 @@ pub fn run(lib: &mut Library, names: &Names, d: &ed::Data, rows: &[Row], only: O
         let site: Site = g.site();
         for i in list {
             let r: &Row = &rows[*i];
-            let (v, found): (Verdict, Option<Found>) = check(&site, d, r);
+            let (v, found): (Verdict, Option<Found>) = check(&site, d, r, zones);
             let grp: String = group_of(r);
             groups.entry(grp.clone()).or_default().add(&v.codes);
             maps.entry(grp.clone()).or_default().entry(variant.clone()).or_default().add(&v.codes);
@@ -473,7 +479,11 @@ pub fn cli(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         }
     }
     let only: Option<String> = o.map.clone();
-    let full: Json = run(&mut s.lib, &s.names, d, &rows, only.as_deref(), &o.words)?;
+    let zones: Vec<Zone> = match crate::editor::data_dir(None) {
+        Some(data) => no_spawn::load(data.parent().unwrap_or(&data)).map_err(|e| No::from(e.msg))?,
+        None => return Err(No::from("audit-placements needs the data folder for its no-spawn zones: run it from the repo or set OOTRR_DATA_DIR".to_string())),
+    };
+    let full: Json = run(&mut s.lib, &s.names, d, &rows, only.as_deref(), &o.words, &zones)?;
     if let Some(out) = &o.out {
         fs::write(out, format!("{}\n", full.pretty())).map_err(|e| No::from(format!("{}: {e}", out.display())))?;
     }
@@ -569,7 +579,24 @@ mod tests {
 
     fn judged(site: &Site, line: &str) -> Verdict {
         let p: Placement = ed::extra_rows(line, "test").unwrap().pop().unwrap();
-        check(site, ed::data().unwrap(), &Row { p, fill: Some(0) }).0
+        check(site, ed::data().unwrap(), &Row { p, fill: Some(0) }, &[]).0
+    }
+
+    #[test]
+    fn feat_no_spawn_zone_flags_audit_rows() {
+        let s: crate::solid::Solid = room();
+        let r: Reach = Reach::of(&s, None, &[[0.0, 0.0, 0.0]], crate::reach::CELL);
+        let site: Site = Site { solid: &s, pool: None, reach: &r };
+        let set: crate::settle::Settled = crate::settle::settle(&site, kind("Enemy_Wolfos"), false, [2.0, 0.0, 3.0], 0.0, false).unwrap();
+        let p: Placement = ed::extra_rows(&crate::settle::line_of("t", "NoSuchMap", Some(0), "adult", "Enemy_Wolfos", &set), "test").unwrap().pop().unwrap();
+        let codes = |map: &str, age: &str, x: f64| {
+            let z: Zone = no_spawn::tests::zone(map, age, [x, 0.0, 3.0], [1.0, 1.0, 1.0], 0.0);
+            check(&site, ed::data().unwrap(), &Row { p: p.clone(), fill: Some(0) }, &[z]).0.codes
+        };
+        assert_eq!(codes("NoSuchMap", "adult", 2.0), [IN_NO_SPAWN]);
+        assert!(codes("NoSuchMap", "child", 2.0).is_empty());
+        assert!(codes("OtherMap", "adult", 2.0).is_empty());
+        assert!(codes("NoSuchMap", "adult", 5.0).is_empty());
     }
 
     #[test]
@@ -639,7 +666,7 @@ mod tests {
         let rows: Vec<Row> = fill_rows(&P::new(env!("CARGO_MANIFEST_DIR")).join("../data/enemy_extras")).unwrap();
         let mine: Vec<&Row> = rows.iter().filter(|r| r.p.map == "InsideJabuJabuBelly").collect();
         assert!(mine.len() > 100, "{}", mine.len());
-        let bad: Vec<String> = mine.iter().filter_map(|r| Some(check(&site, d, r).0).filter(|v| v.codes.iter().any(|c| *c != UNREAD)).map(|v| format!("{:?} {} {:?}", r.fill, r.p.id, v.codes))).collect();
+        let bad: Vec<String> = mine.iter().filter_map(|r| Some(check(&site, d, r, &[]).0).filter(|v| v.codes.iter().any(|c| *c != UNREAD)).map(|v| format!("{:?} {} {:?}", r.fill, r.p.id, v.codes))).collect();
         assert!(bad.is_empty(), "{} of {}: {:?}", bad.len(), mine.len(), bad.iter().take(5).collect::<Vec<&String>>());
         assert!(mine.iter().all(|r| r.p.age == Age::Adult || r.p.spot.as_ref().is_none_or(|s| !s.offers.iter().any(|o| o.anchor == Anchor::Underwater))));
     }

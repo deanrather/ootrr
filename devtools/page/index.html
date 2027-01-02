@@ -261,11 +261,11 @@ button.dt-linkbtn:hover, a.dt-linkbtn:hover { background: #2d4c73; }
 #logic-win .lw-pending { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 5px 7px; border: 1px solid var(--warn); border-radius: 5px; background: #2d2412; font-size: 12px; }
 #logic-win .lw-pending button { font-size: 11px; padding: 1px 7px; }
 #sv-btn.on { background: #7ce8ff; border-color: #7ce8ff; color: #061820; font-weight: 600; }
-#hz-btn.on { background: #ff7a45; border-color: #ff7a45; color: #1c0800; font-weight: 600; }
-#hz-badge { font-variant-numeric: tabular-nums; }
-#hz-panel { display: none; width: 470px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 10px; }
-#hz-panel.open { display: block; }
-#hz-list { max-height: 200px; overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+#hz-btn.on, #nsz-btn.on { background: #ff7a45; border-color: #ff7a45; color: #1c0800; font-weight: 600; }
+#hz-badge, #nsz-badge { font-variant-numeric: tabular-nums; }
+#hz-panel, #nsz-panel { display: none; width: 470px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 10px; }
+#hz-panel.open, #nsz-panel.open { display: block; }
+#hz-list, #nsz-list { max-height: 200px; overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
 .hz-item { display: flex; gap: 6px; align-items: center; padding: 4px 7px; cursor: pointer; border-bottom: 1px solid #242a34; }
 .hz-item:last-child { border-bottom: 0; }
 .hz-item:hover { background: #262d38; }
@@ -1296,6 +1296,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
       <button id="owl-btn"title="Show the owl's flight paths on the map, play them, and make new ones from waypoints">Owl Flights</button>
       <button id="lw-btn" title="Floating logic rules editor for whatever you select on the map">Rules</button>
       <button id="hz-btn" style="display:none" title="Extra Hazards map editor: place, size, orient, test in game, and save hazards to extra_hazards.json">Hazards <span id="hz-badge"></span></button>
+      <button id="nsz-btn" style="display:none" title="Draw boxes where no extra enemy may be placed, and save them to no_spawn_zones.json">No-Spawn <span id="nsz-badge"></span></button>
       <span id="edmode-wrap" style="display:none"><button id="edmode-btn" title="Toggle live in-game Editor Mode across Enemies, Gates, Gold Skulltulas, and Silver Rupees">Editor Mode</button><select id="edmode-select" aria-label="Editor render mode" title="In-game preview render mode"><option value="bbox">Bounding Box</option><option value="static">Static Model</option><option value="actor">Actual Actor</option></select></span>
       <span class="m-sep" aria-hidden="true" style="width:1px;height:18px;background:var(--line);margin:0 2px;"></span>
       <button data-pop="pop-audit">Audit ▾</button>
@@ -1394,6 +1395,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
     <div id="owl-panel"></div>
     <div id="sv-panel"></div>
     <div id="hz-panel"></div>
+    <div id="nsz-panel"></div>
     <div id="unc-panel"></div>
     <div id="act-panel"></div>
     </div>
@@ -1859,6 +1861,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
 <script src="undo.js"></script>
 <script src="move.js"></script>
 <script src="hazard-edit.js"></script>
+<script src="no-spawn-edit.js"></script>
 <script src="copy.js"></script>
 <script src="gs.js"></script>
 <script src="flights.js"></script>

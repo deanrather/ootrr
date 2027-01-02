@@ -263,7 +263,7 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
                 None
             }
         };
-        let ask: HAsk = HAsk { goal: goal.clone(), others, times: TIMES, most: job.target.map(|_| count) };
+        let ask: HAsk = HAsk { goal: goal.clone(), others, times: TIMES, most: job.target.map(|_| count), zones: crate::no_spawn::load(data.parent().unwrap_or(data)).map_err(|e| ootrr_core::error::Error::Msg(e.msg))? };
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let land: Option<pa::Ground> = match pa::ground_of(lib, names, v) {
             Ok(g) => Some(g),
@@ -292,7 +292,7 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
             let fixed: horde::Fixed = horde::Fixed { at: s.at.map(|x| x as f32), floor: s.floor as f32, turn: s.yaw.map(|y| y as f32) };
             let line: String = settle::line_of("gate", base, room, age, k.id(), &s);
             let p: ed::Placement = ed::extra_rows(&line, "gate").ok().and_then(|mut v| v.pop()).ok_or(settle::NO_SIZE)?;
-            let (verdict, _): (pa::Verdict, Option<crate::sound::Found>) = pa::check(&g.site(), d, &pa::Row { p, fill: Some(0) });
+            let (verdict, _): (pa::Verdict, Option<crate::sound::Found>) = pa::check(&g.site(), d, &pa::Row { p, fill: Some(0) }, &[]);
             if let Some(code) = verdict.codes.iter().copied().find(|c| *c != pa::UNREAD) {
                 return Err(code);
             }

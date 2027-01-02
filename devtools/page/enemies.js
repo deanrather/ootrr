@@ -1159,6 +1159,7 @@ function emOpenPanel(opts) {
   opts = opts || {};
   if (typeof svClose === "function") svClose();
   if (typeof hzClose === "function") hzClose();
+  if (typeof nszClose === "function") nszClose();
   if (typeof gsClose === "function") gsClose();
   EM.open = true;
   EM.hover = null;

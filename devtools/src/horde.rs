@@ -14,6 +14,7 @@ use ootrr_core::qol::Have;
 use ootrr_core::rng::Rng;
 use ootrr_core::romfs::Romfs;
 
+use crate::no_spawn::Zone;
 use crate::placement_audit as pa;
 use crate::reach::{self, SWIM_SINK};
 use crate::settle;
@@ -120,6 +121,7 @@ pub const UNSAFE: &str = "it is too near a place Link arrives at";
 pub const JOINTS: &str = "the joint budget there is spent";
 pub const NO_PROP: &str = "nothing placed within 30";
 pub const ARRIVAL: &str = "an arrival point within 5";
+pub const NO_SPAWN: &str = "inside a no-spawn zone";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Class {
@@ -257,6 +259,7 @@ pub struct Ask {
     pub others: Vec<Foe>,
     pub times: usize,
     pub most: Option<usize>,
+    pub zones: Vec<Zone>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -482,9 +485,18 @@ fn bucket(p: [f32; 3], size: f32) -> (i32, i32) {
 pub struct Avoid {
     close: Map<(i32, i32), Vec<([f32; 3], f32, &'static str)>>,
     wide: Vec<([f32; 3], f32, &'static str)>,
+    zones: Vec<Zone>,
 }
 
 impl Avoid {
+    fn outside(zones: &[Zone], map: &str, age: Age) -> Avoid {
+        Avoid { zones: zones.iter().filter(|z| z.matches(map, age)).cloned().collect(), ..Avoid::default() }
+    }
+
+    fn zoned(&self, p: [f32; 3]) -> bool {
+        self.zones.iter().any(|z| z.contains(p.map(f64::from)))
+    }
+
     pub fn add(&mut self, p: [f32; 3], r: f32, rule: &'static str) {
         if r > AVOID_BUCKET {
             self.wide.push((p, r, rule));
@@ -494,6 +506,9 @@ impl Avoid {
     }
 
     pub fn rule(&self, p: [f32; 3]) -> Option<&'static str> {
+        if self.zoned(p) {
+            return Some(NO_SPAWN);
+        }
         if let Some(w) = self.wide.iter().find(|(a, r, _)| near(*a, p) < *r) {
             return Some(w.2);
         }
@@ -865,6 +880,9 @@ impl Run<'_> {
             self.plan.moving += 1;
             return Err((self.refuse(h, c, n, stand,settle::MOVING), false));
         }
+        if self.w.avoid.zoned(fx.at) {
+            return Err((self.refuse(h, c, n, stand, NO_SPAWN), false));
+        }
         let body: Body = column(stand, fx.at, fx.floor, i.r, i.h, i.tall);
         let moved: bool = flat(fx.at, cell.at) > SPACING;
         if (moved && self.w.avoid.hits(fx.at)) || !self.w.safe(i.calm, fx.at) {
@@ -954,7 +972,7 @@ fn depth(site: &Site, p: [f64; 3]) -> Option<f64> {
 }
 
 fn plan_map(sc: &Scene, g: &Ground, land: &pa::Ground, d: &'static ed::Data, base: &str, age: Age, seed: &str, mv: Option<&Mv>, ask: &Ask, gate: &Gate) -> Res<Plan> {
-    let mut avoid: Avoid = Avoid::default();
+    let mut avoid: Avoid = Avoid::outside(&ask.zones, &sc.map, age);
     let mut rooms: Vec<([f32; 3], i32)> = Vec::new();
     let mut banned: Vec<i32> = Vec::new();
     let mut homes: BTreeSet<&str> = BTreeSet::new();
@@ -1333,6 +1351,44 @@ mod tests {
         let a: Body = column(Stand::Floor, [0.0, 0.0, 0.0], 0.0, 0.1, 2.0, 2.0);
         let b: Body = column(Stand::Floor, [0.4, 0.0, 0.0], 0.0, 0.1, 2.0, 2.0);
         assert!(clashes(&a, &b), "two thin kinds still keep {SPACING} apart");
+    }
+
+    #[test]
+    fn feat_no_spawn_zone_excludes_horde_cells() {
+        let z: Zone = crate::no_spawn::tests::zone("DeathMountainTrail", "adult", [10.0, 0.0, 0.0], [2.0, 3.0, 2.0], 0.0);
+        let there: Avoid = Avoid::outside(std::slice::from_ref(&z), "DeathMountainTrail_Adult", Age::Adult);
+        assert_eq!(there.rule([11.0, 1.0, 1.0]), Some(NO_SPAWN));
+        assert_eq!(there.rule([13.0, 1.0, 1.0]), None);
+        assert_eq!(Avoid::outside(&[z], "DeathMountainTrail_Child", Age::Child).rule([11.0, 1.0, 1.0]), None);
+    }
+
+    #[test]
+    fn feat_no_spawn_zone_keeps_a_reshuffled_map_s_enemies_out_of_it() {
+        let Some(root) = std::env::var("OOTRR_ROMFS").ok().filter(|r| !r.is_empty()) else {
+            println!("SKIPPED: a reshuffle needs the game files in OOTRR_ROMFS");
+            return;
+        };
+        let home: &std::path::Path = std::path::Path::new(&root);
+        let map: &str = "DeathMountainTrail_Adult";
+        let mut lib: crate::library::Library = crate::library::Library::open(crate::files::Files::folder(home).unwrap(), Vec::new()).unwrap();
+        let land: pa::Ground = pa::ground_of(&mut lib, &crate::names::Names::load().unwrap(), map).unwrap();
+        let mut rf: Romfs = Romfs::open(home).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let gate = |_: &Kind, at: [f32; 3], floor: f32, _: Option<i32>, _: bool| -> Result<Fixed, &'static str> { Ok(Fixed { at: [at[0] + 0.4, at[1], at[2]], floor, turn: None }) };
+        let goal: Vec<Foe> = ed::data().unwrap().placements.iter().filter(|p| p.map == "DeathMountainTrail" && p.age != Age::Child).map(|p| Foe { kind: p.kind.clone(), at: p.pos.map(|v| v as f32), room: None }).collect();
+        let mut plan = |zones: Vec<Zone>| -> Plan {
+            let ask: Ask = Ask { goal: goal.clone(), others: Vec::new(), times: 10, most: None, zones };
+            reshuffle(&mut rf, &none, map, "DeathMountainTrail", Age::Adult, "no-spawn", &ask, &land, None, &gate).unwrap().unwrap()
+        };
+        let free: Plan = plan(Vec::new());
+        let at: [f64; 3] = free.spots[0].at.map(f64::from);
+        let z: Zone = crate::no_spawn::tests::zone("DeathMountainTrail", "adult", at, [30.0, 30.0, 30.0], 0.4);
+        let inside = |p: &Plan| p.spots.iter().filter(|s| z.contains(s.at.map(f64::from))).count();
+        let kept: Plan = plan(vec![z.clone()]);
+        assert!(inside(&free) > 0 && !kept.spots.is_empty());
+        assert_eq!(inside(&kept), 0);
+        let thin: Zone = crate::no_spawn::tests::zone("DeathMountainTrail", "adult", at, [0.2, 30.0, 0.2], 0.0);
+        assert!(plan(vec![thin]).refused.contains_key(NO_SPAWN), "a place that settles into a zone from a cell outside it is refused too");
     }
 
     #[test]

@@ -299,6 +299,7 @@
     if (M.open) {
       if (typeof gsClose === "function") gsClose();
       if (typeof svClose === "function") svClose();
+      if (typeof nszClose === "function") nszClose();
     }
     renderMapPanel();
     if (typeof window !== "undefined" && typeof Event === "function" && window.dispatchEvent) {

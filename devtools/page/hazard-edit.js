@@ -1437,6 +1437,7 @@ function hzToggle() {
     if (typeof EM !== "undefined" && EM.open && typeof $ === "function" && $("em-btn")) $("em-btn").click();
     if (typeof gsClose === "function") gsClose();
     if (typeof svClose === "function") svClose();
+    if (typeof nszClose === "function") nszClose();
     HZ.open = true;
     const cur = typeof S !== "undefined" && S && S.map ? S.map.name : "";
     hzLoad(cur);
@@ -1817,6 +1818,7 @@ async function openMapHazard(mapName, hazardId) {
   if (typeof EM !== "undefined" && EM.open && typeof $ === "function" && $("em-btn")) $("em-btn").click();
   if (typeof gsClose === "function") gsClose();
   if (typeof svClose === "function") svClose();
+  if (typeof nszClose === "function") nszClose();
   HZ.open = true;
   await hzLoad(typeof S !== "undefined" && S && S.map ? S.map.name : mapName);
   if (hazardId && HZ.rows.some(r => r.id === hazardId)) HZ.sel = hazardId;

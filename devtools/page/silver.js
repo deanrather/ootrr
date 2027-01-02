@@ -931,6 +931,7 @@ function svToggle() {
     if (typeof EM !== "undefined" && EM.open && $("em-btn")) $("em-btn").click();
     if (typeof gsClose === "function") gsClose();
     if (typeof hzClose === "function") hzClose();
+    if (typeof nszClose === "function") nszClose();
     SV.open = true;
     const curMap = typeof S !== "undefined" && S.map ? S.map.name : "";
     if (!curMap || SV.mapName !== curMap || SV.roomsWhy) svLoad(true);

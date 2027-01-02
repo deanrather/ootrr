@@ -1113,6 +1113,10 @@ impl Api {
         Ok(crate::gates::path(&self.require_enemy_repo_root()?))
     }
 
+    fn no_spawn_file(&self) -> Hr<PB> {
+        Ok(crate::no_spawn::path(&self.require_enemy_repo_root()?))
+    }
+
     fn hazards_file(&self) -> Hr<PB> {
         if let Some(dd) = self.current_data_dir()
             && dd.join("extra_hazards.json").is_file()
@@ -2100,6 +2104,11 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::gates::list(&f, r.param("map"))?)
             }
+            "/api/no-spawn" => {
+                let f: PB = self.no_spawn_file()?;
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::no_spawn::list(&f, r.param("map"))?)
+            }
             "/api/hazards" => {
                 let f: PB = self.hazards_file()?;
                 let _g: MutexGuard<()> = lock(&self.placing);
@@ -2557,6 +2566,14 @@ impl Api {
                     .start(crate::gate_try::ReqSpec { romfs, data_dir, workspace, map, age, pos, yaw, gate_id })
                     .map_err(|e| Fail::new(409, &e))?;
                 Answer::json(&out)
+            }
+            "/api/no-spawn/edit" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("no-spawn edits are accepted from this program's own page only"));
+                }
+                let f: PB = self.no_spawn_file()?;
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::no_spawn::edit(&f, &j)?)
             }
             "/api/hazards/edit" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -5174,6 +5191,38 @@ mod tests {
         assert_eq!(rows[0].get("in").and_then(Json::as_str), Some("GrassSpot_01"));
         assert_eq!(j.get("loc").and_then(|l| l.get("Obj_Plant_Grass_A_01")).and_then(Json::as_str), Some("Grass"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn feat_no_spawn_api_round_trips_and_enforces_origin() {
+        let dir: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-no-spawn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let data_d: PB = dir.join("data");
+        std::fs::create_dir_all(&data_d).unwrap();
+        std::fs::write(data_d.join("enemy_placements.json"), "{}").unwrap();
+        let api: Api = Api::new(false, false).with_data_dir(Some(data_d.clone()));
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let ct: (&str, &str) = ("content-type", "application/json");
+        let read = |map: Option<&str>| -> Json {
+            let mut ask: Req = rq("GET", "/api/no-spawn", &[], "");
+            ask.query = map.map(|m| ("map".to_string(), m.to_string())).into_iter().collect();
+            let a: Answer = api.answer(&ask);
+            assert_eq!(a.status, 200, "{}", String::from_utf8_lossy(&a.body));
+            ootrr_core::json::parse(&String::from_utf8(a.body).unwrap()).unwrap()
+        };
+        let empty: Json = read(None);
+        let add: String = format!(
+            r#"{{"op":"add","rev":"{}","zone":{{"map":"DeathMountainTrail","age":"adult","center":[1,2,3],"half_extents":[12,15,12],"yaw":0,"reason":""}}}}"#,
+            empty.get("rev").and_then(Json::as_str).unwrap()
+        );
+        assert_eq!(api.answer(&rq("POST", "/api/no-spawn/edit", &[ct], &add)).status, 403);
+        assert!(!data_d.join("no_spawn_zones.json").exists());
+        assert_eq!(api.answer(&rq("POST", "/api/no-spawn/edit", &[ct, own], &add)).status, 200);
+        assert_eq!(api.answer(&rq("POST", "/api/no-spawn/edit", &[ct, own], &add)).status, 409);
+        let count = |j: Json| j.get("zones").and_then(Json::as_arr).map(<[Json]>::len);
+        assert_eq!(count(read(Some("DeathMountainTrail_Adult"))), Some(1));
+        assert_eq!(count(read(Some("HyruleField"))), Some(0));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

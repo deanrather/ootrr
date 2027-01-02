@@ -2,7 +2,7 @@
 
     python tools/check_enemy_data.py [--data DIR] [--insanity]
 
-Checks data/enemy_kinds.json, enemy_placements.json, enemy_points.json and gates.json (each only if it
+Checks data/enemy_kinds.json, enemy_placements.json, enemy_points.json, gates.json and no_spawn_zones.json (each only if it
 exists) against data/schemas/<name>.schema.json, then the cross references: a placement's kind is
 a kind, a custom kind's base is a kind, placement ids are unique, a gate attachment names a gate,
 a gate watches placements that exist, a kind that can be placed (may be drawn by the randomizer) has the
@@ -19,7 +19,7 @@ import os
 import re
 import sys
 
-FILES = ["enemy_kinds", "enemy_placements", "enemy_points", "gates"]
+FILES = ["enemy_kinds", "enemy_placements", "enemy_points", "gates", "no_spawn_zones"]
 
 
 def load(path):
