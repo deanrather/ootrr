@@ -3,9 +3,10 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use super::any_of::AnyOf;
 use super::at_least::AtLeast;
 use super::card::{Card, Kind as Ck, Rule, LINE_CHARS, OURS, STEP};
-use super::{mark, BOOT_FLOW, PREFIX};
+use super::{mark, progress, CHALLENGE, GAME_DATA, PREFIX};
 use crate::ap::export::Detect;
-use crate::bfevfl::{Bf, Case, Flow, Kind};
+use crate::bfevfl::flow::NONE;
+use crate::bfevfl::{Actor, Bf, Case, Cont, Entry, Flow, Kind, Val};
 use crate::error::{Error as E, Res};
 use crate::flags::{hash_name, FlagList};
 use crate::hints::mix::stone_area;
@@ -303,9 +304,35 @@ pub fn cards(said: &[(String, Said)], src: &Source) -> Res<Made> {
     Ok(Made { cards: std::iter::once(head).chain(kids).collect(), stones })
 }
 
-pub fn patch(b: &mut Bf, stones: &BM<u32, String>) -> Res<()> {
+fn add_quest_actor(f: &mut Flow) -> Res<()> {
+    if f.actors.iter().any(|a| a.name == CHALLENGE && a.sub.is_empty()) {
+        return Ok(());
+    }
+    let data: Actor = f.actors.iter().find(|a| a.name == GAME_DATA && a.sub.is_empty()).cloned().ok_or(E::Format("key log: the gossip stone flow has no game data actor"))?;
+    f.actors.push(Actor { name: CHALLENGE.to_string(), actions: Vec::new(), queries: Vec::new(), ..data });
+    Ok(())
+}
+
+fn add_update(f: &mut Flow, cards: &[Card]) -> Res<()> {
+    add_quest_actor(f)?;
+    let pad: u16 = f.entries.first().map(|e| e.pad).unwrap_or(0);
+    let mut main: u16 = NONE;
+    for c in cards.iter().filter(|c| is_hint(c)).rev() {
+        main = progress(f, c, false, main)?;
+    }
+    f.entries.push(Entry { name: UPDATE.to_string(), subs: Vec::new(), vars: Vec::new(), main, pad });
+    Ok(())
+}
+
+fn settle(f: &mut Flow, next: u16) -> Res<u16> {
+    let (actor, act): (u16, u16) = crate::start_state::slot(f, "EventSystemActor", "EventWait")?;
+    let items: Vec<(String, Val)> = vec![("IsWaitEnd".to_string(), Val::Bool(1)), ("Frames".to_string(), Val::Int(1))];
+    f.push_as(PREFIX, Kind::Action { next, actor, act, params: Some(Cont { items }) })
+}
+
+pub fn patch(b: &mut Bf, cards: &[Card], stones: &BM<u32, String>) -> Res<()> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == STONE_FLOW).ok_or(E::Format("key log: the gossip stone file has no flow"))?;
-    if f.events.iter().any(|e| matches!(&e.kind, Kind::Sub { entry, .. } if entry == UPDATE)) {
+    if f.entries.iter().any(|e| e.name == UPDATE) {
         return Err(E::Format("key log: the gossip stones already update the hints"));
     }
     let talks = |k: &Kind| -> bool { matches!(k, Kind::Action { actor, act, .. } if f.actors.get(usize::from(*actor)).is_some_and(|a| a.name == STARTER && a.actions.get(usize::from(*act)).is_some_and(|x| x == TALK))) };
@@ -316,10 +343,12 @@ pub fn patch(b: &mut Bf, stones: &BM<u32, String>) -> Res<()> {
     let Kind::Action { next: after, .. } = f.events[*at].kind else {
         return Err(E::Format("key log: the gossip stone hint talk is not an action"));
     };
-    let call: u16 = f.push_as(PREFIX, Kind::Sub { next: after, params: None, flow: BOOT_FLOW.to_string(), entry: UPDATE.to_string() })?;
+    add_update(f, cards)?;
+    let call: u16 = f.push_as(PREFIX, Kind::Sub { next: after, params: None, flow: String::new(), entry: UPDATE.to_string() })?;
+    let wait: u16 = settle(f, call)?;
     let mut sets: BM<&str, u16> = BM::new();
     for flag in stones.values().collect::<BS<&String>>() {
-        sets.insert(flag, mark(f, flag, call)?);
+        sets.insert(flag, mark(f, flag, wait)?);
     }
     let to = |n: &u32| -> u16 { stones.get(n).and_then(|flag| sets.get(flag.as_str())).copied().unwrap_or(after) };
     let cases: Vec<Case> = (0..=STONES as u32).map(|val| Case { val, ev: to(&val) }).collect();
