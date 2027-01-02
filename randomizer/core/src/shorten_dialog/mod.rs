@@ -14,11 +14,12 @@ use crate::bfevfl::{idx, Bf, Event, Flow, Kind, Val};
 use crate::cutscene_skips::facts::{every, reach};
 use crate::error::{Error, Res};
 use crate::flow_extra::potion_line::put_line;
-use crate::flow_ops::{act, action_of, flag, item, NONE};
+use crate::flow_ops::{act, action_of, chain, flag, item, next_of, NONE};
 use crate::romfs::Romfs;
+use crate::shelf::hook::retarget;
 use crate::staging::Out;
 use crate::story_skip::{Village, NOCTURNE, NOCTURNE_LINE};
-use rows::{Row, ROWS, TWINS};
+use rows::{rows, Row, TWINS};
 
 const TAG: &str = "OOTRRShort";
 const FILE: &str = "EventFlowMsg/Dm_MelodyGet_Shadow";
@@ -34,11 +35,11 @@ fn files(r: &Row) -> Vec<String> {
 }
 
 pub(crate) fn sources() -> Vec<String> {
-    ROWS.iter().flat_map(files).map(|f| format!("Event/EventFlow/{f}.bfevfl.zs")).collect()
+    rows().flat_map(files).map(|f| format!("Event/EventFlow/{f}.bfevfl.zs")).collect()
 }
 
 pub(crate) fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, work: &P, village: Village) -> Res<()> {
-    for r in ROWS.iter().filter(|r| village == Village::Bypassed || r.flow != NOCTURNE) {
+    for r in rows().filter(|r| village == Village::Bypassed || r.flow != NOCTURNE) {
         for f in files(r) {
             crate::story_skip::stage_late(rf, outs, work, &f, |b| patch(b, r).map(|_| ()))?;
         }
@@ -62,7 +63,22 @@ fn plain(f: &Flow, e: &Event) -> bool {
     !asks && action_of(f, &e.kind).is_some_and(|a| a.ends_with(".EventTalk"))
 }
 
+fn named(f: &Flow, n: &str) -> Res<u16> {
+    idx(f.events.iter().position(|e| e.name == n).ok_or_else(|| wrong(f, &format!("has no {n}, the game files differ")))?)
+}
+
+fn spoken(f: &Flow, n: &str) -> Res<u16> {
+    let i: u16 = named(f, n)?;
+    if plain(f, &f.events[usize::from(i)]) {
+        return Ok(i);
+    }
+    Err(wrong(f, &format!("has no plain talk in {n}, the game files differ")))
+}
+
 fn talks(f: &Flow, r: &Row) -> Res<BS<u16>> {
+    if let Some(cut) = r.cut {
+        return cut.iter().copied().chain(r.lines()).map(|n| spoken(f, n)).collect();
+    }
     let mut from: Vec<u16> = Vec::new();
     for n in r.within {
         from.push(f.entries.iter().find(|e| e.name == *n).ok_or_else(|| wrong(f, &format!("has no {n}, the game files differ")))?.main);
@@ -84,9 +100,13 @@ fn patch(b: &mut Bf, r: &Row) -> Res<usize> {
         return Err(wrong(f, "is already shortened"));
     }
     let mut gone: BS<u16> = talks(f, r)?;
-    let line: u16 = idx(f.events.iter().position(|e| e.name == r.line).ok_or_else(|| wrong(f, &format!("has no {}, the game files differ", r.line)))?)?;
-    if !gone.remove(&line) {
-        return Err(wrong(f, &format!("has no plain talk in {}, the game files differ", r.line)));
+    let mut lines: Vec<u16> = Vec::new();
+    for n in r.lines() {
+        let line: u16 = spoken(f, n)?;
+        if !gone.remove(&line) {
+            return Err(wrong(f, &format!("keeps no line in {n}, the table differs")));
+        }
+        lines.push(line);
     }
     for i in 0..f.events.len() {
         let mut k: Kind = f.events[i].kind.clone();
@@ -110,8 +130,27 @@ fn patch(b: &mut Bf, r: &Row) -> Res<usize> {
         let main: u16 = f.entries[i].main;
         f.entries[i].main = filled(f, &gone, main)?;
     }
-    say(f, usize::from(line))?;
+    if let Some(give) = r.after {
+        for line in &mut lines {
+            *line = copied(f, give, *line)?;
+        }
+    }
+    for line in lines {
+        say(f, usize::from(line))?;
+    }
     Ok(gone.len())
+}
+
+fn copied(f: &mut Flow, give: &str, line: u16) -> Res<u16> {
+    let from: BS<u16> = reach(f, &[named(f, give)?], line, every);
+    let k: Kind = f.events[usize::from(line)].kind.clone();
+    let then: u16 = next_of(&k).unwrap_or(NONE);
+    let own: u16 = chain(f, TAG, vec![k], then)?;
+    let turned: usize = from.into_iter().map(|i| retarget(&mut f.events[usize::from(i)].kind, line, own)).sum();
+    if turned == 0 {
+        return Err(wrong(f, &format!("does not go from {give} to its line, the game files differ")));
+    }
+    Ok(own)
 }
 
 fn past(f: &Flow, gone: &BS<u16>, from: u16) -> Res<u16> {
@@ -120,7 +159,7 @@ fn past(f: &Flow, gone: &BS<u16>, from: u16) -> Res<u16> {
         if !gone.contains(&at) {
             return Ok(at);
         }
-        at = crate::flow_ops::next_of(&f.events[usize::from(at)].kind).unwrap_or(NONE);
+        at = next_of(&f.events[usize::from(at)].kind).unwrap_or(NONE);
     }
     Err(wrong(f, "holds a ring of nothing but talk"))
 }
@@ -131,7 +170,7 @@ fn filled(f: &mut Flow, gone: &BS<u16>, from: u16) -> Res<u16> {
         return Ok(to);
     }
     let wait: Kind = act(f, "EventSystemActor", "EventWait", vec![item("IsWaitEnd", flag(true)), item("Frames", Val::Int(0))])?;
-    crate::flow_ops::chain(f, TAG, vec![wait], NONE)
+    chain(f, TAG, vec![wait], NONE)
 }
 
 fn say(f: &mut Flow, line: usize) -> Res<()> {

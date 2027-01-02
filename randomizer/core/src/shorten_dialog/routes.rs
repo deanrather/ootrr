@@ -12,7 +12,7 @@ fn then(a: &Ends, b: &Ends) -> Ends {
 
 fn local<'a>(f: &'a Flow, k: &'a Kind) -> Option<&'a str> {
     match k {
-        Kind::Sub { flow, entry, .. } if flow.is_empty() || *flow == f.name => Some(entry.as_str()),
+        Kind::Sub { flow, entry, .. } | Kind::SubSwitch { flow, entry, .. } if flow.is_empty() || *flow == f.name => Some(entry.as_str()),
         _ => None,
     }
 }
@@ -25,17 +25,16 @@ pub fn ends(f: &Flow, said: &BS<u16>, gives: &BS<u16>) -> Ends {
         let mut grew: bool = false;
         for i in (0..u16::try_from(f.events.len()).unwrap()).rev() {
             let at = |n: u16| -> Ends { if n == NONE { stop.clone() } else { all.get(&n).cloned().unwrap_or_default() } };
+            let inner = |k: &Kind| -> Ends { local(f, k).map_or_else(|| stop.clone(), |n| at(f.entries.iter().find(|e| e.name == n).unwrap().main)) };
             let k: &Kind = &f.events[usize::from(i)].kind;
             let own: Ends = BS::from([(u8::from(said.contains(&i)), gives.contains(&i))]);
             let rest: Ends = match k {
                 Kind::Action { next, .. } | Kind::Join { next } => at(*next),
-                Kind::Sub { next, .. } => match local(f, k) {
-                    Some(n) => then(&at(f.entries.iter().find(|e| e.name == n).unwrap().main), &at(*next)),
-                    None => at(*next),
-                },
+                Kind::Sub { next, .. } => then(&inner(k), &at(*next)),
                 Kind::Fork { join, forks } => forks.iter().chain([join]).fold(stop.clone(), |a, b| then(&a, &at(*b))),
-                Kind::Switch { cases, .. } | Kind::SubSwitch { cases, .. } => routes(cases).into_iter().flat_map(at).collect(),
-                Kind::Label { .. } => panic!("{} holds a label", f.name),
+                Kind::Switch { cases, .. } => routes(cases).into_iter().flat_map(at).collect(),
+                Kind::SubSwitch { cases, .. } => then(&inner(k), &routes(cases).into_iter().flat_map(at).collect()),
+                Kind::Label { .. } => stop.clone(),
             };
             let new: Ends = then(&own, &rest);
             let was: &mut Ends = all.entry(i).or_default();

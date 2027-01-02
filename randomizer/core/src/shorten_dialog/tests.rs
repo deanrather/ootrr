@@ -1,12 +1,12 @@
 use std::collections::BTreeSet as BS;
 
-use super::rows::{Row, ROWS, SILENT, TWINS};
+use super::rows::{Row, NPCS, ROWS, SILENT, TWINS};
 use super::routes::{ends, spins};
 use super::{id, patch, TAG};
 use crate::bfevfl::{Actor, Bf, Case, Cont, Entry, Event, Flow, Kind, Val};
 use crate::flow_ops::{flag, item, next_of, NONE};
 
-const LINE: Row = Row { flow: "F", line: "Line", within: &[] };
+const LINE: Row = Row { flow: "F", line: "Line", more: &[], within: &[], cut: None, after: None };
 
 fn talk(name: &str, next: u16, choice: i32) -> Event {
     let items: Vec<(String, Val)> = vec![item("MessageId", Val::Str(format!("Old:{name}"))), item("ChoiceNumber", Val::Int(choice)), item("IsCloseDialog", flag(false)), item("EndDialogOption", Val::Int(3)), item("IsWaitEnd", flag(true))];
@@ -63,10 +63,58 @@ fn feat_only_talk_in_the_named_entries_goes() {
 }
 
 #[test]
+fn feat_only_the_named_talk_goes_and_every_line_says_the_shared_text() {
+    let row: Row = Row { more: &["Two"], cut: Some(&["A"]), ..LINE };
+    let mut b: Bf = file(vec![talk("A", 1, 0), talk("Line", 2, 0), talk("B", NONE, 0), talk("Two", 2, 0)], &[("Start", 0), ("Again", 3)]);
+    assert_eq!(patch(&mut b, &row).unwrap(), 1);
+    let f: &Flow = &b.flows[0];
+    let said: Vec<bool> = f.events.iter().map(|e| e.kind.params().unwrap().get("MessageId") == Some(&Val::Str(id()))).collect();
+    assert_eq!((f.entries[0].main, next_of(&f.events[1].kind), said), (1, Some(2), vec![false, true, false, true]));
+}
+
+#[test]
+fn feat_a_line_shared_with_other_routes_is_copied_for_the_give() {
+    let give: Event = other("Give", Kind::Action { next: 1, actor: 0, act: 1, params: None });
+    let row: Row = Row { cut: Some(&[]), after: Some("Give"), ..LINE };
+    let mut b: Bf = file(vec![give, talk("Line", 2, 0), talk("B", NONE, 0)], &[("Start", 0), ("Again", 1)]);
+    assert_eq!(patch(&mut b, &row).unwrap(), 0);
+    let f: &Flow = &b.flows[0];
+    assert_eq!((next_of(&f.events[0].kind), next_of(&f.events[3].kind), f.entries[1].main), (Some(3), Some(2), 1));
+    assert_eq!(f.events[1], talk("Line", 2, 0));
+    assert_eq!(f.events[3].kind.params().unwrap().get("MessageId"), Some(&Val::Str(id())));
+}
+
+#[test]
+fn feat_every_way_out_of_a_split_give_gets_the_copied_line() {
+    let ask: Kind = Kind::Switch { actor: 0, query: 0, cases: vec![Case { val: 0, ev: 1 }, Case { val: 1, ev: 2 }], params: None };
+    let give = |next: u16| -> Event { other("Tier", Kind::Action { next, actor: 0, act: 1, params: None }) };
+    let row: Row = Row { cut: Some(&[]), after: Some("Give"), ..LINE };
+    let mut b: Bf = file(vec![other("Give", ask), give(3), give(3), talk("Line", NONE, 0)], &[("Start", 0), ("Again", 3)]);
+    assert_eq!(patch(&mut b, &row).unwrap(), 0);
+    let f: &Flow = &b.flows[0];
+    assert_eq!((next_of(&f.events[1].kind), next_of(&f.events[2].kind), f.entries[1].main), (Some(4), Some(4), 3));
+}
+
+#[test]
+fn feat_the_npc_table_covers_28_checks_in_16_flows() {
+    let d: crate::flow_locations::Data = crate::flow_locations::Data::load().unwrap();
+    let other: [&str; 2] = ["ZR Frogs Bug Game", "DMT Trade Broken Sword"];
+    let flows: Vec<&str> = NPCS.iter().map(|r| r.flow).collect();
+    assert!(flows.iter().all(|f| !ROWS.iter().any(|r| r.flow == *f)));
+    assert_eq!(flows.iter().collect::<BS<&&str>>().len(), 16);
+    let got: BS<&str> = d.locs.iter().filter(|l| l.edits.iter().any(|e| flows.contains(&e.file.trim_end_matches(".bfevfl")))).map(|l| l.name.as_str()).filter(|n| !other.contains(n)).collect();
+    assert_eq!(got.len(), 28, "{got:?}");
+}
+
+#[test]
 fn feat_a_flow_that_differs_is_refused() {
     let gone: Row = Row { line: "Nope", ..LINE };
     let part: Row = Row { within: &["Nope"], ..LINE };
+    let cut: Row = Row { cut: Some(&["Ask"]), ..LINE };
+    let after: Row = Row { cut: Some(&[]), after: Some("A"), ..LINE };
     for (events, r, why) in [
+        (vec![talk("Line", NONE, 0), talk("Ask", 0, 2)], &cut, "no plain talk in Ask"),
+        (vec![talk("Line", NONE, 0), talk("A", NONE, 0)], &after, "does not go from A"),
         (vec![talk("Line", NONE, 0)], &gone, "has no Nope"),
         (vec![talk("Line", NONE, 0)], &part, "has no Nope"),
         (vec![talk("Line", NONE, 2)], &LINE, "no plain talk"),

@@ -142,7 +142,7 @@ fn query(f: &mut Flow, who: &str, q: &str) -> Res<(u16, u16)> {
     Ok((idx16(i)?, idx16(j)?))
 }
 
-pub(super) fn retarget(k: &mut Kind, from: u16, to: u16) -> usize {
+pub(crate) fn retarget(k: &mut Kind, from: u16, to: u16) -> usize {
     let mut n: usize = 0;
     let mut swap = |t: &mut u16| {
         if *t == from {

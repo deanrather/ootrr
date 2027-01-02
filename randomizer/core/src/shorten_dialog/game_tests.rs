@@ -1,10 +1,11 @@
 use std::collections::BTreeSet as BS;
 
 use super::routes::{ends, spins, Ends};
-use super::rows::{Row, ROWS, SILENT};
+use super::rows::{rows, Row, NPCS, ROWS, SILENT, TWINS};
 use super::{files, id, patch, plain, sources, stage, stage_text, talks, FILE, LABEL, TAG};
 use crate::bfevfl::{Bf, Flow, Kind, Val};
 use crate::cutscene_skips::facts::{every, reach};
+use crate::flow_extra::{cut_ops, edit_flow, ops_of, Op};
 use crate::flow_ops::{action_of, next_of, NONE};
 use crate::romfs::Romfs;
 use crate::staging::Out;
@@ -13,6 +14,9 @@ use crate::story_skip::{Village, NOCTURNE, NOCTURNE_LINE};
 const DIN: &str = "Dm_FairyFountain_Din";
 const MET: &str = "FirstTimeAnother";
 const AGAIN: [&str; 8] = ["VisitedNoAbility", "GreatFairy_RestCheck", "GreatFairy_Disappear", "DontPay1", "DontPay2", "Pay", "RecoverSequence", "C10-1"];
+const SKULL: &str = "GatheringTokenGold";
+const ENOUGH: [&str; 6] = ["Event40", "Event183", "Event184", "Event185", "Event186", "Event269"];
+const GIVES: [(&str, &[&str]); 2] = [("MiniGame_FrogTenors", &["Event381", "Event384", "Event388", "Event389", "Event390", "Event391"]), ("Npc_Goron_Biggoron_Adult", &["Event123"])];
 
 fn game() -> Option<Romfs> {
     let p: std::path::PathBuf = ootrr_game::test_romfs::path();
@@ -30,7 +34,10 @@ fn read(rf: &mut Romfs, flow: &str) -> Bf {
 fn gives(flow: &str, f: &Flow) -> BS<u16> {
     let d: crate::flow_locations::Data = crate::flow_locations::Data::load().unwrap();
     let file: String = format!("{}.bfevfl", flow.trim_end_matches(".110"));
-    let names: BS<String> = d.locs.into_iter().flat_map(|l| l.edits).filter(|e| e.file == file).map(|e| e.event).collect();
+    let names: BS<String> = match GIVES.iter().find(|(n, _)| *n == flow) {
+        Some((_, own)) => own.iter().map(|n| n.to_string()).collect(),
+        None => d.locs.into_iter().flat_map(|l| l.edits).filter(|e| e.file == file).map(|e| e.event).collect(),
+    };
     let out: BS<u16> = (0..f.events.len()).filter(|i| names.contains(&f.events[*i].name)).map(|i| u16::try_from(i).unwrap()).collect();
     assert_eq!(out.len(), names.len(), "{flow}");
     out
@@ -51,7 +58,7 @@ struct Pair {
 
 fn pairs(rf: &mut Romfs) -> Vec<Pair> {
     let mut out: Vec<Pair> = Vec::new();
-    for row in &ROWS {
+    for row in rows() {
         for name in files(row) {
             let mut b: Bf = read(rf, &name);
             assert_eq!(b.flows.len(), 1, "{name}");
@@ -59,7 +66,7 @@ fn pairs(rf: &mut Romfs) -> Vec<Pair> {
             let n: usize = patch(&mut b, row).unwrap();
             b.write_checked().unwrap();
             let mut gone: BS<u16> = talks(&was, row).unwrap();
-            gone.retain(|i| was.events[usize::from(*i)].name != row.line);
+            gone.retain(|i| !row.lines().any(|n| was.events[usize::from(*i)].name == n));
             assert_eq!(gone.len(), n, "{name}");
             out.push(Pair { name, row, was, now: b.flows.remove(0), gone });
         }
@@ -95,13 +102,24 @@ fn feat_every_event_that_stays_leads_to_the_same_next_event() {
         return;
     };
     let (mut cut, mut waits, mut flows): (usize, usize, usize) = (0, 0, 0);
+    let mut npc: (usize, usize, usize) = (0, 0, 0);
     for p in pairs(&mut rf) {
         let n: u16 = u16::try_from(p.was.events.len()).unwrap();
         let before = |t: u16| -> u16 { skim(&p.was, |i| p.gone.contains(&i), t) };
-        let after = |t: u16| -> u16 { skim(&p.now, |i| i >= n, t) };
+        let copy: Option<u16> = said(&p.now).into_iter().find(|i| *i >= n);
+        assert_eq!(copy.is_some(), p.row.after.is_some(), "{}", p.name);
+        let first: u16 = u16::try_from(p.was.events.iter().position(|e| e.name == p.row.line).unwrap()).unwrap();
+        let after = |t: u16| -> u16 {
+            let to: u16 = skim(&p.now, |i| i >= n && copy != Some(i), t);
+            if to != NONE && copy == Some(to) { first } else { to }
+        };
+        if let Some(c) = copy {
+            let (a, b): (&Kind, &Kind) = (&p.was.events[usize::from(first)].kind, &p.now.events[usize::from(c)].kind);
+            assert_eq!((action_of(&p.was, a), before(next_of(a).unwrap())), (action_of(&p.now, b), after(next_of(b).unwrap())), "{}", p.name);
+        }
         for i in (0..n).filter(|i| !p.gone.contains(i)) {
             let (a, b): (&crate::bfevfl::Event, &crate::bfevfl::Event) = (&p.was.events[usize::from(i)], &p.now.events[usize::from(i)]);
-            if a.name == p.row.line {
+            if copy.is_none() && p.row.lines().any(|l| a.name == l) {
                 assert!(b.name.starts_with(TAG), "{}", p.name);
                 assert_eq!(before(next_of(&a.kind).unwrap()), after(next_of(&b.kind).unwrap()), "{} {}", p.name, a.name);
                 assert_eq!(action_of(&p.was, &a.kind), action_of(&p.now, &b.kind), "{}", p.name);
@@ -113,19 +131,22 @@ fn feat_every_event_that_stays_leads_to_the_same_next_event() {
         for (a, b) in p.was.entries.iter().zip(&p.now.entries) {
             assert_eq!((&a.name, &a.subs, before(a.main)), (&b.name, &b.subs, after(b.main)), "{}", p.name);
         }
-        for e in &p.now.events[usize::from(n)..] {
+        for e in p.now.events.iter().enumerate().skip(usize::from(n)).filter(|(i, _)| copy.map(usize::from) != Some(*i)).map(|(_, e)| e) {
             assert_eq!(action_of(&p.now, &e.kind).as_deref(), Some("EventSystemActor.EventWait"), "{}", p.name);
             assert_eq!((e.kind.params().unwrap().get("Frames"), next_of(&e.kind)), (Some(&Val::Int(0)), Some(NONE)), "{}", p.name);
         }
         let all: BS<u16> = reach(&p.now, &p.now.entries.iter().map(|e| e.main).collect::<Vec<u16>>(), NONE, every);
         assert!(all.is_disjoint(&p.gone), "{}", p.name);
-        println!("{}: {} talks cut, {} waits", p.name, p.gone.len(), p.now.events.len() - p.was.events.len());
-        if !p.name.ends_with(".110") {
-            (cut, waits, flows) = (cut + p.gone.len(), waits + p.now.events.len() - p.was.events.len(), flows + 1);
+        let added: usize = p.now.events.len() - p.was.events.len() - usize::from(copy.is_some());
+        println!("{}: {} talks cut, {added} waits", p.name, p.gone.len());
+        if p.row.cut.is_some() {
+            npc = (npc.0 + p.gone.len(), npc.1 + added, npc.2 + 1);
+        } else if !p.name.ends_with(".110") {
+            (cut, waits, flows) = (cut + p.gone.len(), waits + added, flows + 1);
         }
     }
-    println!("{cut} talks cut and {waits} waits added in {flows} flows");
-    assert_eq!(flows, 35);
+    println!("{cut} talks cut and {waits} waits added in {flows} flows, {npc:?} at characters");
+    assert_eq!((flows, npc.0, npc.2), (35, 94, 16));
 }
 
 #[test]
@@ -135,10 +156,108 @@ fn feat_every_route_through_a_give_says_the_line_once() {
     };
     for p in pairs(&mut rf) {
         let line: BS<u16> = said(&p.now);
-        assert_eq!(line.len(), 1, "{}", p.name);
+        assert_eq!(line.len(), p.row.lines().count(), "{}", p.name);
         let e: Ends = ends(&p.now, &line, &gives(&p.name, &p.now));
         let given: BS<u8> = e.iter().filter(|(_, g)| *g).map(|(n, _)| *n).collect();
         assert_eq!(given, BS::from([1]), "{}: {e:?}", p.name);
+    }
+}
+
+fn paid(f: &Flow) -> Flow {
+    let mut f: Flow = f.clone();
+    for e in f.events.iter_mut().filter(|e| ENOUGH.contains(&e.name.as_str())) {
+        let Kind::Switch { cases, .. } = &mut e.kind else { panic!("{}", e.name) };
+        assert_eq!((cases.iter().map(|c| c.val).collect::<BS<u32>>(), cases[0].ev), (BS::from([1, 2]), cases[1].ev), "{}", e.name);
+        let mut less: crate::bfevfl::Case = cases[0].clone();
+        less.val = 0;
+        cases.push(less);
+    }
+    f
+}
+
+#[test]
+fn feat_at_characters_talk_goes_only_when_every_route_through_it_gives() {
+    let Some(mut rf) = game() else {
+        return;
+    };
+    for p in pairs(&mut rf).into_iter().filter(|p| p.row.cut.is_some()) {
+        let g: BS<u16> = gives(&p.name, &p.was);
+        let was: Flow = if p.name == SKULL { paid(&p.was) } else { p.was.clone() };
+        for i in (0..u16::try_from(was.events.len()).unwrap()).filter(|i| plain(&was, &was.events[usize::from(*i)])) {
+            let n: &str = &was.events[usize::from(i)].name;
+            let e: Ends = ends(&was, &BS::from([i]), &g).into_iter().filter(|(n, _)| *n > 0).collect();
+            let tied: bool = !e.is_empty() && e.iter().all(|(_, given)| *given);
+            let cut: bool = p.gone.contains(&i) || (p.row.after.is_none() && p.row.lines().any(|l| l == n));
+            assert_eq!(cut, tied, "{} {n}", p.name);
+        }
+    }
+}
+
+#[test]
+fn feat_the_character_lines_compose_with_the_item_edits_and_speech_cuts() {
+    let Some(mut rf) = game() else {
+        return;
+    };
+    let d: crate::flow_locations::Data = crate::flow_locations::Data::load().unwrap();
+    let cuts: std::collections::BTreeMap<String, Vec<Op>> = cut_ops().unwrap();
+    let (mut edited, mut shortened): (usize, usize) = (0, 0);
+    for r in &NPCS {
+        let file: String = format!("{}.bfevfl", r.flow);
+        let raw: Vec<u8> = rf.read_zs(&format!("Event/EventFlow/{file}.zs")).unwrap();
+        for l in d.locs.iter().filter(|l| l.edits.iter().any(|e| e.file == file)) {
+            for with in [false, true] {
+                let mut ops: Vec<Op> = if with { cuts.get(&file).cloned().unwrap_or_default() } else { Vec::new() };
+                shortened += usize::from(!ops.is_empty());
+                let own: Vec<Op> = ops_of(&l.name, "Item_Medal_Light").unwrap().into_iter().filter(|o| o.file == file).collect();
+                edited += usize::from(!own.is_empty());
+                ops.extend(own);
+                let mut b: Bf = edit_flow(&raw, &[], &ops).unwrap();
+                patch(&mut b, r).unwrap();
+                b.write_checked().unwrap();
+                let f: &Flow = &b.flows[0];
+                let given: BS<u8> = ends(f, &said(f), &gives(r.flow, f)).into_iter().filter(|(_, g)| *g).map(|(n, _)| n).collect();
+                assert_eq!(given, BS::from([1]), "{} {with}", l.name);
+            }
+        }
+    }
+    println!("{edited} item edits and {shortened} speech cuts composed");
+    assert!(edited > 0 && shortened == 3);
+}
+
+#[test]
+fn feat_a_progressive_item_still_gets_the_line_once() {
+    let Some(mut rf) = game() else {
+        return;
+    };
+    let d: crate::flow_locations::Data = crate::flow_locations::Data::load().unwrap();
+    let mut wrapped: BS<&str> = BS::new();
+    for r in &NPCS {
+        let file: String = format!("{}.bfevfl", r.flow);
+        for e in d.locs.iter().flat_map(|l| &l.edits).filter(|e| e.file == file) {
+            let mut b: Bf = read(&mut rf, r.flow);
+            if crate::progressive::wrap_grant(&mut b.flows[0], e.index, &e.event, &e.param, "Strength").is_err() {
+                continue;
+            }
+            patch(&mut b, r).unwrap();
+            b.write_checked().unwrap();
+            let f: &Flow = &b.flows[0];
+            let given: BS<u8> = ends(f, &said(f), &gives(r.flow, f)).into_iter().filter(|(_, g)| *g).map(|(n, _)| n).collect();
+            assert_eq!(given, BS::from([1]), "{} {}", r.flow, e.event);
+            wrapped.insert(r.flow);
+        }
+    }
+    println!("progressive gives in {wrapped:?}");
+    assert_eq!(wrapped.len(), NPCS.len());
+}
+
+#[test]
+fn feat_every_flow_with_a_twin_file_shortens_both() {
+    let Some(rf) = game() else {
+        return;
+    };
+    for r in rows() {
+        let twin: bool = rf.has(&format!("Event/EventFlow/{}.110.bfevfl.zs", r.flow)).unwrap();
+        assert_eq!(twin, TWINS.contains(&r.flow), "{}", r.flow);
     }
 }
 
@@ -147,7 +266,7 @@ fn feat_only_talk_tied_to_a_give_goes_and_later_visits_keep_theirs() {
     let Some(mut rf) = game() else {
         return;
     };
-    for p in pairs(&mut rf) {
+    for p in pairs(&mut rf).into_iter().filter(|p| p.row.cut.is_none()) {
         let g: BS<u16> = gives(&p.name, &p.was);
         let main = |n: &str| -> u16 { p.was.entries.iter().find(|e| e.name == n).unwrap().main };
         let met: BS<u16> = if p.row.flow == DIN { reach(&p.was, &[main(MET)], NONE, every) } else { BS::new() };
@@ -211,10 +330,11 @@ fn feat_the_line_and_the_skips_are_staged_together_on_the_story_cuts() {
     for (cuts, village) in [(false, Village::Bypassed), (true, Village::Bypassed), (true, Village::Played)] {
         let mut outs: Vec<Out> = if cuts { crate::story_skip::stage(&mut rf, none, village).unwrap() } else { Vec::new() };
         stage(&mut rf, &mut outs, &empty, village).unwrap();
-        for path in sources() {
+        for (r, path) in rows().flat_map(|r| files(r).into_iter().map(move |_| r)).zip(sources()) {
             let played: bool = village == Village::Played && path.contains(NOCTURNE);
             let o: &Out = outs.iter().find(|o| o.path == path).unwrap();
-            assert_eq!(said(&unpack(&mut rf, o)).len(), usize::from(!played), "{cuts} {village:?} {path}");
+            let want: usize = if played { 0 } else { r.lines().count() };
+            assert_eq!(said(&unpack(&mut rf, o)).len(), want, "{cuts} {village:?} {path}");
         }
         crate::cutscene_skips::stage(&mut rf, &mut outs, &empty).unwrap();
         crate::staging::once("late", outs.iter().map(|o| o.path.as_str())).unwrap();
@@ -222,7 +342,7 @@ fn feat_the_line_and_the_skips_are_staged_together_on_the_story_cuts() {
             let f: Flow = unpack(&mut rf, o);
             assert_eq!(marks(&f, ".EventTriggerSkipAcceptStart"), marks(&f, ".EventTriggerSkipEnd"), "{village:?} {}", o.path);
         }
-        for r in ROWS.iter().filter(|r| !cuts && r.flow != NOCTURNE) {
+        for r in rows().filter(|r| !cuts && r.flow != NOCTURNE) {
             let f: Flow = unpack(&mut rf, outs.iter().find(|o| o.path == format!("Event/EventFlow/{}.bfevfl.zs", r.flow)).unwrap());
             let e: Ends = ends(&f, &said(&f), &gives(r.flow, &f));
             assert!(e.iter().all(|(n, given)| !given || *n == 1), "{}: {e:?}", r.flow);

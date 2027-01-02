@@ -2474,13 +2474,13 @@ pub fn note(village: Village) -> String {
     swaps.iter().fold(NOTE.to_string(), |n, (was, now)| n.replace(was, now))
 }
 
-pub(crate) const NOCTURNE: &str ="Dm_MelodyGet_Shadow";
+pub(crate) const NOCTURNE: &str = "Dm_MelodyGet_Shadow";
 const NOCTURNE_LOC: &str = "Sheik in Kakariko";
 const NOCTURNE_GIVE: (&str, &str, &str) = ("C13", "Event27", "Event21");
 const NOCTURNE_TALK: &str = "Event187";
 const NOCTURNE_FILE: &str = "EventFlowMsg/Dm_MelodyGet_Shadow.msbt";
 const NOCTURNE_KEY: &str = "Dm_MelodyGet_Shadow_0018";
-pub(crate) const NOCTURNE_LINE: &str ="Take this. It will help you on your quest.";
+pub(crate) const NOCTURNE_LINE: &str = "Take this. It will help you on your quest.";
 const NOCTURNE_TURNS: [(&str, Option<&str>, Option<&str>); 8] = [
     ("Event45", Some("Event173"), None),
     ("Event119", Some("Event120"), Some("Event130")),
