@@ -6,6 +6,30 @@
   "enhanced": [
     {
       "op": "behavior",
+      "id": "spine_dart",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Run",
+        "variation": "SpineDart",
+        "chance": 20,
+        "min_distance": 4.0,
+        "donor_actor": "Enemy_Octorok",
+        "donor_projectile": "ScrubDeku_DekuNut",
+        "slot": "SpineDart",
+        "bone": "Root",
+        "muzzle_y": 0.7,
+        "muzzle_z": 0.0,
+        "aim_from_actor": true,
+        "charge": 84,
+        "charge_as": "Attack",
+        "speed": 19.0,
+        "recovery": 42,
+        "recover_as": "Run",
+        "damage": 4
+      }
+    },
+    {
+      "op": "behavior",
       "id": "rock_fling",
       "card": "projectile_attack",
       "values": {
@@ -23,30 +47,6 @@
         "charge": 84,
         "charge_as": "Attack",
         "speed": 14.0,
-        "recovery": 42,
-        "recover_as": "Run",
-        "damage": 4
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "spine_dart",
-      "card": "projectile_attack",
-      "values": {
-        "trigger": "Run",
-        "variation": "SpineDart",
-        "chance": 20,
-        "min_distance": 4.0,
-        "donor_actor": "Enemy_SkullKid",
-        "donor_projectile": "SkullKid_Bullet",
-        "slot": "SpineDart",
-        "bone": "Root",
-        "muzzle_y": 0.7,
-        "muzzle_z": 0.0,
-        "aim_from_actor": true,
-        "charge": 84,
-        "charge_as": "Attack",
-        "speed": 19.0,
         "recovery": 42,
         "recover_as": "Run",
         "damage": 4

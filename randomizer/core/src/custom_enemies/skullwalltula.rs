@@ -11,6 +11,8 @@ pub const BASE: &str = "Enemy_Skullwalltula";
 pub const CLASS: &str = "Enemy_C_Skullfloortulla";
 pub const KIND: &str = CLASS;
 pub const SLOPE_DONOR: &str = "Enemy_Tektite_Red";
+pub const SHOT_DONOR: &str = "Enemy_SkullKid";
+pub const SHOT_PROJ: &str = "SkullKid_Bullet";
 
 const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_Skullfloortulla.json");
 
@@ -19,7 +21,7 @@ pub fn base_of(g: &str) -> Option<&'static str> {
 }
 
 pub fn sources() -> Vec<String> {
-    vec![pk::pack_of(BASE), pk::pack_of(SLOPE_DONOR)]
+    vec![pk::pack_of(BASE), pk::pack_of(SLOPE_DONOR), pk::pack_of(SHOT_DONOR), pk::pack_of(SHOT_PROJ)]
 }
 
 pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
@@ -81,7 +83,7 @@ mod tests {
         let raw: Vec<u8> = rf.zs.decompress(&p1.z).unwrap();
         let made: Vec<Entry> = sarc::parse(&raw).unwrap();
         let vanilla: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(BASE)).unwrap()).unwrap();
-        for b in &vanilla {
+        for b in vanilla.iter().filter(|b| b.name != pk::actor_file(BASE)) {
             let got: &Entry = made.iter().find(|e| e.name == b.name).unwrap();
             assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
         }
@@ -205,6 +207,13 @@ mod tests {
         let bsa: By = By::parse(&enh_entries.iter().find(|e| e.name == bsa_path).unwrap().data).unwrap();
         let action_path: String = ain_to_path(bsa.root.get("ActionSlotMainAin").and_then(Nd::as_str).unwrap());
         let action: Ainb = Ainb::parse(&enh_entries.iter().find(|e| e.name == action_path).unwrap().data).unwrap();
+        assert!(audit(&action).is_empty(), "{:?}", audit(&action));
+        for variation in ["Feint", "Double", "VenomSpit"] {
+            assert!(action.cmd_root(&format!("BasicAttack:{variation}")).is_some(), "{variation}");
+        }
+        let shipped: Recipe = parse(RECIPE).unwrap();
+        let cards: Vec<&str> = shipped.enhanced.iter().filter_map(|c| c.get("card").and_then(crate::json::Json::as_str)).collect();
+        assert_eq!(cards, ["skullwalltula_floor_mode", "feint", "attack_chain", "projectile_attack"]);
         let crawl_mod: &str = crate::custom_enemies::floormaster_mini::files(&action).into_iter().find(|f| f.contains("BackHome")).unwrap();
         let crawl: Ainb = Ainb::parse(&enh_entries.iter().find(|e| e.name == format!("AI/{crawl_mod}")).unwrap().data).unwrap();
         let app_el: usize = crawl.find_els("QueryApproachSpeed")[0];
