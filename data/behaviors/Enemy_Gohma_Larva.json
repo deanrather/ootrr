@@ -1,0 +1,79 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Gohma_Larva",
+  "base": "Enemy_Gohma_Larva",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "chitin_carapace",
+      "card": "attack_ward",
+      "values": {
+        "command": "BasicAttack",
+        "chance": 35,
+        "look": "white_flame",
+        "scale": 1.5,
+        "break_sound": "DamageVoice"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "delayed_pounce",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "DelayedPounce",
+        "chance": 35,
+        "at": 78,
+        "hold": 30,
+        "hold_long": 48,
+        "mode": "sway",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "venom_glob",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "VenomGlob",
+        "chance": 25,
+        "min_distance": 3.0,
+        "donor_actor": "Enemy_Octorok",
+        "donor_projectile": "Octorok_Bullet",
+        "slot": "Octorok_Bullet",
+        "bone": "Root",
+        "muzzle_y": 0.75,
+        "muzzle_z": 0.9,
+        "charge": 100,
+        "charge_as_seq": ["PreAttack_Start:30", "PreAttack_Wait:45", "Attack_Hit_Anticipation:25"],
+        "charge_fx": "Attack_PointLight",
+        "face_frames": 65,
+        "damage": 2,
+        "follow": 15,
+        "recovery": 55,
+        "recover_as": "Wait",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "swarm_pressure",
+      "card": "attack_permission_limit",
+      "values": {
+        "limit": 4
+      }
+    }
+  ]
+}

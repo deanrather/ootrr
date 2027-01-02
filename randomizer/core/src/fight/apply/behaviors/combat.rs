@@ -213,8 +213,8 @@ pub const HANDED_SWINGS_PARAMS: &[ParamDef] = &[
 ];
 
 pub const ATTACK_PERMISSION_LIMIT_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "limit", title: "Attack Permission Limit", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes, choices: &[], note: "1 to 10 concurrent melee attackers allowed by LandBattle RangeKeepMove." },
-    ParamDef { key: "back_layer_distance", title: "Circle Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "0 keeps vanilla BackLayerBaseDistance; 1.5 to 8.0 sets tighter pack circling distance around target." },
+    ParamDef { key: "limit", title: "Attack Permission Limit", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes, choices: &[], note: "1 to 10 concurrent melee attackers allowed by LandBattle RangeKeepMove and MoveToAndAttack." },
+    ParamDef { key: "back_layer_distance", title: "Circle Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "0 keeps vanilla BackLayerBaseDistance; 1.5 to 8.0 sets tighter pack circling distance around target. Needs a RangeKeepMove entry." },
 ];
 const GERUDO_IDLE: &str = "ExecuteGenericDummyAction";
 const GERUDO_EVENTS: &str = "EventStartParameters";
@@ -2569,6 +2569,7 @@ pub(super) fn apply_attack_permission_limit(
         return Err(refuse(format!("{} has no LandBattle ActionSeqContainer", n.base)).into());
     }
     let mut updated: usize = 0;
+    let mut circling: usize = 0;
     for asc in asc_paths {
         let asc_new: String = if n.asc.as_deref() == Some(asc.as_str()) {
             n.asc_new.clone().unwrap_or_else(|| n.new(&asc))
@@ -2580,15 +2581,21 @@ pub(super) fn apply_attack_permission_limit(
             && let Some(Nd::Arr(seqs)) = by.root.get_mut("ActionSeqs")
         {
             for seq in seqs.iter_mut() {
-                if seq.get("$type").and_then(Nd::as_str) == Some("game__bsa__ActionSeq_RangeKeepMove") {
-                    seq.set("AttackPermissionLimit", Nd::I32(limit));
+                let circles: bool = match seq.get("$type").and_then(Nd::as_str) {
+                    Some("game__bsa__ActionSeq_RangeKeepMove") => true,
+                    Some("game__bsa__ActionSeq_MoveToAndAttack") => false,
+                    _ => continue,
+                };
+                seq.set("AttackPermissionLimit", Nd::I32(limit));
+                updated += 1;
+                if circles {
+                    circling += 1;
                     if back_dist > 0.0 {
                         seq.set("BackLayerBaseDistance", Nd::F32(back_dist));
                         seq.set("BackLayerChaseNearDistance", Nd::F32(back_dist + 0.6));
                         seq.set("BackLayerChaseReachDistance", Nd::F32((back_dist - 0.2).max(1.0)));
                         seq.set("BackLayerWithdrawDistance", Nd::F32(0.4));
                     }
-                    updated += 1;
                 }
             }
         }
@@ -2606,7 +2613,10 @@ pub(super) fn apply_attack_permission_limit(
         }
     }
     if updated == 0 {
-        return Err(refuse(format!("{} LandBattle ActionSeqContainer has no RangeKeepMove entry", n.base)).into());
+        return Err(refuse(format!("{} LandBattle ActionSeqContainer has no RangeKeepMove or MoveToAndAttack entry", n.base)).into());
+    }
+    if back_dist > 0.0 && circling == 0 {
+        return Err(refuse(format!("attack_permission_limit: back_layer_distance needs a RangeKeepMove entry, which {} does not have", n.base)).into());
     }
     Ok(())
 }
