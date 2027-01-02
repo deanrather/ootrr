@@ -664,7 +664,7 @@ mod tests {
     use super::*;
     use crate::byml::Node;
     use crate::difficulty::ambush::{actor, euler, text, vec3};
-    use crate::difficulty::encounters::{HAND, RING};
+    use crate::difficulty::encounters::{HAND, HANDS, RING};
     use crate::enemy_souls::souls::FLAG_PREFIX as FP;
     use crate::pickup_pack::rows::{ACTOR_INFO, GAME_ACTOR_INFO};
     use crate::pickup_pack::tag::{Table, TAG};
@@ -1398,7 +1398,7 @@ mod tests {
                 }
             }
             if makes(gate) {
-                let want_created: usize = 1 + gate.more.len() + if gate.new_kind == HAND { 4 } else { 0 };
+                let want_created: usize = 1 + gate.more.len() + if gate.new_kind == MARKET_GUARD { HANDS } else { 0 };
                 assert_eq!(created, want_created, "gate {id}: each added guard is created by the trigger that raises the barrier");
                 assert_eq!(vanilla, gate.watched_vanilla.len(), "gate {id}: each watched vanilla guard is left alone");
             } else {
@@ -1454,7 +1454,9 @@ mod tests {
 
     #[test]
     fn a_dead_hand_gate_keeps_every_hand_well_inside_the_trigger_area() {
-        for g in gs().iter().filter(|g| g.new_kind == HAND) {
+        let hands: Vec<&Gate> = gs().iter().filter(|g| g.new_kind == MARKET_GUARD).collect();
+        assert!(!hands.is_empty());
+        for g in hands {
             assert!(g.radius - RING >= 6.0, "gate {}", g.id);
         }
     }
@@ -1463,19 +1465,32 @@ mod tests {
     fn the_special_guards_are_always_new_and_come_with_their_pieces() {
         let ys: Byml = map(vec![foe("Enemy_ReDead", 1, [3.0, 5.0, 12.0], false)], true);
         let mut yd: Byml = map(Vec::new(), false);
-        let hand: Gate = Gate { new_kind: HAND.to_string(), ..G.clone() };
+        let hand: Gate = Gate { new_kind: MARKET_GUARD.to_string(), ..G.clone() };
         let f: Found = resolve(&ys, &mut yd, &[], &hand).unwrap().unwrap();
+        let two: Gate = Gate { more: vec![[3.0, 5.0, 14.0]], ..G.clone() };
+        for kind in [HAND, MARKET_GUARD] {
+            for (g, n) in [(&*G, 1), (&two, 2)] {
+                let over: Map<String, String> = (0..n).map(|j| (format!("extra/gate/{:02}/{j}", g.id), kind.to_string())).collect();
+                let o: Found = resolve_with(&ys, &mut yd, &[], g, &over).unwrap().unwrap();
+                assert_eq!((o.guards.len(), o.ring.len(), o.add.len()), (n, 6 * n, 7 * n), "{kind}");
+                for b in &o.guards {
+                    assert_eq!((text(b, "Gyaml"), text(b, "Name")), (MARKET_GUARD, "DeadHand"));
+                    assert!(b.get("Dynamic").unwrap().get("DeadHand_RangeOfAppearArea").is_some());
+                }
+                assert!(o.ring.iter().all(|h| text(h, "Gyaml") == crate::custom_enemies::dead_hand::MOB_HAND_CLASS));
+            }
+        }
         assert_eq!(f.guards.len(), 1);
-        assert_eq!(text(&f.guards[0], "Gyaml"), HAND);
-        assert_eq!(f.ring.len(), 4);
-        assert_eq!(f.add.len(), 5);
+        assert_eq!(text(&f.guards[0], "Gyaml"), MARKET_GUARD);
+        assert_eq!(f.ring.len(), 6);
+        assert_eq!(f.add.len(), 7);
         let knight: Gate = Gate { new_kind: KNIGHT.to_string(), ..G.clone() };
         let k: Found = resolve(&ys, &mut yd, &[], &knight).unwrap().unwrap();
         assert_eq!(text(&k.guards[0], "Gyaml"), KNIGHT);
         assert!(k.guards[0].get("Dynamic").unwrap().get(wake::KEY).is_some());
         let mut y: Byml = map(Vec::new(), true);
         let plan: Plan = place(&mut y, &[], &hand, &f).unwrap();
-        assert_eq!(plan.hands.len(), 4);
+        assert_eq!(plan.hands.len(), 6);
         assert_eq!(y.root.get("SimultaneousGroups").unwrap().as_arr().unwrap().len(), 1 + count(&G) + 1);
     }
 
@@ -1495,7 +1510,7 @@ mod tests {
                 assert_eq!(gd.get("Scale").is_none(), (g.scale - 1.0).abs() < 1e-6, "gate {} guard {i}", g.id);
             }
             assert!(f.modes.iter().all(|x| *x == Mode::Trigger), "gate {}", g.id);
-            let ring_n: usize = if g.new_kind == HAND { 4 } else { 0 };
+            let ring_n: usize = if g.new_kind == MARKET_GUARD { HANDS } else { 0 };
             assert_eq!(f.add.len(), want_n + ring_n + g.loose.len(), "gate {}", g.id);
         }
     }

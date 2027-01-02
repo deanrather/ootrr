@@ -1,4 +1,12 @@
+pub mod clear_sky;
+mod dark_link;
 pub mod dynamic;
+mod fairy_note;
+mod lantern_light;
+pub mod navi_light;
+mod river_picture;
+mod roam;
+pub mod spotlights;
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fmt::Write as W;
@@ -6,6 +14,7 @@ use std::path::PathBuf as PB;
 use std::sync::OnceLock as Once;
 
 use crate::byml::{Byml, Node};
+pub(crate) use crate::difficulty::darkness::dynamic::{planned_joints, Layouts};
 use crate::difficulty::hook;
 use crate::difficulty::saved_flags;
 use crate::error::{Error, Res};
@@ -29,6 +38,8 @@ const BGM_AREA_PROC: &str = "Work/Sound/Bgm/Game/BgmBaseParam/AreaBgmWithFadeDel
 const NATIVE_AREA_BGMS: [&str; 2] = ["BGM_GanonTower", "BGM_Common_Dungeon"];
 pub const RES_ENV_DIR: &str = "WorldMgr/ResEnvPalette/";
 pub const RES_ENV_EXT: &str = ".game__wm__ResEnvPalette.bgyml";
+pub const RES_FIXED_ENV_DIR: &str = "WorldMgr/ResFixedEnvPalette/";
+pub const RES_FIXED_ENV_EXT: &str = ".game__wm__ResFixedEnvPaletteParam.bgyml";
 pub const FALLBACK_PALETTE: &str = "WorldMgr/ResEnvPalette/FixedField_Bluesky_3_Noon.game__wm__ResEnvPalette.bgyml";
 pub const PALETTE_DIRS: [&str; 3] = [
     RES_ENV_DIR,
@@ -53,7 +64,9 @@ pub const MIN_FACTOR: f32 = 0.0;
 pub const MAX_FACTOR: f32 = 16.0;
 pub const MAX_DEAD_HANDS: u8 = 3;
 pub const BGM_AUTO: &str = "auto";
-pub const FACTOR_KEYS: [&str; 25] = [
+const EXPONENTIAL_HALF_LIFE: &str = "exponential_half_life";
+const BLEND_MAX: &str = "max";
+pub const FACTOR_KEYS: [&str; 33] = [
     "bgdif",
     "skysun",
     "hemi",
@@ -73,6 +86,14 @@ pub const FACTOR_KEYS: [&str; 25] = [
     "vfog2near",
     "vfog1far",
     "vfog2far",
+    "vfog1nearstart",
+    "vfog1nearend",
+    "vfog1farstart",
+    "vfog1farend",
+    "vfog2nearstart",
+    "vfog2nearend",
+    "vfog2farstart",
+    "vfog2farend",
     "vfogbake",
     "specular",
     "cubemap",
@@ -97,10 +118,87 @@ pub enum Tier {
     Normal,
 }
 
+struct DistanceFog {
+    strength: f32,
+    start: f32,
+    end: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Curve {
+    ExponentialHalfLife,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Blend {
+    Max,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct HandsConfig {
-    pub max_active: u32,
-    pub interval_frames: u32,
+    pub curve: Curve,
+    pub max_density_per_10k_m2: f64,
+    pub min_density_per_10k_m2: f64,
+    pub half_life_m: f64,
+    pub inner_start_radius_m: f64,
+    pub min_hand_spacing_m: f64,
+    pub multi_boss_blend: Blend,
+}
+
+impl Default for HandsConfig {
+    fn default() -> Self {
+        Self {
+            curve: Curve::ExponentialHalfLife,
+            max_density_per_10k_m2: 150.0,
+            min_density_per_10k_m2: 0.95,
+            half_life_m: 7.5,
+            inner_start_radius_m: 6.0,
+            min_hand_spacing_m: 6.0,
+            multi_boss_blend: Blend::Max,
+        }
+    }
+}
+
+impl HandsConfig {
+    pub fn max_density(&self) -> f64 {
+        self.max_density_per_10k_m2 / 10_000.0
+    }
+
+    pub fn density(&self, r: f64) -> f64 {
+        if r < self.inner_start_radius_m {
+            return 0.0;
+        }
+        let lo: f64 = self.min_density_per_10k_m2 / 10_000.0;
+        match self.curve {
+            Curve::ExponentialHalfLife => lo + (self.max_density() - lo) * (-(r - self.inner_start_radius_m) / self.half_life_m).exp2(),
+        }
+    }
+
+    pub fn blended(&self, dists: &[f64]) -> f64 {
+        if dists.iter().any(|r| *r < self.inner_start_radius_m) {
+            return 0.0;
+        }
+        match self.multi_boss_blend {
+            Blend::Max => dists.iter().map(|r| self.density(*r)).fold(0.0, f64::max),
+        }
+    }
+
+    pub fn to_json(&self) -> Json {
+        let curve: &str = match self.curve {
+            Curve::ExponentialHalfLife => EXPONENTIAL_HALF_LIFE,
+        };
+        let blend: &str = match self.multi_boss_blend {
+            Blend::Max => BLEND_MAX,
+        };
+        Json::obj()
+            .with("curve", Json::Str(curve.to_string()))
+            .with("max_density_per_10k_m2", Json::Num(self.max_density_per_10k_m2))
+            .with("min_density_per_10k_m2", Json::Num(self.min_density_per_10k_m2))
+            .with("half_life_m", Json::Num(self.half_life_m))
+            .with("inner_start_radius_m", Json::Num(self.inner_start_radius_m))
+            .with("min_hand_spacing_m", Json::Num(self.min_hand_spacing_m))
+            .with("multi_boss_blend", Json::Str(blend.to_string()))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -120,6 +218,7 @@ pub struct AreaConfig {
     pub storm: bool,
     pub bgm: String,
     pub hands: Option<HandsConfig>,
+    pub fixed_pos: Option<[f32; 3]>,
     pub factors: BM<String, f32>,
     pub tier_overrides: BM<String, BM<String, f32>>,
     pub palette_overrides: BM<String, BM<String, f32>>,
@@ -144,6 +243,7 @@ pub struct MapPlan {
     pub storm: bool,
     pub bgm: String,
     pub hands: HandsConfig,
+    pub fixed_pos: Option<[f32; 3]>,
     pub flags: Vec<String>,
     pub palettes: BM<Tier, String>,
 }
@@ -197,7 +297,7 @@ fn target_of(key: &str) -> Option<Target> {
     match key {
         "bgdif" => Some(Target::Scalar(&["BgDifIntensity"])),
         "skysun" => Some(Target::Scalar(&["SkySunColorIntensity"])),
-        "hemi" => Some(Target::Scalar(&["HemiLightIntensity", "SubCharaLightIntensity"])),
+        "hemi" => Some(Target::Scalar(&["HemiLightIntensity"])),
         "ambient" => Some(Target::Scalar(&["AmbientIntensity"])),
         "skybounce" => Some(Target::Scalar(&["SkyLightBounceScale", "DirectionalLightBounceScale"])),
         "skyadhoc" => Some(Target::Scalar(&["SkyLightAdhocScale"])),
@@ -219,6 +319,14 @@ fn target_of(key: &str) -> Option<Target> {
         "vfog2near" => Some(Target::NestedScalar("VolumeFogParams2", "NearDensity")),
         "vfog1far" => Some(Target::NestedScalar("VolumeFogParams1", "FarDensity")),
         "vfog2far" => Some(Target::NestedScalar("VolumeFogParams2", "FarDensity")),
+        "vfog1nearstart" => Some(Target::NestedScalar("VolumeFogParams1", "NearFadeStart")),
+        "vfog1nearend" => Some(Target::NestedScalar("VolumeFogParams1", "NearFadeEnd")),
+        "vfog1farstart" => Some(Target::NestedScalar("VolumeFogParams1", "FarFadeStart")),
+        "vfog1farend" => Some(Target::NestedScalar("VolumeFogParams1", "FarFadeEnd")),
+        "vfog2nearstart" => Some(Target::NestedScalar("VolumeFogParams2", "NearFadeStart")),
+        "vfog2nearend" => Some(Target::NestedScalar("VolumeFogParams2", "NearFadeEnd")),
+        "vfog2farstart" => Some(Target::NestedScalar("VolumeFogParams2", "FarFadeStart")),
+        "vfog2farend" => Some(Target::NestedScalar("VolumeFogParams2", "FarFadeEnd")),
         "vfogbake" => Some(Target::Scalar(&["VolumeFogProbeBakeLightScale"])),
         "specular" => Some(Target::Scalar(&[
             "SpecularIntensity",
@@ -271,26 +379,66 @@ fn parse_str_list(j: &Json, field: &str) -> Res<Vec<String>> {
     Ok(out)
 }
 
-fn parse_hands(j: &Json, field: &str) -> Res<HandsConfig> {
+pub fn parse_hands(j: &Json, field: &str) -> Res<HandsConfig> {
     if j.as_obj().is_none() {
         return Err(bad(&format!("{field} must be an object")));
     }
-    let raw_max: i64 = j
-        .get("max_active")
-        .and_then(Json::as_i64)
-        .ok_or_else(|| bad(&format!("{field}.max_active must be an integer")))?;
-    let max_active: u32 = u32::try_from(raw_max)
-        .map_err(|_| bad(&format!("{field}.max_active must be non-negative")))?;
-    let raw_int: i64 = j
-        .get("interval_frames")
-        .and_then(Json::as_i64)
-        .ok_or_else(|| bad(&format!("{field}.interval_frames must be an integer")))?;
-    if raw_int <= 0 {
-        return Err(bad(&format!("{field}.interval_frames must be positive")));
+    let word = |key: &str| -> Res<&str> {
+        j.get(key).and_then(Json::as_str).ok_or_else(|| bad(&format!("{field}.{key} must be a string")))
+    };
+    let number = |key: &str| -> Res<f64> {
+        let n: f64 = j.get(key).and_then(Json::as_f64).ok_or_else(|| bad(&format!("{field}.{key} must be a number")))?;
+        if !n.is_finite() || n < 0.0 {
+            return Err(bad(&format!("{field}.{key} must be finite and non-negative")));
+        }
+        Ok(n)
+    };
+    let positive = |key: &str| -> Res<f64> {
+        let n: f64 = number(key)?;
+        if n <= 0.0 {
+            return Err(bad(&format!("{field}.{key} must be positive")));
+        }
+        Ok(n)
+    };
+    let curve: Curve = match word("curve")? {
+        EXPONENTIAL_HALF_LIFE => Curve::ExponentialHalfLife,
+        other => return Err(bad(&format!("{field}.curve has unknown value {other}"))),
+    };
+    let multi_boss_blend: Blend = match word("multi_boss_blend")? {
+        BLEND_MAX => Blend::Max,
+        other => return Err(bad(&format!("{field}.multi_boss_blend has unknown value {other}"))),
+    };
+    let max_density_per_10k_m2: f64 = number("max_density_per_10k_m2")?;
+    let min_density_per_10k_m2: f64 = number("min_density_per_10k_m2")?;
+    if min_density_per_10k_m2 > max_density_per_10k_m2 {
+        return Err(bad(&format!("{field}.min_density_per_10k_m2 must not be above max_density_per_10k_m2")));
     }
-    let interval_frames: u32 = u32::try_from(raw_int)
-        .map_err(|_| bad(&format!("{field}.interval_frames is out of range")))?;
-    Ok(HandsConfig { max_active, interval_frames })
+    Ok(HandsConfig {
+        curve,
+        max_density_per_10k_m2,
+        min_density_per_10k_m2,
+        half_life_m: positive("half_life_m")?,
+        inner_start_radius_m: number("inner_start_radius_m")?,
+        min_hand_spacing_m: positive("min_hand_spacing_m")?,
+        multi_boss_blend,
+    })
+}
+
+fn parse_fixed_pos(j: &Json, field: &str) -> Res<[f32; 3]> {
+    let wrong = || bad(&format!("{field} must be three numbers"));
+    let arr: &[Json] = j.as_arr().ok_or_else(wrong)?;
+    if arr.len() != 3 {
+        return Err(wrong());
+    }
+    let mut out: [f32; 3] = [0.0; 3];
+    for (o, x) in out.iter_mut().zip(arr) {
+        let n: f32 = x.as_f64().ok_or_else(wrong)? as f32;
+        if !n.is_finite() {
+            return Err(wrong());
+        }
+        *o = n;
+    }
+    Ok(out)
 }
 
 fn parse_tier_overrides(j: &Json, area_key: &str) -> Res<BM<String, BM<String, f32>>> {
@@ -324,7 +472,7 @@ pub fn parse_config(raw: &str) -> Res<Config> {
     let def_storm: bool = def_j.get("storm").and_then(Json::as_bool).unwrap_or(false);
     let def_hands: HandsConfig = match def_j.get("hands") {
         Some(h) => parse_hands(h, "default.hands")?,
-        None => HandsConfig { max_active: 3, interval_frames: 300 },
+        None => HandsConfig::default(),
     };
     let def_factors: BM<String, f32> = match def_j.get("factors") {
         Some(f) => parse_factors(f)?,
@@ -392,6 +540,10 @@ pub fn parse_config(raw: &str) -> Res<Config> {
             None | Some(Json::Null) => None,
             Some(h) => Some(parse_hands(h, &format!("areas.{k}.hands"))?),
         };
+        let fixed_pos: Option<[f32; 3]> = match v.get("fixed_pos") {
+            None | Some(Json::Null) => None,
+            Some(f) => Some(parse_fixed_pos(f, &format!("areas.{k}.fixed_pos"))?),
+        };
         let factors: BM<String, f32> = match v.get("factors") {
             Some(f) => parse_factors(f)?,
             None => BM::new(),
@@ -418,6 +570,7 @@ pub fn parse_config(raw: &str) -> Res<Config> {
                 storm,
                 bgm,
                 hands,
+                fixed_pos,
                 factors,
                 tier_overrides,
                 palette_overrides,
@@ -457,7 +610,21 @@ fn tier_step(key: &str, tier: Tier) -> f32 {
     let direct_sun: bool = matches!(key, "bgdif" | "skysun");
     let fog_shape: bool = matches!(
         key,
-        "fogend" | "vfog1near" | "vfog2near" | "vfog1far" | "vfog2far" | "vfog1mie" | "vfog2mie"
+        "fogend"
+            | "vfog1near"
+            | "vfog2near"
+            | "vfog1far"
+            | "vfog2far"
+            | "vfog1nearstart"
+            | "vfog1nearend"
+            | "vfog1farstart"
+            | "vfog1farend"
+            | "vfog2nearstart"
+            | "vfog2nearend"
+            | "vfog2farstart"
+            | "vfog2farend"
+            | "vfog1mie"
+            | "vfog2mie"
     );
     match tier {
         Tier::Super => 0.0,
@@ -535,6 +702,23 @@ pub fn palette_name(map: &str, tier: Tier) -> Option<String> {
 
 pub fn palette_entry_path(name: &str) -> String {
     format!("{RES_ENV_DIR}{name}{RES_ENV_EXT}")
+}
+
+pub fn indoor_palette_source(map: &str) -> Option<&'static str> {
+    match map {
+        "Market_Child" => Some("MarketIndoor"),
+        "Market_Adult" => Some("MarketAdultIndoor"),
+        "ZoraDomain_Child" | "ZoraDomain_Adult" => Some("ZoraDomain"),
+        _ => None,
+    }
+}
+
+pub fn indoor_palette_name(map: &str) -> Option<String> {
+    indoor_palette_source(map).map(|_| format!("OotrrDark_{map}_Indoor"))
+}
+
+pub fn fixed_palette_entry_path(name: &str) -> String {
+    format!("{RES_FIXED_ENV_DIR}{name}{RES_FIXED_ENV_EXT}")
 }
 
 fn map_palettes(map: &str, dead_hands: u8) -> BM<Tier, String> {
@@ -654,6 +838,7 @@ pub fn plan(seed: &str, level: i64, cfg: &Config) -> DarknessPlan {
                     storm: area.storm,
                     bgm,
                     hands: hands.clone(),
+                    fixed_pos: area.fixed_pos,
                     flags: m_flags,
                     palettes,
                 },
@@ -671,6 +856,9 @@ pub fn plan(seed: &str, level: i64, cfg: &Config) -> DarknessPlan {
         let Some(host_area) = cfg.areas.get(host_key) else {
             continue;
         };
+        if area.maps.is_empty() {
+            continue;
+        }
         linked_areas.push(ak.clone());
         let hands: HandsConfig = area.hands.clone().unwrap_or_else(|| cfg.default.hands.clone());
         for m in &area.maps {
@@ -695,6 +883,7 @@ pub fn plan(seed: &str, level: i64, cfg: &Config) -> DarknessPlan {
                     storm: area.storm,
                     bgm,
                     hands: hands.clone(),
+                    fixed_pos: None,
                     flags: m_flags,
                     palettes,
                 },
@@ -790,6 +979,15 @@ pub fn sources() -> Vec<String> {
     for s in dynamic::sources() {
         out.insert(s);
     }
+    for s in clear_sky::sources() {
+        out.insert(s);
+    }
+    out.extend(navi_light::sources());
+    out.extend(lantern_light::sources());
+    out.extend(fairy_note::sources());
+    out.extend(river_picture::sources());
+    out.extend(dark_link::sources());
+    out.extend(spotlights::sources());
     out.into_iter().collect()
 }
 
@@ -871,7 +1069,7 @@ fn set_nested(orig: &BM<String, Byml>, name: &str, target: &mut Byml, pk: &str, 
     }
 }
 
-fn apply_factors(orig: &BM<String, Byml>, name: &str, target: &mut Byml, factors: &BM<String, f32>) -> usize {
+pub(crate) fn apply_factors(orig: &BM<String, Byml>, name: &str, target: &mut Byml, factors: &BM<String, f32>) -> usize {
     let mut n: usize = 0;
     for (fk, fv) in factors {
         if (*fv - 1.0).abs() < 1e-6 {
@@ -921,6 +1119,28 @@ fn apply_factors(orig: &BM<String, Byml>, name: &str, target: &mut Byml, factors
         }
     }
     n
+}
+
+fn distance_fog(tier: Tier) -> Option<DistanceFog> {
+    match tier {
+        Tier::Super => Some(DistanceFog { strength: 0.95, start: 6.0, end: 35.0 }),
+        Tier::Medium => Some(DistanceFog { strength: 0.80, start: 12.0, end: 70.0 }),
+        Tier::Little => Some(DistanceFog { strength: 0.50, start: 25.0, end: 150.0 }),
+        Tier::Normal => None,
+    }
+}
+
+fn blacken_distance(target: &mut Byml, tier: Tier) {
+    let Some(fog) = distance_fog(tier) else {
+        return;
+    };
+    let mut color: Node = Node::Map(Vec::new());
+    for (k, v) in [("A", fog.strength), ("B", 0.0), ("G", 0.0), ("R", 0.0)] {
+        color.set(k, Node::F32(v));
+    }
+    target.root.set("FogColor", color);
+    target.root.set("FogStart", Node::F32(fog.start));
+    target.root.set("FogEnd", Node::F32(fog.end));
 }
 
 fn base_palette_entry(orig: &BM<String, Byml>, map: &str, area: &AreaConfig) -> Option<String> {
@@ -984,9 +1204,27 @@ pub fn add_cloned_palettes(es: &mut Vec<Entry>, p: &DarknessPlan, cfg: &Config) 
             let mut cloned: Byml = base_byml.clone();
             cloned.root.set("Name", Node::Str(pal_name.clone()));
             apply_factors(&orig, &base_name, &mut cloned, &factors);
+            blacken_distance(&mut cloned, *tier);
             let data: Vec<u8> = cloned.write()?;
             es.push(Entry { name: entry_name, data });
             added += 1;
+        }
+        if let (Some(src_fixed), Some(dst_fixed)) = (indoor_palette_source(&mp.map), indoor_palette_name(&mp.map)) {
+            let src_entry: String = fixed_palette_entry_path(src_fixed);
+            let dst_entry: String = fixed_palette_entry_path(&dst_fixed);
+            if !es.iter().any(|e| e.name == dst_entry)
+                && let Some(fixed_byml) = orig.get(&src_entry)
+            {
+                let mut factors: BM<String, f32> = tier_factors(area, &cfg.default, Tier::Super);
+                factors.insert("exposure".to_string(), 2.0);
+                let mut cloned: Byml = fixed_byml.clone();
+                cloned.root.set("Name", Node::Str(dst_fixed));
+                cloned.root.set("IsOverwriteExposure", Node::Bool(true));
+                apply_factors(&orig, &src_entry, &mut cloned, &factors);
+                let data: Vec<u8> = cloned.write()?;
+                es.push(Entry { name: dst_entry, data });
+                added += 1;
+            }
         }
     }
     Ok(added)
@@ -1106,27 +1344,34 @@ fn register_bgm_params(es: &mut [Entry], tracks: &BS<String>) -> Res<bool> {
     Ok(changed)
 }
 
-pub fn map_names(seed: &str, level: i64) -> Res<BS<String>> {
+pub fn lay_out(rf: &mut Romfs, have: Have, seed: &str, level: i64, encounters: bool) -> Res<Layouts> {
     if level <= 0 {
-        return Ok(BS::new());
+        return Ok(Layouts::new());
     }
-    let cfg: &Config = config()?;
-    let p: DarknessPlan = plan(seed, level, cfg);
-    Ok(p.maps.keys().cloned().collect())
+    dynamic::lay_out(rf, have, seed, &plan(seed, level, config()?), encounters)
 }
 
-pub fn stage(rf: &mut Romfs, have: Have, seed: &str, level: i64, notes: &mut Vec<String>) -> Res<Vec<Out>> {
-    let mut ignored: Vec<(String, crate::enemy_rando::data::Age, [f64; 3], u32)> = Vec::new();
-    stage_with_joints(rf, have, seed, level, notes, &mut ignored)
-}
-
-pub fn stage_with_joints(
+#[cfg(test)]
+pub(crate) fn stage(
     rf: &mut Romfs,
     have: Have,
     seed: &str,
     level: i64,
+    soul_mode: crate::enemy_souls::Mode,
     notes: &mut Vec<String>,
-    joints_out: &mut Vec<(String, crate::enemy_rando::data::Age, [f64; 3], u32)>,
+) -> Res<Vec<Out>> {
+    let layouts: Layouts = lay_out(rf, have, seed, level, false)?;
+    stage_laid(rf, have, seed, level, &layouts, soul_mode, notes)
+}
+
+pub fn stage_laid(
+    rf: &mut Romfs,
+    have: Have,
+    seed: &str,
+    level: i64,
+    layouts: &Layouts,
+    soul_mode: crate::enemy_souls::Mode,
+    notes: &mut Vec<String>,
 ) -> Res<Vec<Out>> {
     let cfg: &Config = config()?;
     let p: DarknessPlan = plan(seed, level, cfg);
@@ -1159,11 +1404,19 @@ pub fn stage_with_joints(
         let flag_refs: Vec<&str> = p.flags.iter().map(String::as_str).collect();
         outs.push(edit_zs(rf, have, crate::chest_slot::LIST, |raw| saved_flags::register_list(raw, &flag_refs))?);
     }
-    let dyn_outs: Vec<Out> = dynamic::stage_all_with_joints(rf, have, &p, joints_out)?;
+    let dyn_outs: Vec<Out> = dynamic::stage_all(rf, have, &p, layouts, soul_mode)?;
     let dyn_count: usize = dyn_outs.len();
     outs.extend(dyn_outs);
+    outs.extend(clear_sky::stage(rf, have)?);
+    outs.extend(navi_light::stage(rf, have)?);
+    outs.extend(lantern_light::stage(rf, have)?);
+    outs.push(fairy_note::stage(rf, have)?);
+    outs.extend(river_picture::stage(rf, have)?);
+    outs.extend(dark_link::stage(rf, have)?);
+    let (light_outs, light_count): (Vec<Out>, usize) = spotlights::stage(rf, have, &p)?;
+    outs.extend(light_outs);
     notes.push(format!(
-        "Extra Darkness: cursed {} host areas and {} linked areas ({added} cloned tier palettes, {} saved flags, {dyn_count} dynamic files).",
+        "Extra Darkness: cursed {} host areas and {} linked areas ({added} cloned tier palettes, {} saved flags, {dyn_count} dynamic files, {light_count} spotlights).",
         p.host_areas.len(),
         p.linked_areas.len(),
         p.flags.len()
@@ -1175,25 +1428,36 @@ pub fn register_env_palettes(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>)
     if rst.is_none() {
         *rst = Some(crate::rsizetable::load(rf)?);
     }
-    if let Some(t) = rst.as_mut()
-        && t.get(FALLBACK_PALETTE).is_some()
-    {
-        let raw_pack: Vec<u8> = rf.read_zs(PALETTES)?;
-        let orig_es: Vec<Entry> = sarc::parse(&raw_pack)?;
-        let peers: Vec<(String, usize)> = orig_es
-            .iter()
-            .filter(|e| e.name.starts_with(RES_ENV_DIR))
-            .map(|e| (e.name.clone(), e.data.len()))
-            .collect();
-        let staged_root: PB = pack.work.join("romfs");
-        if let Some(z) = crate::staging::staged(&staged_root, PALETTES)? {
-            let new_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z)?)?;
-            for e in &new_es {
-                if e.name.starts_with(RES_ENV_DIR) && !orig_es.iter().any(|o| o.name == e.name) {
-                    let sz: u32 = file_size(t, &peers, &e.name, e.data.len())?;
-                    t.set_size(&e.name, sz)?;
-                }
-            }
+    let Some(t) = rst.as_mut() else {
+        return Ok(());
+    };
+    if t.get(FALLBACK_PALETTE).is_none() {
+        return Ok(());
+    }
+    let staged_root: PB = pack.work.join("romfs");
+    let Some(z) = crate::staging::staged(&staged_root, PALETTES)? else {
+        return Ok(());
+    };
+    let raw_pack: Vec<u8> = rf.read_zs(PALETTES)?;
+    let orig_es: Vec<Entry> = sarc::parse(&raw_pack)?;
+    let peers: Vec<(String, usize)> = orig_es
+        .iter()
+        .filter(|e| e.name.starts_with(RES_ENV_DIR))
+        .map(|e| (e.name.clone(), e.data.len()))
+        .collect();
+    let fixed_peers: Vec<(String, usize)> = orig_es
+        .iter()
+        .filter(|e| e.name.starts_with(RES_FIXED_ENV_DIR))
+        .map(|e| (e.name.clone(), e.data.len()))
+        .collect();
+    let new_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z)?)?;
+    for e in &new_es {
+        if e.name.starts_with(RES_ENV_DIR) && !orig_es.iter().any(|o| o.name == e.name) {
+            let sz: u32 = file_size(t, &peers, &e.name, e.data.len())?;
+            t.set_size(&e.name, sz)?;
+        } else if e.name.starts_with(RES_FIXED_ENV_DIR) && !orig_es.iter().any(|o| o.name == e.name) {
+            let sz: u32 = file_size(t, &fixed_peers, &e.name, e.data.len())?;
+            t.set_size(&e.name, sz)?;
         }
     }
     Ok(())
@@ -1210,6 +1474,11 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, lev
     }
     let written: usize = dynamic::write_packs(rf, pack, rst, &p)?;
     register_env_palettes(rf, pack, rst)?;
+    if let Some(t) = rst.as_mut() {
+        navi_light::size(rf, pack, t)?;
+        lantern_light::size(rf, pack, t)?;
+        spotlights::size(rf, pack, t, &p)?;
+    }
     if let Some(t) = rst.as_mut()
         && let Some(cur) = t.get(BGM_GENERAL_PARAM)
     {
@@ -1254,20 +1523,48 @@ mod tests {
     fn embedded_config_parses_and_validates_v2_schema() {
         let cfg: &Config = config().unwrap();
         assert_eq!(cfg.version, 2);
-        assert_eq!(cfg.bgm_candidates.len(), 6);
-        assert_eq!(cfg.default.hands, HandsConfig { max_active: 6, interval_frames: 300 });
-        assert_eq!(cfg.areas.len(), 34);
+        assert_eq!(cfg.bgm_candidates.len(), 12);
+        assert_eq!(cfg.default.hands, HandsConfig::default());
+        assert!(cfg.areas.values().all(|a| a.hands.is_none()));
+        assert_eq!(cfg.areas.len(), 37);
         let host_count: usize = cfg.areas.values().filter(|a| a.dead_hands >= 1).count();
         let linked_count: usize = cfg.areas.values().filter(|a| a.cursed_by.is_some()).count();
-        assert_eq!(host_count, 27);
-        assert_eq!(linked_count, 7);
-        assert_eq!(cfg.areas.get("HyruleField").unwrap().dead_hands, 3);
-        assert_eq!(cfg.areas.get("KokiriForestAdult").unwrap().dead_hands, 2);
+        assert_eq!(host_count, 20);
+        assert_eq!(linked_count, 17);
+        for (k, a) in cfg.areas.iter().filter(|(_, a)| a.dead_hands >= 1) {
+            assert_eq!(a.dead_hands, 1, "{k}");
+        }
+        for (k, host) in [
+            ("KokiriForestAdult", "LostWoods"),
+            ("SacredForestMeadow", "LostWoods"),
+            ("ZorasRiver", "ZorasFountain"),
+            ("GoronCityChild", "DeathMountainTrailChild"),
+            ("DeathMountainCraterChild", "DeathMountainTrailChild"),
+            ("GoronCityAdult", "DeathMountainCraterAdult"),
+            ("DeathMountainTrailAdult", "DeathMountainCraterAdult"),
+            ("GerudoValley", "DesertColossus"),
+            ("GerudoFortress", "DesertColossus"),
+            ("HauntedWasteland", "DesertColossus"),
+            ("BottomOfTheWell", "Graveyard"),
+        ] {
+            assert_eq!(cfg.areas[k].cursed_by.as_deref(), Some(host), "{k}");
+        }
+        for k in ["BottomOfTheWell", "HyruleCastle", "TempleOfTime"] {
+            assert!(cfg.areas[k].maps.is_empty(), "{k}");
+        }
+        let fixed: BM<&str, [f32; 3]> = cfg.areas.iter().filter_map(|(k, a)| a.fixed_pos.map(|p| (k.as_str(), p))).collect();
+        let want_fixed: BM<&str, [f32; 3]> = BM::from([
+            ("DeathMountainCraterAdult", [-44.85, 117.83, -9.04]),
+            ("DeathMountainTrailChild", [0.36, 207.53, -143.21]),
+            ("Graveyard", [110.23, 97.31, 3.34]),
+            ("LostWoods", [48.14, 121.27, -18.54]),
+        ]);
+        assert_eq!(fixed, want_fixed);
+        assert_eq!(cfg.areas.get("ZorasDomain").unwrap().factors.get("exposure"), Some(&1.65));
         assert_eq!(cfg.areas.get("KokiriForestChild").unwrap().cursed_by.as_deref(), Some("LostWoods"));
         assert_eq!(cfg.areas.get("MarketChild").unwrap().cursed_by.as_deref(), Some("HyruleField"));
         assert_eq!(cfg.areas.get("MarketAdult").unwrap().dead_hands, 1);
         assert_eq!(cfg.areas.get("KakarikoVillage").unwrap().cursed_by.as_deref(), Some("Graveyard"));
-        assert_eq!(cfg.areas.get("GoronCity").unwrap().cursed_by.as_deref(), Some("DeathMountainTrail"));
         assert_eq!(cfg.areas.get("ZorasDomain").unwrap().cursed_by.as_deref(), Some("ZorasFountain"));
         assert_eq!(cfg.areas.get("HyruleCastle").unwrap().cursed_by.as_deref(), Some("HyruleField"));
         assert_eq!(cfg.areas.get("TempleOfTime").unwrap().cursed_by.as_deref(), Some("HyruleField"));
@@ -1319,6 +1616,51 @@ mod tests {
     }
 
     #[test]
+    fn feat_the_hand_curve_is_read_from_the_config_and_bad_curves_are_refused() {
+        let good: HandsConfig = HandsConfig::default();
+        assert_eq!(parse_hands(&good.to_json(), "hands").unwrap(), good);
+        for (key, value) in [
+            ("curve", Json::Str("linear".to_string())),
+            ("curve", Json::Int(1)),
+            ("max_density_per_10k_m2", Json::Num(-1.0)),
+            ("max_density_per_10k_m2", Json::Num(0.5)),
+            ("max_density_per_10k_m2", Json::Num(f64::NAN)),
+            ("max_density_per_10k_m2", Json::Num(f64::INFINITY)),
+            ("min_density_per_10k_m2", Json::Num(-0.1)),
+            ("min_density_per_10k_m2", Json::Num(151.0)),
+            ("half_life_m", Json::Num(0.0)),
+            ("half_life_m", Json::Num(-7.5)),
+            ("half_life_m", Json::Num(f64::INFINITY)),
+            ("inner_start_radius_m", Json::Num(-0.1)),
+            ("min_hand_spacing_m", Json::Num(0.0)),
+            ("min_hand_spacing_m", Json::Num(-6.0)),
+            ("multi_boss_blend", Json::Str("sum".to_string())),
+        ] {
+            let bad_hands: Json = good.to_json().with(key, value.clone());
+            assert!(parse_hands(&bad_hands, "hands").is_err(), "accepted {key} {value:?}");
+        }
+        for (key, _) in good.to_json().as_obj().unwrap() {
+            let short: Vec<(String, Json)> = good.to_json().as_obj().unwrap().iter().filter(|(k, _)| k != key).cloned().collect();
+            assert!(parse_hands(&Json::Obj(short), "hands").is_err(), "accepted hands without {key}");
+        }
+        let old: Json = js::parse(r#"{"max_active": 6, "interval_frames": 300}"#).unwrap();
+        assert!(parse_hands(&old, "hands").is_err());
+    }
+
+    #[test]
+    fn feat_hand_density_halves_every_half_life_and_takes_the_nearest_boss() {
+        let c: HandsConfig = HandsConfig::default();
+        let near = |a: f64, b: f64| -> bool { (a - b).abs() < 1e-9 };
+        assert_eq!(c.density(5.99), 0.0);
+        assert!(near(c.density(6.0), 0.015));
+        assert!(near(c.density(13.5), 0.000_095 + (0.015 - 0.000_095) / 2.0));
+        assert!(near(c.density(21.0), 0.000_095 + (0.015 - 0.000_095) / 4.0));
+        assert!(near(c.density(10_000.0), 0.000_095));
+        assert!(near(c.blended(&[400.0, 13.5]), c.density(13.5)));
+        assert_eq!(c.blended(&[13.5, 2.0]), 0.0);
+    }
+
+    #[test]
     fn plan_is_deterministic_and_resolves_links_flags_palettes_and_bgm() {
         let cfg: &Config = config().unwrap();
         let p0: DarknessPlan = plan("seed-a", 0, cfg);
@@ -1338,7 +1680,13 @@ mod tests {
 
         let p10: DarknessPlan = plan("seed-a", 10, cfg);
         assert_eq!(p10.host_areas.len(), host_total);
-        assert_eq!(p10.linked_areas.len(), 7);
+        assert_eq!(p10.linked_areas.len(), 14);
+        assert!(!p10.maps.contains_key("BottomOfTheWell"));
+        assert_eq!(p10.maps["GoronCity_Adult"].flags, vec!["Ootrr_Darkness_DeathMountainCrater_Adult_0"]);
+        assert_eq!(p10.maps["DeathMountainCrater_Child"].flags, vec!["Ootrr_Darkness_DeathMountainTrail_Child_0"]);
+        assert_eq!(p10.maps["GerudoFortress_Adult"].flags, vec!["Ootrr_Darkness_DesertColossus_Adult_0"]);
+        assert_eq!(p10.maps["LostWood_Adult"].fixed_pos, Some([48.14, 121.27, -18.54]));
+        assert_eq!(p10.maps["SacredForestMeadow_Child"].fixed_pos, None);
 
         let gy_c: &MapPlan = p10.maps.get("Graveyard_Child").unwrap();
         assert!(gy_c.is_host);
@@ -1355,10 +1703,18 @@ mod tests {
 
         let deku: &MapPlan = p10.maps.get("InsideTheDekuTree").unwrap();
         assert!(deku.is_host);
-        assert_eq!(deku.dead_hands, 2);
-        assert_eq!(deku.flags, vec!["Ootrr_Darkness_InsideTheDekuTree_0", "Ootrr_Darkness_InsideTheDekuTree_1"]);
+        assert_eq!(deku.dead_hands, 1);
+        assert_eq!(deku.flags, vec!["Ootrr_Darkness_InsideTheDekuTree_0"]);
         assert_eq!(deku.palettes.get(&Tier::Super).map(String::as_str), Some("OotrrDark_InsideTheDekuTree_Super"));
-        assert_eq!(deku.palettes.get(&Tier::Medium).map(String::as_str), Some("OotrrDark_InsideTheDekuTree_Med"));
+        assert_eq!(deku.palettes.get(&Tier::Medium), None);
+
+        let hf: &MapPlan = p10.maps.get("HyruleField_Child").unwrap();
+        assert!(hf.is_host);
+        assert_eq!(hf.dead_hands, 1);
+        assert_eq!(hf.hands, HandsConfig::default());
+        assert_eq!(hf.flags, vec!["Ootrr_Darkness_HyruleField_Child_0"]);
+        assert_eq!(hf.palettes.get(&Tier::Super).map(String::as_str), Some("OotrrDark_HyruleField_Child_Super"));
+        assert_eq!(hf.palettes.get(&Tier::Medium), None);
     }
 
     #[test]
@@ -1384,7 +1740,9 @@ mod tests {
 
     #[test]
     fn bug_dungeon_exposure_and_bgm_flag() {
-        let cfg: &Config = config().unwrap();
+        let mut two_tiers: Config = config().unwrap().clone();
+        two_tiers.areas.get_mut("HyruleField").unwrap().dead_hands = 2;
+        let cfg: &Config = &two_tiers;
         let parent_name: String = "WorldMgr/ResEnvPalette/Parent_Dungeon.game__wm__ResEnvPalette.bgyml".to_string();
         let deku_name: String = "WorldMgr/ResEnvPalette/InsideTheDekuTree.game__wm__ResEnvPalette.bgyml".to_string();
         let hf_name: String = "WorldMgr/ResEnvPalette/MainField_Bluesky_3_Noon.game__wm__ResEnvPalette.bgyml".to_string();
@@ -1425,24 +1783,23 @@ mod tests {
             .iter()
             .find(|e| e.name == palette_entry_path("OotrrDark_InsideTheDekuTree_Super"))
             .unwrap();
-        let med_entry: &Entry = es
-            .iter()
-            .find(|e| e.name == palette_entry_path("OotrrDark_InsideTheDekuTree_Med"))
-            .unwrap();
         let hf_super: &Entry = es
             .iter()
             .find(|e| e.name == palette_entry_path("OotrrDark_HyruleField_Child_Super"))
             .unwrap();
+        let hf_med: &Entry = es
+            .iter()
+            .find(|e| e.name == palette_entry_path("OotrrDark_HyruleField_Child_Med"))
+            .unwrap();
         let s_byml: Byml = Byml::parse(&super_entry.data).unwrap();
-        let m_byml: Byml = Byml::parse(&med_entry.data).unwrap();
         let hf_byml: Byml = Byml::parse(&hf_super.data).unwrap();
+        let hfm_byml: Byml = Byml::parse(&hf_med.data).unwrap();
         assert_eq!(s_byml.root.get("Name"), Some(&Node::Str("OotrrDark_InsideTheDekuTree_Super".to_string())));
-        assert_eq!(m_byml.root.get("Name"), Some(&Node::Str("OotrrDark_InsideTheDekuTree_Med".to_string())));
+        assert_eq!(hfm_byml.root.get("Name"), Some(&Node::Str("OotrrDark_HyruleField_Child_Med".to_string())));
         assert_eq!(s_byml.root.get(EXPOSURE), Some(&Node::F32(6.0)));
-        assert_eq!(m_byml.root.get(EXPOSURE), Some(&Node::F32(4.5)));
         assert_eq!(hf_byml.root.get(EXPOSURE), Some(&Node::F32(14.0)));
         assert_eq!(s_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.0)));
-        assert_eq!(m_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.0)));
+        assert_eq!(hfm_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.0)));
         assert_eq!(s_byml.root.get("AmbientIntensity"), Some(&Node::F32(0.05)));
         assert_eq!(s_byml.root.get("DirectionalLightBounceScale"), Some(&Node::F32(0.06)));
         assert_eq!(s_byml.root.get("SkyLightBounceScale"), Some(&Node::F32(0.06)));
@@ -1450,7 +1807,7 @@ mod tests {
         assert_eq!(s_byml.root.get("VolumeFogProbeBakeLightScale"), Some(&Node::F32(0.02)));
         assert_eq!(s_byml.root.get("SpecularIntensity"), Some(&Node::F32(0.0)));
         assert_eq!(s_byml.root.get("SkyCubeMapCoef"), Some(&Node::F32(0.0)));
-        assert_eq!(s_byml.root.get("SubCharaLightIntensity"), Some(&Node::F32(0.06)));
+        assert_eq!(s_byml.root.get("SubCharaLightIntensity"), None);
         assert_eq!(s_byml.root.get("VolumeFogProbeSkyLightScale"), Some(&Node::F32(0.096)));
         assert_eq!(s_byml.root.get("VolumeFogProbeBounceLightScale"), Some(&Node::F32(0.096)));
         let bgm_es: Vec<Entry> = dynamic::build_bgm_pack(&[], "BGM_OotrrDark_BGM_ShadowTemple", "BGM_ShadowTemple").unwrap();
@@ -1506,10 +1863,10 @@ mod tests {
             orig_by_name.insert(e.name.clone(), e.data.clone());
         }
         let mut zero_notes: Vec<String> = Vec::new();
-        assert!(stage(&mut rf, &|_| None, "dark-romfs-test", 0, &mut zero_notes).unwrap().is_empty());
+        assert!(stage(&mut rf, &|_| None, "dark-romfs-test", 0, crate::enemy_souls::Mode::Off, &mut zero_notes).unwrap().is_empty());
         assert!(zero_notes.is_empty());
         let mut notes: Vec<String> = Vec::new();
-        let outs: Vec<Out> = stage(&mut rf, &|_| None, "dark-romfs-test", 10, &mut notes).unwrap();
+        let outs: Vec<Out> = stage(&mut rf, &|_| None, "dark-romfs-test", 10, crate::enemy_souls::Mode::Off, &mut notes).unwrap();
         assert!(!outs.is_empty());
         assert!(!notes.is_empty());
         let pack_out: &Out = outs.iter().find(|o| o.path == PALETTES).unwrap();
@@ -1519,14 +1876,20 @@ mod tests {
             if let Some(old) = orig_by_name.get(&e.name) {
                 assert_eq!(&e.data, old, "vanilla palette mutated: {}", e.name);
             } else {
-                assert!(e.name.starts_with("WorldMgr/ResEnvPalette/OotrrDark_"), "unexpected new entry {}", e.name);
                 let pb: Byml = Byml::parse(&e.data).unwrap();
-                let stem: &str = e.name.strip_prefix(RES_ENV_DIR).unwrap().strip_suffix(RES_ENV_EXT).unwrap();
+                let stem: &str = if let Some(s) = e.name.strip_prefix(RES_ENV_DIR).and_then(|x| x.strip_suffix(RES_ENV_EXT)) {
+                    s
+                } else if let Some(s) = e.name.strip_prefix(RES_FIXED_ENV_DIR).and_then(|x| x.strip_suffix(RES_FIXED_ENV_EXT)) {
+                    s
+                } else {
+                    panic!("unexpected new entry {}", e.name);
+                };
+                assert!(stem.starts_with("OotrrDark_"), "unexpected new entry {}", e.name);
                 assert_eq!(pb.root.get("Name"), Some(&Node::Str(stem.to_string())));
                 cloned_count += 1;
             }
         }
-        assert!(cloned_count >= 50);
+        assert!(cloned_count >= 45, "{cloned_count}");
         let p10: DarknessPlan = plan("dark-romfs-test", 10, cfg);
         let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
         for mp in p10.maps.values() {
@@ -1537,8 +1900,19 @@ mod tests {
             assert_eq!(a.find_els("HoldWmSetEnvPalette").len(), mp.dead_hands as usize, "{graph_path}");
             assert_eq!(a.find_els("HoldWmSetForceDefaultEnvPalette").len(), 0, "{graph_path}");
             assert_eq!(a.find_els("HoldWmSetWeather").len(), usize::from(mp.storm), "{graph_path}");
-            let want_riddle: usize = if !mp.is_host { 0 } else if mp.dead_hands == 1 { 1 } else { 2 };
+            let open_sky: bool = clear_sky::has_open_sky(&mp.map);
+            let want_riddle: usize = if !mp.is_host {
+                0
+            } else if open_sky {
+                usize::from(mp.dead_hands > 1)
+            } else if mp.dead_hands == 1 {
+                1
+            } else {
+                2
+            };
             assert_eq!(a.find_els("TriggerGeneralStartReadRiddle").len(), want_riddle, "{graph_path}");
+            let want_req: usize = usize::from(mp.is_host && open_sky);
+            assert_eq!(a.find_els(clear_sky::REQ_NODE).len(), want_req, "{graph_path}");
             let static_path: String = crate::difficulty::gates::map_file(&mp.map, "Static");
             let dyn_path: String = crate::difficulty::gates::map_file(&mp.map, "Dynamic");
             let so: &Out = outs.iter().find(|o| o.path == static_path).unwrap();
@@ -1578,6 +1952,49 @@ mod tests {
     }
 
     #[test]
+    fn bug_extra_darkness_dead_hands_respect_enemy_souls() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let p_root: PB = PB::from(root);
+        if !p_root.is_dir() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&p_root).unwrap();
+        let cfg: &Config = config().unwrap();
+        let p: DarknessPlan = plan("souls-seed", 10, cfg);
+        let none: fn(&str) -> Option<Vec<u8>> = |_| None;
+        let mut notes: Vec<String> = Vec::new();
+        let outs: Vec<Out> = stage(&mut rf, &none, "souls-seed", 10, crate::enemy_souls::Mode::Enemies, &mut notes).unwrap();
+        let want_flag: String = crate::difficulty::enemy_presence::flag("Dead_Hand");
+        let gy_path: String = crate::difficulty::gates::map_file("Graveyard_Child", "Static");
+        let gy_out: &Out = outs.iter().find(|o| o.path == gy_path).unwrap();
+        let gy: Byml = Byml::parse(&rf.zs.decompress(&gy_out.z).unwrap()).unwrap();
+        let acts: &[Node] = gy.root.get("Actors").and_then(Node::as_arr).unwrap();
+        let mut checked: usize = 0;
+        for a in acts {
+            let g: &str = a.get("Gyaml").and_then(Node::as_str).unwrap_or("");
+            if matches!(
+                g,
+                crate::custom_enemies::dead_hand::MOB_CLASS
+                    | crate::custom_enemies::dead_hand::MOB_HAND_CLASS
+                    | crate::custom_enemies::dead_hand::HAND_CLASS
+            ) {
+                let pr: &Node = a.get(crate::difficulty::enemy_presence::KEY).expect("Dead Hand missing Presence");
+                assert_eq!(pr.get("FlagName").and_then(Node::as_str), Some(want_flag.as_str()));
+                checked += 1;
+            }
+        }
+        assert!(checked >= 7, "expected mob + 6 hands in Graveyard_Child, got {checked}");
+        let (_, graph_path): (String, String) = dynamic::logic_paths("Graveyard_Child");
+        let g_out: &Out = outs.iter().find(|o| o.path == graph_path).unwrap();
+        let ainb: Ainb = Ainb::parse(&g_out.z).unwrap();
+        assert!(audit(&ainb).is_empty(), "Graveyard_Child soul-gated logic graph failed audit");
+        assert!(g_out.z.windows(want_flag.len()).any(|w| w == want_flag.as_bytes()), "logic graph missing {want_flag}");
+        assert!(p.maps.contains_key("Graveyard_Child"));
+    }
+
+    #[test]
     fn spoiler_and_note_use_same_plan() {
         let cfg: &Config = config().unwrap();
         let p: DarknessPlan = plan("spoiler-seed", 5, cfg);
@@ -1594,5 +2011,319 @@ mod tests {
         let nt: String = note(5);
         assert!(nt.contains("Extra Darkness 5/10"));
         assert!(!nt.contains(';') && !nt.contains('\u{2014}'));
+    }
+
+    #[test]
+    fn market_indoor_palette_and_clear_sky_create_flag_stage_cleanly() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let p_root: PB = PB::from(root);
+        if !p_root.is_dir() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&p_root).unwrap();
+        let none: fn(&str) -> Option<Vec<u8>> = |_| None;
+        let mut notes: Vec<String> = Vec::new();
+        let outs: Vec<Out> = stage(&mut rf, &none, "indoor-sky-seed", 10, crate::enemy_souls::Mode::Off, &mut notes).unwrap();
+        let pal_out: &Out = outs.iter().find(|o| o.path == PALETTES).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&pal_out.z).unwrap()).unwrap();
+        let want_entry: String = fixed_palette_entry_path("OotrrDark_Market_Child_Indoor");
+        assert!(es.iter().any(|e| e.name == want_entry), "missing {want_entry} in EnvPalette.pack.zs");
+        let zora_entry: String = fixed_palette_entry_path("OotrrDark_ZoraDomain_Child_Indoor");
+        let zora_e: &Entry = es.iter().find(|e| e.name == zora_entry).expect("missing ZoraDomain indoor palette");
+        let zora_b: Byml = Byml::parse(&zora_e.data).unwrap();
+        assert_eq!(zora_b.root.get("IsOverwriteExposure"), Some(&Node::Bool(true)));
+        assert_eq!(zora_b.root.get(EXPOSURE), Some(&Node::F32(7.0)));
+        let (_, botw_graph): (String, String) = dynamic::logic_paths("BottomOfTheWell");
+        assert!(!outs.iter().any(|o| o.path == botw_graph));
+        let (_, ice_graph): (String, String) = dynamic::logic_paths("IceCavern");
+        let ice_out: &Out = outs.iter().find(|o| o.path == ice_graph).unwrap();
+        let ice_ainb: Ainb = Ainb::parse(&ice_out.z).unwrap();
+        assert!(audit(&ice_ainb).is_empty(), "IceCavern logic graph failed audit");
+        assert_eq!(ice_ainb.find_els(clear_sky::REQ_NODE).len(), 0);
+        assert_eq!(ice_ainb.find_els("TriggerGeneralStartReadRiddle").len(), 1);
+        let (_, mc_graph): (String, String) = dynamic::logic_paths("Market_Child");
+        let mc_out: &Out = outs.iter().find(|o| o.path == mc_graph).unwrap();
+        let mc_ainb: Ainb = Ainb::parse(&mc_out.z).unwrap();
+        assert!(audit(&mc_ainb).is_empty(), "Market_Child logic graph failed audit");
+        assert!(mc_out.z.windows(b"OotrrDark_Market_Child_Indoor".len()).any(|w| w == b"OotrrDark_Market_Child_Indoor"));
+        let (_, gy_graph): (String, String) = dynamic::logic_paths("Graveyard_Child");
+        let gy_out: &Out = outs.iter().find(|o| o.path == gy_graph).unwrap();
+        let gy_ainb: Ainb = Ainb::parse(&gy_out.z).unwrap();
+        assert!(audit(&gy_ainb).is_empty(), "Graveyard_Child logic graph failed audit");
+    }
+
+    #[test]
+    fn navi_carries_one_warm_light_only_when_extra_darkness_is_on() {
+        let dir: PB = ootrr_game::test_romfs::path();
+        if !dir.is_dir() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let none: fn(&str) -> Option<Vec<u8>> = |_| None;
+        let mut notes: Vec<String> = Vec::new();
+        let off: Vec<Out> = stage(&mut rf, &none, "navi-light", 0, crate::enemy_souls::Mode::Off, &mut notes).unwrap();
+        assert!(off.is_empty());
+        for s in navi_light::sources() {
+            assert!(sources().contains(&s), "{s} is not a declared source");
+        }
+        assert!(!rf.has(navi_light::LIGHT_FILE).unwrap());
+        let vanilla: Vec<u8> = rf.read(navi_light::GROUP_FILE).unwrap();
+        let old: Byml = Byml::parse(&vanilla).unwrap();
+        let before: &[Node] = old.root.get("LightRigSettingList").and_then(Node::as_arr).unwrap();
+        for level in [1, 10] {
+            let outs: Vec<Out> = stage(&mut rf, &none, "navi-light", level, crate::enemy_souls::Mode::Off, &mut notes).unwrap();
+            let group: &Out = outs.iter().find(|o| o.path == navi_light::GROUP_FILE).unwrap();
+            let light: &Out = outs.iter().find(|o| o.path == navi_light::LIGHT_FILE).unwrap();
+            let new: Byml = Byml::parse(&group.z).unwrap();
+            assert_eq!(new.version, old.version);
+            let after: &[Node] = new.root.get("LightRigSettingList").and_then(Node::as_arr).unwrap();
+            assert_eq!(after.len(), before.len() + 1);
+            assert_eq!(&after[..before.len()], before);
+            let e: &Node = &after[before.len()];
+            assert_eq!(e.get("Actor").and_then(Node::as_str), Some("Work/Actor/Npc_Navi.engine__actor__ActorParam.gyml"));
+            assert_eq!(e.get("RefineType"), before[0].get("RefineType"));
+            let target: String = e.get("PointLightRigSetting").and_then(Node::as_str).unwrap().replace("Work/", "").replace(".gyml", ".bgyml");
+            assert_eq!(target, navi_light::LIGHT_FILE);
+            let old_ref: &str = before[0].get("SpotLightRigSetting").and_then(Node::as_str).unwrap();
+            let new_ref: &str = e.get("PointLightRigSetting").and_then(Node::as_str).unwrap();
+            let hash = |s: &str| Node::U32(crate::murmur::murmur3_32(s.as_bytes(), 0));
+            assert_eq!(before[0].get("SpotLightRigHash"), Some(&hash(old_ref)));
+            assert_eq!(e.get("PointLightRigHash"), Some(&hash(new_ref)));
+            let l: Byml = Byml::parse(&light.z).unwrap();
+            let color: &Node = l.root.get("Color").unwrap();
+            assert_eq!(color.get("R"), Some(&Node::F32(navi_light::COLOR[0])));
+            assert_eq!(color.get("G"), Some(&Node::F32(navi_light::COLOR[1])));
+            assert_eq!(color.get("B"), Some(&Node::F32(navi_light::COLOR[2])));
+            assert_eq!(l.root.get("Intensity"), Some(&Node::F32(0.0)));
+            assert_eq!(l.root.get("IsEnableExposure"), Some(&Node::Bool(false)));
+            assert_eq!(l.root.get("IsValidVolumeFog"), Some(&Node::Bool(false)));
+            let mut t: Rst = crate::rsizetable::load(&mut rf).unwrap();
+            let was: u32 = t.get(navi_light::GROUP_FILE).unwrap();
+            assert!(t.get(navi_light::LIGHT_FILE).is_none());
+            navi_light::size_with(&rf, &mut t, &|p| Ok(outs.iter().find(|o| o.path == p).unwrap().new)).unwrap();
+            assert!(t.get(navi_light::GROUP_FILE).unwrap() as usize >= was as usize + group.new - group.old);
+            assert!(t.get(navi_light::LIGHT_FILE).unwrap() as usize > light.new);
+            let again: Vec<u8> = group.z.clone();
+            assert!(navi_light::stage(&rf, &move |p| (p == navi_light::GROUP_FILE).then(|| again.clone())).is_err());
+        }
+    }
+
+    #[test]
+    fn feat_navi_warm_light_follows_the_curse_on_every_planned_map() {
+        let dir: PB = ootrr_game::test_romfs::path();
+        if !dir.is_dir() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let vanilla: Ainb = Ainb::parse(&rf.read("Logic/MiniGame_BombchuBowling_e64e.logic.module.ainb").unwrap()).unwrap();
+        let peer: usize = vanilla.find_els(dynamic::RIG_LIGHT)[0];
+        let shape = |a: &Ainb, i: usize| -> Vec<Vec<(usize, String)>> {
+            a.slots(i).iter().map(|g| g.iter().map(|s| (s.k, s.name.to_string())).collect()).collect()
+        };
+        let bytes = |a: &Ainb, i: usize, k: usize, name: &str| -> Vec<u8> {
+            let x: crate::ainb::Input = a.input(k, a.find_in(i, k, name).unwrap()).unwrap();
+            assert_eq!((x.src, x.flags), (-1, crate::ainb::build::CONST), "{name}");
+            x.val
+        };
+        let color: Vec<u8> = navi_light::COLOR.iter().flat_map(|c| c.to_le_bytes()).collect();
+        let none: fn(&str) -> Option<Vec<u8>> = |_| None;
+        let mut counts: BS<usize> = BS::new();
+        for mode in [crate::enemy_souls::Mode::Off, crate::enemy_souls::Mode::Enemies] {
+            let mut notes: Vec<String> = Vec::new();
+            let outs: Vec<Out> = stage(&mut rf, &none, "navi-curse", 10, mode, &mut notes).unwrap();
+            let p: DarknessPlan = plan("navi-curse", 10, config().unwrap());
+            assert!(!p.maps.is_empty());
+            for mp in p.maps.values() {
+                let map: &str = &mp.map;
+                let (_, path): (String, String) = dynamic::logic_paths(map);
+                let a: Ainb = Ainb::parse(&outs.iter().find(|o| o.path == path).unwrap().z).unwrap();
+                assert!(audit(&a).is_empty(), "{map}: {:?}", audit(&a));
+                let els: Vec<usize> = a.find_els(dynamic::RIG_LIGHT);
+                assert_eq!(els.len(), 2, "{map}");
+                for (el, intensity, frames, plug) in [(els[0], navi_light::ON_INTENSITY, 0i32, 0i16), (els[1], 0.0, 30, 1)] {
+                    assert_eq!(a.role(el), vanilla.role(peer), "{map}");
+                    assert_eq!(shape(&a, el), shape(&vanilla, peer), "{map}");
+                    let name: Vec<u8> = bytes(&a, el, 3, "LocationalLightRigName");
+                    assert_eq!(a.s(u32::from_le_bytes(name.try_into().unwrap())), "Ootrr_Navi_Warm", "{map}");
+                    assert_eq!(bytes(&a, el, 0, "TransitionFrameNum"), frames.to_le_bytes(), "{map}");
+                    assert_eq!(bytes(&a, el, 2, "Intensity"), intensity.to_le_bytes(), "{map}");
+                    assert_eq!(bytes(&a, el, 4, "Color"), color, "{map}");
+                    let drive: crate::ainb::Input = a.input(1, a.find_in(el, 1, "IsDrive").unwrap()).unwrap();
+                    assert_eq!(drive.plug, plug, "{map}");
+                    let gate: usize = drive.src as usize;
+                    let want_gate: &str = if mp.flags.len() == 1 { crate::gerudo_card::OR } else { crate::gerudo_card::AND };
+                    assert_eq!(a.el_name(gate), want_gate, "{map}");
+                    let flags: Vec<String> = crate::gerudo_card::multi_of(&a, gate)
+                        .into_iter()
+                        .map(|(e, o)| {
+                            assert_eq!(o, 0, "{map}");
+                            a.in_str(e as usize, "GameDataNameBool").unwrap().to_string()
+                        })
+                        .collect();
+                    assert_eq!(flags, mp.flags, "{map}");
+                }
+                counts.insert(mp.flags.len());
+            }
+        }
+        assert_eq!(counts, BS::from([1]));
+    }
+
+    #[test]
+    fn feat_area_brightness_matches_the_tuned_factors() {
+        let cfg: &Config = config().unwrap();
+        let want: [(&str, &[(&str, f32)]); 19] = [
+            ("HauntedWasteland", &[("exposure", 2.67), ("ambient", 0.0125)]),
+            ("DodongosCavern", &[("exposure", 2.0), ("ambient", 0.002), ("hemi", 0.06), ("skybounce", 0.06), ("vfogmainlight", 0.12), ("vfogbake", 0.02)]),
+            ("ShadowTemple", &[("exposure", 2.0), ("ambient", 0.001)]),
+            ("GanonsCastle", &[("exposure", 2.0), ("ambient", 0.0015)]),
+            ("GerudoTrainingGround", &[("exposure", 2.0), ("ambient", 0.003)]),
+            ("FireTemple", &[("exposure", 2.0), ("ambient", 0.004)]),
+            ("LostWoods", &[("exposure", 2.0), ("ambient", 0.015), ("skybounce", 0.02), ("skyadhoc", 0.02)]),
+            ("SpiritTemple", &[("exposure", 2.0), ("ambient", 0.015)]),
+            ("WaterTemple", &[("exposure", 2.0), ("ambient", 0.015)]),
+            ("DeathMountainCraterChild", &[("exposure", 2.0), ("ambient", 0.015)]),
+            ("DeathMountainCraterAdult", &[("exposure", 2.0), ("ambient", 0.015)]),
+            ("ForestTemple", &[("exposure", 2.0), ("ambient", 0.015)]),
+            ("JabuJabu", &[("exposure", 2.0), ("ambient", 0.025)]),
+            ("ZorasDomain", &[("exposure", 1.65), ("skybounce", 0.03), ("skyadhoc", 0.03)]),
+            ("MarketChild", &[("skybounce", 0.03), ("skyadhoc", 0.06)]),
+            ("MarketAdult", &[("skybounce", 0.03), ("skyadhoc", 0.06)]),
+            ("ZorasRiver", &[("ambient", 0.05), ("vfog1near", 1.0), ("vfog2far", 1.0), ("vfog1mie", 1.0), ("vfog2mie", 1.0)]),
+            ("GoronCityChild", &GORON),
+            ("GoronCityAdult", &GORON),
+        ];
+        for (area, pairs) in want {
+            let got: BM<String, f32> = tier_factors(&cfg.areas[area], &cfg.default, Tier::Super);
+            for (k, v) in pairs {
+                assert_eq!(got.get(*k), Some(v), "{area} {k}");
+            }
+        }
+    }
+
+    const GORON: [(&str, f32); 17] = [
+        ("exposure", 2.0),
+        ("bgdif", 0.0),
+        ("skysun", 0.0),
+        ("hemi", 0.0),
+        ("ambient", 0.0),
+        ("fogcolor", 0.55),
+        ("vfogmainlight", 1.05),
+        ("vfog1near", 3.5),
+        ("vfog1far", 3.5),
+        ("vfog1mie", 0.05),
+        ("vfog2near", 3.5),
+        ("vfog2far", 3.5),
+        ("vfog2mie", 3.0),
+        ("vfog1emission", 1.95),
+        ("vfog1emissioncolor", 0.1587),
+        ("vfog2emission", 2.85),
+        ("vfog2emissioncolor", 2.9139),
+    ];
+
+    fn assert_black_fog(b: &Byml, tier: Tier, name: &str) {
+        let (strength, start, end): (f32, f32, f32) = match tier {
+            Tier::Super => (0.95, 6.0, 35.0),
+            Tier::Medium => (0.80, 12.0, 70.0),
+            Tier::Little => (0.50, 25.0, 150.0),
+            Tier::Normal => panic!("{name} has no darkened palette"),
+        };
+        assert_eq!(b.root.get("FogColor"), Some(&rgb(0.0, 0.0, 0.0, strength)), "{name}");
+        assert_eq!(b.root.get("FogStart"), Some(&Node::F32(start)), "{name}");
+        assert_eq!(b.root.get("FogEnd"), Some(&Node::F32(end)), "{name}");
+    }
+
+    #[test]
+    fn feat_black_distance_fog_follows_the_tier_and_ignores_the_vanilla_strength() {
+        let cfg: &Config = config().unwrap();
+        let mut p: DarknessPlan = plan("fog-tiers", 10, cfg);
+        p.maps.retain(|k, _| k == "HyruleField_Child");
+        p.maps.get_mut("HyruleField_Child").unwrap().palettes = map_palettes("HyruleField_Child", 3);
+        for fog in [Some(rgb(0.5, 0.4, 0.2, 0.0)), None] {
+            let mut keys: Vec<(&str, Node)> = vec![("Name", Node::Str("MainField_Bluesky_3_Noon".to_string()))];
+            if let Some(c) = fog {
+                keys.extend([("FogColor", c), ("FogStart", Node::F32(0.0)), ("FogEnd", Node::F32(600.0))]);
+            }
+            let mut es: Vec<Entry> = vec![Entry { name: palette_entry_path("MainField_Bluesky_3_Noon"), data: mk_byml(keys) }];
+            assert_eq!(add_cloned_palettes(&mut es, &p, cfg).unwrap(), 3);
+            for tier in [Tier::Super, Tier::Medium, Tier::Little] {
+                let name: String = palette_name("HyruleField_Child", tier).unwrap();
+                let e: &Entry = es.iter().find(|e| e.name == palette_entry_path(&name)).unwrap();
+                assert_black_fog(&Byml::parse(&e.data).unwrap(), tier, &name);
+            }
+        }
+        let mut plain: Byml = Byml::parse(&mk_byml(vec![("FogEnd", Node::F32(600.0))])).unwrap();
+        let before: Byml = plain.clone();
+        blacken_distance(&mut plain, Tier::Normal);
+        assert_eq!(plain.root, before.root);
+    }
+
+    #[test]
+    fn feat_black_distance_fog_reaches_every_cursed_map() {
+        let dir: PB = ootrr_game::test_romfs::path();
+        if !dir.is_dir() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let cfg: &Config = config().unwrap();
+        let p: DarknessPlan = plan("fog-maps", 10, cfg);
+        let mut es: Vec<Entry> = sarc::parse(&rf.read_zs(PALETTES).unwrap()).unwrap();
+        add_cloned_palettes(&mut es, &p, cfg).unwrap();
+        let mut seen: usize = 0;
+        for mp in p.maps.values() {
+            for (tier, name) in &mp.palettes {
+                let e: &Entry = es.iter().find(|e| e.name == palette_entry_path(name)).unwrap();
+                assert_black_fog(&Byml::parse(&e.data).unwrap(), *tier, name);
+                seen += 1;
+            }
+        }
+        assert!(seen >= p.maps.len() && !p.maps.is_empty());
+    }
+
+    #[test]
+    fn volume_fog_fade_distances_scale_both_layers() {
+        let mut p1: Node = Node::Map(Vec::new());
+        p1.set("NearFadeStart", Node::F32(10.0));
+        p1.set("NearFadeEnd", Node::F32(20.0));
+        p1.set("FarFadeStart", Node::F32(30.0));
+        p1.set("FarFadeEnd", Node::F32(40.0));
+        let mut p2: Node = Node::Map(Vec::new());
+        p2.set("NearFadeStart", Node::F32(5.0));
+        p2.set("NearFadeEnd", Node::F32(15.0));
+        p2.set("FarFadeStart", Node::F32(25.0));
+        p2.set("FarFadeEnd", Node::F32(35.0));
+        let mut root: Node = Node::Map(Vec::new());
+        root.set("VolumeFogParams1", p1);
+        root.set("VolumeFogParams2", p2);
+        let pal: Byml = Byml { root, version: 7, big: false };
+        let mut orig: BM<String, Byml> = BM::new();
+        orig.insert("TestPal".to_string(), pal.clone());
+        let mut target: Byml = pal;
+        let factors: BM<String, f32> = [
+            ("vfog1nearstart", 0.5),
+            ("vfog1nearend", 0.5),
+            ("vfog1farstart", 2.0),
+            ("vfog1farend", 2.0),
+            ("vfog2nearstart", 0.2),
+            ("vfog2nearend", 0.2),
+            ("vfog2farstart", 1.5),
+            ("vfog2farend", 1.5),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+        let changed: usize = apply_factors(&orig, "TestPal", &mut target, &factors);
+        assert_eq!(changed, 8);
+        let r1: &Node = target.root.get("VolumeFogParams1").unwrap();
+        let r2: &Node = target.root.get("VolumeFogParams2").unwrap();
+        assert_eq!(r1.get("NearFadeStart"), Some(&Node::F32(5.0)));
+        assert_eq!(r1.get("NearFadeEnd"), Some(&Node::F32(10.0)));
+        assert_eq!(r1.get("FarFadeStart"), Some(&Node::F32(60.0)));
+        assert_eq!(r1.get("FarFadeEnd"), Some(&Node::F32(80.0)));
+        assert_eq!(r2.get("NearFadeStart"), Some(&Node::F32(1.0)));
+        assert_eq!(r2.get("NearFadeEnd"), Some(&Node::F32(3.0)));
+        assert_eq!(r2.get("FarFadeStart"), Some(&Node::F32(37.5)));
+        assert_eq!(r2.get("FarFadeEnd"), Some(&Node::F32(52.5)));
     }
 }

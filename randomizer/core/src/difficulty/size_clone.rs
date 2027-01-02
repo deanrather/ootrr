@@ -36,6 +36,8 @@ pub const INTERVAL_KEY: &str = "AttackIntervalRef";
 pub const SIGHT: &str = "SightParam";
 pub const SIGHT_RANGES: &[&str] = &["AlertHorizontalRange", "DiscoverHorizontalRange", "TrackHorizontalRange"];
 pub const DODONGO_FIRE_KEYS: &[&str] = &["FireMaxLength", "FireMaxWidth", "FireMinWidth", "FireAtkMaxYScale", "FireAttackRange", "FireWallCheckRadius"];
+pub const DEADHAND_COMP: &str = "DeadHandParam";
+pub const DEADHAND_REACH_KEYS: &[&str] = &["WalkDistanceCrouch", "MoveStartDistanceBattleTarget", "AttackAnimMinDistance", "AttackAnimMaxDistance", "NeckUpDistanceOffset", "WaitCancelDistance"];
 pub const SLOPE_RAY_KEYS: &[&str] = &["RayCastLength", "RayCastStartPosYOffset"];
 const ATTENTION_KEY: &str = "ActorPositionCalculatorRef";
 const ATTENTION_Y_KEYS: &[&str] = &["NaviPosYOffset", "NextAttentionPosYOffset", "CursorYOffset"];
@@ -227,16 +229,16 @@ impl Job<'_> {
         Ok(())
     }
 
-    fn has_dodongo_param(&self) -> Res<bool> {
+    fn has_table_comp(&self, key: &str) -> Res<bool> {
         let Some(src) = comp(self.base, &self.actor, TABLE_KEY)? else {
             return Ok(false);
         };
-        Ok(comp(self.base, &src, DODONGO_COMP)?.is_some())
+        Ok(comp(self.base, &src, key)?.is_some())
     }
 
     fn physics(&mut self) -> Res<()> {
         let src: String = comp(self.base, &self.actor, PHYSICS_KEY)?.ok_or_else(|| E::Msg(format!("enemy sizes: {} has no physics file", self.kind)))?;
-        let dodongo: bool = self.has_dodongo_param()?;
+        let dodongo: bool = self.has_table_comp(DODONGO_COMP)?;
         let es: Vec<Entry> = sh::physics_entries_skip(self.base, self.kind, self.class, &src, self.spec.scale as f32, &|at| is_shape(at) || (dodongo && at.contains("_Atk_Bullet.")))?;
         for e in es {
             if self.out.iter().any(|o| o.name == e.name) {
@@ -321,6 +323,18 @@ impl Job<'_> {
         Ok(Some(to))
     }
 
+    fn dead_hand_param(&mut self, src: &str) -> Res<String> {
+        let ys: Vec<Byml> = chain(self.base, src)?;
+        let (to, mut y): (String, Byml) = self.copy(src)?;
+        for k in DEADHAND_REACH_KEYS {
+            let old: &Node = find(&ys, &[k]).ok_or_else(|| E::Msg(format!("enemy sizes: {src} has no {k}")))?;
+            let v: f64 = num(old).ok_or_else(|| E::Msg(format!("enemy sizes: {k} in {src} is not a number")))?;
+            y.root.set(k, like(old, v * self.spec.scale));
+        }
+        self.put(to.clone(), &y)?;
+        Ok(to)
+    }
+
     fn table(&mut self) -> Res<()> {
         let Some(src) = comp(self.base, &self.actor, TABLE_KEY)? else {
             return Ok(());
@@ -340,6 +354,9 @@ impl Job<'_> {
             if let Some(to) = self.dodongo_param(&d)? {
                 edits.push((DODONGO_COMP, to));
             }
+        }
+        if let Some(d) = comp(self.base, &src, DEADHAND_COMP)? {
+            edits.push((DEADHAND_COMP, self.dead_hand_param(&d)?));
         }
         if edits.is_empty() {
             return Ok(());
@@ -397,6 +414,14 @@ impl Job<'_> {
             s.set(k, like(old, v * self.spec.sight_mult));
             hit = true;
         }
+        if self.has_table_comp(DEADHAND_COMP)?
+            && let Some(old) = find(&ys, &[SIGHT, "TrackOffset", "Y"])
+            && let Some(v) = num(old)
+        {
+            let eye: &mut Node = y.root.get_mut(SIGHT).and_then(|s| s.get_mut("TrackOffset")).ok_or(E::Format("enemy sizes: a sight block has no eye offset"))?;
+            eye.set("Y", like(old, v * self.spec.scale.min(1.0)));
+            hit = true;
+        }
         if !hit {
             return Ok(());
         }
@@ -435,7 +460,7 @@ impl Job<'_> {
     }
 
     fn dodongo_fire_ai(&mut self) -> Res<()> {
-        if !self.has_dodongo_param()? {
+        if !self.has_table_comp(DODONGO_COMP)? {
             return Ok(());
         }
         let Some(bsa_src) = comp(self.base, &self.actor, BSA_KEY)? else {
@@ -1447,6 +1472,53 @@ mod tests {
         assert_eq!(file_for(INTERVAL, CLASS).unwrap(), "GameBalance/AttackInterval/Enemy_C_XL_A.game__gamebalance__AttackInterval.bgyml");
         assert!(file_for("NoFolder.bgyml", CLASS).is_err());
         assert!(file_for("Dir/NoExt", CLASS).is_err());
+    }
+
+    #[test]
+    fn feat_sized_dead_hand_scales_its_reach_and_keeps_every_stall_cap() {
+        let Some(root) = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from).filter(|p| p.is_dir()) else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let t: &SizeTable = table().unwrap();
+        for kind in [ce::dead_hand::MOB_CLASS, ce::dead_hand::CLASS] {
+            let made: Made = ce::dead_hand::stage(&mut rf, &|_| None, &rst, &[kind]).unwrap();
+            let z: Vec<u8> = made.outs.iter().find(|o| o.path == pk::pack_of(kind)).unwrap().z.clone();
+            let base: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
+            for tier in [Tier::Xs, Tier::S, Tier::L, Tier::Xl] {
+                let spec: &SizeSpec = t.spec(kind, tier).unwrap();
+                let es: Vec<Entry> = clone_pack_entries(&base, kind, spec, GlobalScale::default()).unwrap();
+                let actor: String = pk::actor_file(&spec.actor);
+                let param: Vec<Byml> = table_file(&es, &actor, DEADHAND_COMP).unwrap().unwrap();
+                for (key, vanilla) in [
+                    ("WalkDistanceCrouch", 3.0),
+                    ("MoveStartDistanceBattleTarget", 4.2),
+                    ("AttackAnimMinDistance", 1.8),
+                    ("AttackAnimMaxDistance", 3.8),
+                    ("NeckUpDistanceOffset", 1.5),
+                    ("WaitCancelDistance", 5.0),
+                ] {
+                    near(find(&param, &[key]), (vanilla * spec.scale) as f32);
+                }
+                near(find(&param, &["AppearTargetDistance"]), 2.5);
+                let sense: String = comp(&es, &actor, SENSE_KEY).unwrap().unwrap();
+                near(find(&chain(&es, &sense).unwrap(), &[SIGHT, "TrackOffset", "Y"]), (2.0 * spec.scale.min(1.0)) as f32);
+                let crouch: &Entry = es
+                    .iter()
+                    .find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".action.crouch.module.ainb"))
+                    .or_else(|| es.iter().find(|e| e.name == "AI/DeadHand.action.crouch.module.ainb"))
+                    .unwrap();
+                let g: Ainb = Ainb::parse(&crouch.data).unwrap();
+                let range: u32 = g.in_key(g.find_els("SelectorRangeAntiChattering")[0], 2, "Range").unwrap();
+                let first: usize = u16::from_le_bytes([g.bb[26], g.bb[27]]) as usize;
+                let at: usize = 0x38 + 8 * (first + range as usize);
+                let name: u32 = u32::from_le_bytes([g.bb[at], g.bb[at + 1], g.bb[at + 2], g.bb[at + 3]]) & 0x3f_ffff;
+                assert_eq!(g.s(name), "WalkDistanceCrouch");
+                ce::dead_hand::tests::assert_leash(&es);
+                let turn: &Entry = es.iter().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".action.quickturn.module.ainb")).unwrap();
+                let q: Ainb = Ainb::parse(&turn.data).unwrap();
+                assert_eq!(q.prop_f32(q.find_els("ExecuteGenericCounter")[0], "BaseFrameTime"), Some(60.0));
+            }
+        }
     }
 
     #[test]

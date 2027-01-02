@@ -755,8 +755,14 @@ pub fn apply(mod_root: &P, romfs: &P, c: Colors, picks: &Picks, seed: &str) -> R
     models.dedup();
     for m in models {
         let r: String = model_path(m);
-        let Some(z) = rf.read_opt(&r)? else {
-            continue;
+        let built: PB = mod_root.join("romfs").join(&r);
+        let z: Vec<u8> = if built.is_file() {
+            fs::read(&built)?
+        } else {
+            let Some(z) = rf.read_opt(&r)? else {
+                continue;
+            };
+            z
         };
         let mut raw: Vec<u8> = rf.zs.decompress(&z)?;
         let mut n: usize = 0;
@@ -1593,5 +1599,30 @@ mod tests {
         assert_eq!(zs::dict_of(&[0x28, 0xb5, 0x2f, 0xfd, 0xa0, 0x70, 0, 0]), None);
         assert_eq!(zs::dict_of(&[0x28, 0xb5, 0x2f, 0xfd, 0x81, 0x68, 0x01, 0]), Some(1));
         assert_eq!(zs::dict_of(&[0x28, 0xb5, 0x2f, 0xfd, 0x22, 0x02, 0x01, 0]), Some(258));
+    }
+
+    #[test]
+    fn bug_model_recolor_keeps_pre_staged_model_edits() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let keys: BM<String, u64> = bfres::keys(&rf.read_zs(NAMES).unwrap()).unwrap();
+        let glow_key: u64 = keys["ns_emission_intensity"];
+        let r: String = model_path("Player_Adult_Dark.Player_Adult_Dark");
+        let z: Vec<u8> = rf.read(&r).unwrap();
+        let mut raw: Vec<u8> = rf.zs.decompress(&z).unwrap();
+        let ms: Vec<bfres::Mat> = bfres::mats(&raw).unwrap();
+        let at: usize = bfres::scalar(&ms, "Mt_Vest", glow_key).unwrap().at;
+        bfres::write1(&mut raw, at, 0.05).unwrap();
+        let out: PB = std::env::temp_dir().join(format!("ootrr-colors-dark-keep-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&out);
+        put(&out, &r, &raw, &z).unwrap();
+        let mut picks: Picks = none();
+        picks.insert("kokiri_tunic".to_string(), Pick::Rgb([0x20, 0x80, 0xE0]));
+        apply(&out, &root, Colors::Custom, &picks, "dark-keep").unwrap();
+        let after: Vec<u8> = rf.zs.decompress(&fs::read(out.join("romfs").join(&r)).unwrap()).unwrap();
+        assert_eq!(bfres::read1(&after, at).unwrap(), 0.05);
+        let _ = fs::remove_dir_all(&out);
     }
 }

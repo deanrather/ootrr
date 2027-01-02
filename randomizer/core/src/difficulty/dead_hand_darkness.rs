@@ -1,23 +1,23 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
-use crate::ainb::build::{Spec, QUERY};
-use crate::ainb::{audit, Ainb};
+use crate::ainb::build::{Slot, Spec, QUERY};
+use crate::ainb::{audit, retitle, Ainb};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::dead_hand::{CLASS as SOLO_CLASS, MOB_CLASS};
 use crate::difficulty::ambush::{actor, floats, fresh, link};
+use crate::difficulty::darkness::{self as dk, Tier};
 use crate::difficulty::gates::{
     id_for, map_file, AREA_NODE, BOOL, CREATE, DELETE, GRAPH, HIT_NODE, INT, NAME, NODE, POINTER,
     RESPAWN, STR,
 };
-use crate::enemy_insanity::give::dead_of;
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::gerudo_card::{multi_node, AND, OR};
-use crate::murmur::murmur3_32 as m32;
+use crate::murmur::murmur3_32;
 use crate::placement::hash_of;
+use crate::qol::Have;
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
-use crate::slice::silver_rooms::mark_read;
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
@@ -28,49 +28,60 @@ const OUTDOOR_FALLBACK: &str = "WorldMgr/ResEnvPalette/FixedField_Bluesky_3_Noon
 const HYRULE_FIELD_BASE: &str = "WorldMgr/ResEnvPalette/MainField_Bluesky_3_Noon.game__wm__ResEnvPalette.bgyml";
 const ENV_HOLD: &str = "HoldWmSetEnvPalette";
 const SEED: &str = "ootrr deadhand proximity darkness";
-const CHANGE_SPEED: i32 = 2;
-const ENV_PRIORITY: i32 = 2;
+const CHANGE_SPEED: i32 = 3;
+const ENV_PRIORITY: i32 = 3;
+const HALF_HEIGHT: f32 = 6.0;
+const DEAD: &str = "Dead";
+const ALIVE: &str = "Logic_Alive";
+const MODULE_EXT: &str = ".logic.module.ain";
 
 struct RingSpec {
     radius: f32,
     dungeon_t: f32,
     bgdif: f32,
     hemi: f32,
-    fog_rgb: f32,
+    ambient: f32,
+    fog_a: f32,
     fog_start: f32,
     fog_end: f32,
-    vf_near: f32,
-    vf_far: f32,
 }
 
 const RINGS: [RingSpec; 5] = [
-    RingSpec { radius: 30.0, dungeon_t: 0.20, bgdif: 0.35, hemi: 0.55, fog_rgb: 0.65, fog_start: 15.0, fog_end: 120.0, vf_near: 0.25, vf_far: 0.60 },
-    RingSpec { radius: 22.0, dungeon_t: 0.40, bgdif: 0.15, hemi: 0.38, fog_rgb: 0.48, fog_start: 8.0, fog_end: 65.0, vf_near: 0.60, vf_far: 1.40 },
-    RingSpec { radius: 15.0, dungeon_t: 0.60, bgdif: 0.11, hemi: 0.35, fog_rgb: 0.40, fog_start: 5.0, fog_end: 40.0, vf_near: 1.10, vf_far: 2.40 },
-    RingSpec { radius: 10.0, dungeon_t: 0.80, bgdif: 0.07, hemi: 0.30, fog_rgb: 0.32, fog_start: 3.5, fog_end: 30.0, vf_near: 1.50, vf_far: 3.00 },
-    RingSpec { radius: 5.0, dungeon_t: 1.00, bgdif: 0.04, hemi: 0.26, fog_rgb: 0.24, fog_start: 2.5, fog_end: 22.0, vf_near: 1.90, vf_far: 3.60 },
+    RingSpec { radius: 30.0, dungeon_t: 0.35, bgdif: 0.0, hemi: 0.08, ambient: 0.015, fog_a: 0.95, fog_start: 5.0, fog_end: 28.0 },
+    RingSpec { radius: 22.0, dungeon_t: 0.55, bgdif: 0.0, hemi: 0.05, ambient: 0.008, fog_a: 0.97, fog_start: 4.0, fog_end: 20.0 },
+    RingSpec { radius: 15.0, dungeon_t: 0.72, bgdif: 0.0, hemi: 0.03, ambient: 0.004, fog_a: 0.98, fog_start: 3.0, fog_end: 14.0 },
+    RingSpec { radius: 10.0, dungeon_t: 0.88, bgdif: 0.0, hemi: 0.01, ambient: 0.001, fog_a: 0.99, fog_start: 2.0, fog_end: 9.0 },
+    RingSpec { radius: 5.0, dungeon_t: 1.00, bgdif: 0.0, hemi: 0.0, ambient: 0.0, fog_a: 1.00, fog_start: 1.0, fog_end: 5.5 },
 ];
 
-const OUTDOOR_ZERO: [&str; 2] = ["BgDifIntensity", "SkySunColorIntensity"];
-const OUTDOOR_DIM: [&str; 5] = [
+const SUN: [&str; 2] = ["BgDifIntensity", "SkySunColorIntensity"];
+const SOFT: [&str; 5] = [
     "HemiLightIntensity",
     "SubCharaLightIntensity",
     "SkyLightBounceScale",
     "DirectionalLightBounceScale",
     "SkyLightAdhocScale",
 ];
-const OUTDOOR_FOG: [&str; 3] = [
-    "VolumeFogMainLightScale",
-    "VolumeFogProbeSkyLightScale",
-    "VolumeFogProbeBounceLightScale",
-];
+const AMBIENT: [&str; 1] = ["AmbientIntensity"];
 
 #[derive(Clone, Debug)]
 struct TargetActor {
     hash: u64,
     pos: [f32; 3],
-    bound: bool,
-    presence: Option<Node>,
+}
+
+enum Body {
+    New(String),
+    Wired(usize),
+}
+
+struct Side<'a> {
+    map: &'a str,
+    suffix: &'a str,
+    path: String,
+    dict: u32,
+    raw: &'a [u8],
+    other_raw: &'a [u8],
 }
 
 pub fn is_darkness_target(gyaml: &str) -> bool {
@@ -138,7 +149,7 @@ fn collect_bound_hashes(y: &Byml, out: &mut BS<u64>) {
     }
 }
 
-fn collect_targets(y: &Byml, bound: &BS<u64>, out: &mut Vec<TargetActor>) {
+fn collect_targets(y: &Byml, bound: &BS<u64>, free: &mut Vec<TargetActor>, held: &mut Vec<TargetActor>) {
     let Some(acts) = y.root.get("Actors").and_then(Node::as_arr) else {
         return;
     };
@@ -155,22 +166,26 @@ fn collect_targets(y: &Byml, bound: &BS<u64>, out: &mut Vec<TargetActor>) {
         let Some(pos) = translate_of(a) else {
             continue;
         };
-        out.push(TargetActor { hash: h, pos, bound: bound.contains(&h), presence: a.get("Presence").cloned() });
+        let list: &mut Vec<TargetActor> = if bound.contains(&h) { &mut *held } else { &mut *free };
+        list.push(TargetActor { hash: h, pos });
     }
 }
 
-fn read_out_or_romfs(rf: &mut Romfs, outs: &[Out], path: &str) -> Res<Vec<u8>> {
-    if let Some(o) = outs.iter().rev().find(|x| x.path == path) {
-        return Ok(o.z.clone());
-    }
-    rf.read(path)
-}
-
-fn read_out_or_romfs_opt(rf: &mut Romfs, outs: &[Out], path: &str) -> Res<Option<Vec<u8>>> {
+fn current_opt(rf: &mut Romfs, have: Have, outs: &[Out], path: &str) -> Res<Option<Vec<u8>>> {
     if let Some(o) = outs.iter().rev().find(|x| x.path == path) {
         return Ok(Some(o.z.clone()));
     }
+    if let Some(b) = have(path) {
+        return Ok(Some(b));
+    }
     rf.read_opt(path)
+}
+
+fn current(rf: &mut Romfs, have: Have, outs: &[Out], path: &str) -> Res<Vec<u8>> {
+    match current_opt(rf, have, outs, path)? {
+        Some(b) => Ok(b),
+        None => rf.read(path),
+    }
 }
 
 fn upsert_out(outs: &mut Vec<Out>, mut o: Out) {
@@ -212,34 +227,15 @@ fn resolve_field(orig: &BM<String, Byml>, name: &str, key: &str, depth: usize) -
     resolve_field(orig, &parent_entry_name(p), key, depth + 1)
 }
 
-fn scale_fog_color(n: &Node, f: f32) -> Option<Node> {
-    let Node::Map(m) = n else {
-        return None;
-    };
-    let mut out: Vec<(String, Node)> = Vec::with_capacity(m.len());
-    let mut hit: bool = false;
-    for (k, v) in m {
-        if matches!(k.as_str(), "R" | "G" | "B")
-            && let Node::F32(x) = v
-        {
-            out.push((k.clone(), Node::F32(*x * f)));
-            hit = true;
-        } else if k == "A" {
-            out.push((k.clone(), Node::F32(1.0)));
-        } else {
-            out.push((k.clone(), v.clone()));
-        }
-    }
-    if hit { Some(Node::Map(out)) } else { None }
+fn resolve_f32(orig: &BM<String, Byml>, name: &str, key: &str) -> Option<f32> {
+    resolve_field(orig, name, key, 0).and_then(|n| node_f32(&n))
 }
 
-fn set_nested_f32(orig: &BM<String, Byml>, base_name: &str, target: &mut Byml, pk: &str, sk: &str, val: f32) {
-    if target.root.get(pk).is_none() {
-        let base: Node = resolve_field(orig, base_name, pk, 0).unwrap_or_else(|| Node::Map(Vec::new()));
-        target.root.set(pk, base);
-    }
-    if let Some(sub) = target.root.get_mut(pk) {
-        sub.set(sk, Node::F32(val));
+fn dim(orig: &BM<String, Byml>, base_name: &str, target: &mut Byml, keys: &[&str], f: f32) {
+    for k in keys {
+        let want: f32 = resolve_f32(orig, base_name, k).unwrap_or(1.0) * f;
+        let now: f32 = target.root.get(k).and_then(node_f32).unwrap_or(want);
+        target.root.set(k, Node::F32(want.min(now)));
     }
 }
 
@@ -268,55 +264,39 @@ fn pick_base_palette(orig: &BM<String, Byml>, map: &str) -> String {
     OUTDOOR_FALLBACK.to_string()
 }
 
-fn build_tier_palette(orig: &BM<String, Byml>, base_name: &str, spec: &RingSpec) -> Res<Vec<u8>> {
-    let mut b: Byml = orig
+fn build_tier_palette(orig: &BM<String, Byml>, base_name: &str, map: &str, tier_idx: usize) -> Res<Vec<u8>> {
+    let spec: &RingSpec = &RINGS[tier_idx];
+    let base: &Byml = orig
         .get(base_name)
-        .ok_or_else(|| E::Msg(format!("deadhand darkness: missing base palette {base_name}")))?
-        .clone();
-    let bgdif: f32 = resolve_field(orig, base_name, "BgDifIntensity", 0)
-        .and_then(|n| node_f32(&n))
-        .unwrap_or(0.0);
-    let is_dungeon: bool = bgdif.abs() < 1e-4;
-    if is_dungeon {
-        if let Some(ev) = resolve_field(orig, base_name, "ExposureValue", 0).and_then(|n| node_f32(&n)) {
-            b.root.set("ExposureValue", Node::F32(ev * (1.0 + spec.dungeon_t)));
+        .ok_or_else(|| E::Msg(format!("deadhand darkness: missing base palette {base_name}")))?;
+    let cursed: Option<&Byml> = dk::palette_name(map, Tier::Super).and_then(|n| orig.get(&dk::palette_entry_path(&n)));
+    let mut b: Byml = match cursed {
+        Some(c) => c.clone(),
+        None => {
+            let mut c: Byml = base.clone();
+            dk::apply_factors(orig, base_name, &mut c, &dk::config()?.default.factors);
+            c
         }
-        for k in ["HemiLightIntensity", "AmbientIntensity", "SubCharaLightIntensity"] {
-            if let Some(v) = resolve_field(orig, base_name, k, 0).and_then(|n| node_f32(&n)) {
-                b.root.set(k, Node::F32(v * spec.hemi));
-            }
-        }
-    } else {
-        for k in OUTDOOR_ZERO {
-            if let Some(v) = resolve_field(orig, base_name, k, 0).and_then(|n| node_f32(&n)) {
-                b.root.set(k, Node::F32(v * spec.bgdif));
-            }
-        }
-        for k in OUTDOOR_DIM {
-            if let Some(v) = resolve_field(orig, base_name, k, 0).and_then(|n| node_f32(&n)) {
-                b.root.set(k, Node::F32(v * spec.hemi));
-            } else {
-                b.root.set(k, Node::F32(spec.hemi));
-            }
-        }
-        for k in OUTDOOR_FOG {
-            if let Some(v) = resolve_field(orig, base_name, k, 0).and_then(|n| node_f32(&n)) {
-                b.root.set(k, Node::F32(v * spec.fog_rgb));
-            }
-        }
-    }
-    if let Some(fc) = resolve_field(orig, base_name, "FogColor", 0)
-        && let Some(scaled) = scale_fog_color(&fc, spec.fog_rgb)
+    };
+    b.root.set("Name", Node::Str(tier_pal_name(map, tier_idx)));
+    let is_dungeon: bool = resolve_f32(orig, base_name, "BgDifIntensity").unwrap_or(0.0).abs() < 1e-4;
+    if is_dungeon
+        && let Some(ev) = resolve_f32(orig, base_name, dk::EXPOSURE)
     {
-        b.root.set("FogColor", scaled);
+        let want: f32 = ev + ev.abs() * spec.dungeon_t;
+        let now: f32 = b.root.get(dk::EXPOSURE).and_then(node_f32).unwrap_or(want);
+        b.root.set(dk::EXPOSURE, Node::F32(want.max(now)));
     }
+    dim(orig, base_name, &mut b, &SUN, spec.bgdif);
+    dim(orig, base_name, &mut b, &SOFT, spec.hemi);
+    dim(orig, base_name, &mut b, &AMBIENT, spec.ambient);
+    let mut color: Node = Node::Map(Vec::new());
+    for (k, v) in [("A", spec.fog_a), ("B", 0.0), ("G", 0.0), ("R", 0.0)] {
+        color.set(k, Node::F32(v));
+    }
+    b.root.set("FogColor", color);
     b.root.set("FogStart", Node::F32(spec.fog_start));
     b.root.set("FogEnd", Node::F32(spec.fog_end));
-    b.root.set("VolumeFogIsEnabled", Node::Bool(true));
-    b.root.set("VolumeFogEnableFog1", Node::Bool(true));
-    b.root.set("VolumeFogEnableFog2", Node::Bool(true));
-    set_nested_f32(orig, base_name, &mut b, "VolumeFogParams1", "NearDensity", spec.vf_near);
-    set_nested_f32(orig, base_name, &mut b, "VolumeFogParams2", "FarDensity", spec.vf_far);
     b.write()
 }
 
@@ -329,28 +309,11 @@ fn logic_paths(map: &str, suffix: &str) -> (String, String) {
     (format!("Logic/Module/{stem}.logic.module.ain"), format!("Logic/{stem}.logic.module.ainb"))
 }
 
-fn retitle(a: &mut Ainb, title: &str) {
-    let o: u32 = a.pool.add(title);
-    a.hdr[0x08..0x0c].copy_from_slice(&o.to_le_bytes());
-}
-
-fn owner_create_src(a: &Ainb, el: usize) -> Option<(usize, i16)> {
-    let idx: usize = a.find_in(el, BOOL, CREATE)?;
-    let inp: crate::ainb::Input = a.input(BOOL, idx)?;
-    if inp.src >= 0 {
-        let src: usize = inp.src as usize;
-        a.query_pos(src)?;
-        Some((src, inp.plug))
-    } else {
-        None
-    }
-}
-
-fn wire_ring_entries(
+fn wire_ring_group(
     a: &mut Ainb,
     map: &str,
     suffix: &str,
-    entries: &[(Option<(usize, i16)>, Option<(usize, i16)>, [String; 5])],
+    entries: &[(Body, [String; 5])],
 ) -> Res<()> {
     let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
     let one: Vec<u8> = 1u32.to_le_bytes().to_vec();
@@ -359,26 +322,37 @@ fn wire_ring_entries(
 
     let mut ring_hits: [Vec<(usize, u16)>; 5] = [Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new()];
 
-    for (idx, (create_src, dead_src, area_ids)) in entries.iter().enumerate() {
+    for (idx, (body, area_ids)) in entries.iter().enumerate() {
+        let (body_el, dead, alive): (usize, i16, i16) = match body {
+            Body::Wired(el) => (*el, a.read_out(*el, BOOL, DEAD)?, a.read_out(*el, BOOL, ALIVE)?),
+            Body::New(eid) => {
+                let name_b: Vec<u8> = a.pool.add(eid).to_le_bytes().to_vec();
+                let seed_e: String = format!("{SEED} {map} {suffix} enemy {idx}");
+                let mut s: Spec = Spec::node(NODE, &seed_e)
+                    .prop(STR, NAME, name_b)
+                    .idle(BOOL, CREATE, one.clone())
+                    .idle(BOOL, DELETE, zero.clone())
+                    .idle(BOOL, RESPAWN, zero.clone())
+                    .out(BOOL, DEAD)
+                    .out(BOOL, ALIVE);
+                s.role = QUERY;
+                (a.add_node(&s)?, 0, 1)
+            }
+        };
+        let alive_plug: u16 = u16::try_from(alive).map_err(|_| E::Format("deadhand darkness: bad alive output"))?;
+
         for (k, aid) in area_ids.iter().enumerate() {
             let aname: Vec<u8> = a.pool.add(aid).to_le_bytes().to_vec();
             let seed_a: String = format!("{SEED} {map} {suffix} area {idx} {k}");
             let mut area: Spec = Spec::node(AREA_NODE, &seed_a)
                 .prop(STR, "AddLayer", empty.clone())
                 .prop(STR, NAME, aname)
-                .prop(STR, "Layer", player.clone());
-            area = match *create_src {
-                Some((src, plug)) => area.linked(BOOL, CREATE, src, plug),
-                None => area.idle(BOOL, CREATE, one.clone()),
-            };
-            area = match *dead_src {
-                Some((src, plug)) => area.linked(BOOL, DELETE, src, plug),
-                None => area.idle(BOOL, DELETE, zero.clone()),
-            };
-            area = area
+                .prop(STR, "Layer", player.clone())
+                .idle(BOOL, CREATE, one.clone())
+                .linked(BOOL, DELETE, body_el, dead)
                 .idle(BOOL, RESPAWN, zero.clone())
-                .spare(BOOL, "Dead")
-                .spare(BOOL, "Logic_Alive")
+                .spare(BOOL, DEAD)
+                .spare(BOOL, ALIVE)
                 .out_ptr("SensorHitInfo", POINTER);
             area.role = QUERY;
             let area_at: usize = a.add_node(&area)?;
@@ -396,7 +370,9 @@ fn wire_ring_entries(
                 .spare_ptr("ContactActorLinkPtr", POINTER);
             hit.role = QUERY;
             let hit_at: usize = a.add_node(&hit)?;
-            ring_hits[k].push((hit_at, 0));
+            let seed_l: String = format!("{SEED} {map} {suffix} live {idx} {k}");
+            let live_at: usize = multi_node(a, AND, &seed_l, &[(hit_at, 0), (body_el, alive_plug)])?;
+            ring_hits[k].push((live_at, 1));
         }
     }
 
@@ -437,227 +413,152 @@ fn wire_ring_entries(
     Ok(())
 }
 
-fn wire_ring_group(
-    a: &mut Ainb,
-    map: &str,
-    suffix: &str,
-    entries: &[(Option<String>, [String; 5])],
-) -> Res<()> {
-    let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
-    let one: Vec<u8> = 1u32.to_le_bytes().to_vec();
-    let mut wired: Vec<(Option<(usize, i16)>, Option<(usize, i16)>, [String; 5])> = Vec::with_capacity(entries.len());
-    for (idx, (enemy_id, area_ids)) in entries.iter().enumerate() {
-        let dead_src: Option<(usize, i16)> = match enemy_id.as_deref() {
-            Some(eid) => {
-                let name_b: Vec<u8> = a.pool.add(eid).to_le_bytes().to_vec();
-                let seed_e: String = format!("{SEED} {map} {suffix} enemy {idx}");
-                let mut s: Spec = Spec::node(NODE, &seed_e)
-                    .prop(STR, NAME, name_b)
-                    .idle(BOOL, CREATE, one.clone())
-                    .idle(BOOL, DELETE, zero.clone())
-                    .idle(BOOL, RESPAWN, zero.clone())
-                    .out(BOOL, "Dead")
-                    .spare(BOOL, "Logic_Alive");
-                s.role = QUERY;
-                Some((a.add_node(&s)?, 0))
-            }
-            None => None,
-        };
-        wired.push((None, dead_src, area_ids.clone()));
-    }
-    wire_ring_entries(a, map, suffix, &wired)
+fn ring_area(at: [f32; 3], radius: f32, hash: u64) -> Node {
+    let half: f32 = radius.min(HALF_HEIGHT);
+    let mut an: Node = actor("Area", hash, [at[0], at[1] - half, at[2]], [0.0; 3]);
+    an.set("Scale", floats([radius, half * 2.0, radius]));
+    an
 }
 
-fn make_ring_areas(
-    acts: &mut Vec<Node>,
-    raws: &[&[u8]],
-    taken_h: &mut Vec<u64>,
-    taken_id: &mut Vec<String>,
-    map: &str,
-    suffix: &str,
-    i: usize,
-    t: &TargetActor,
-) -> (Vec<Node>, [String; 5]) {
+fn add_areas(y: &mut Byml, raws: &[&[u8]], taken_h: &mut Vec<u64>, taken_id: &mut Vec<String>, refs: &mut Vec<Node>, at: [f32; 3], seed: &str) -> Res<[String; 5]> {
     let mut area_ids: [String; 5] = [String::new(), String::new(), String::new(), String::new(), String::new()];
-    let mut refs: Vec<Node> = Vec::with_capacity(5);
+    let acts: &mut Vec<Node> = ensure_list(y, "Actors")?;
     for (k, spec) in RINGS.iter().enumerate() {
-        let radius: f32 = spec.radius;
-        let ah: u64 = next_hash(raws, taken_h, &format!("{SEED} {map} {suffix} area {i} {k}"));
-        let aid: String = id_for("Area", &format!("{SEED} {map} {suffix} area {i} {k}"), taken_id);
+        let s: String = format!("{seed} {k}");
+        let ah: u64 = next_hash(raws, taken_h, &s);
+        let aid: String = id_for("Area", &s, taken_id);
         taken_id.push(aid.clone());
-        let pos: [f32; 3] = [t.pos[0], t.pos[1] - radius, t.pos[2]];
-        let mut an: Node = actor("Area", ah, pos, [0.0; 3]);
-        let d: f32 = radius * 2.0;
-        an.set("Scale", floats([d, d, d]));
-        if let Some(pres) = &t.presence {
-            an.set("Presence", pres.clone());
-        }
-        acts.push(an);
+        acts.push(ring_area(at, spec.radius, ah));
         refs.push(link(&aid, ah));
         area_ids[k] = aid;
     }
-    (refs, area_ids)
+    Ok(area_ids)
 }
 
-fn wire_banc_side(
-    rf: &mut Romfs,
-    base_graph: &[u8],
-    map: &str,
-    suffix: &str,
-    path: String,
-    dict: u32,
-    raw: &[u8],
-    other_raw: &[u8],
-    targets: &[TargetActor],
-    outs: &mut Vec<Out>,
-) -> Res<usize> {
-    if targets.is_empty() {
-        return Ok(0);
+fn body_node(a: &Ainb, id: &str) -> Option<usize> {
+    (0..a.els.len()).find(|&i| {
+        let outs: &[Slot] = &a.slots(i)[2];
+        a.prop_str(i, NAME) == Some(id) && a.query_pos(i).is_some() && [DEAD, ALIVE].iter().all(|n| outs.iter().any(|o| o.k == BOOL && o.name == *n))
+    })
+}
+
+fn wire_bound(rf: &mut Romfs, have: Have, side: &Side, y: &mut Byml, taken_h: &mut Vec<u64>, bound: &mut Vec<TargetActor>, outs: &mut Vec<Out>) -> Res<usize> {
+    let raws: [&[u8]; 2] = [side.raw, side.other_raw];
+    let n: usize = y.root.get("AiGroups").and_then(Node::as_arr).map_or(0, |g| g.len());
+    let mut total: usize = 0;
+    for gi in 0..n {
+        let Some(grp) = y.root.get("AiGroups").and_then(Node::as_arr).and_then(|g| g.get(gi)) else {
+            continue;
+        };
+        let old_refs: Vec<Node> = grp.get("References").and_then(Node::as_arr).unwrap_or(&[]).to_vec();
+        let found: Vec<(TargetActor, String)> = bound
+            .iter()
+            .filter_map(|t| {
+                let r: &Node = old_refs.iter().find(|r| r.get("Reference") == Some(&Node::U64(t.hash)))?;
+                Some((t.clone(), r.get("Id").and_then(Node::as_str)?.to_string()))
+            })
+            .collect();
+        if found.is_empty() {
+            continue;
+        }
+        let (Some(gh), Some(stem)) = (hash_of(grp), grp.get("Logic").and_then(Node::as_str).and_then(|l| l.rsplit('/').next()).filter(|l| l.ends_with(MODULE_EXT)).map(str::to_string)) else {
+            continue;
+        };
+        let Some(src) = current_opt(rf, have, outs, &format!("Logic/{stem}b"))? else {
+            continue;
+        };
+        let mut a: Ainb = Ainb::parse(&src)?;
+        let suffix: String = format!("{}_{:08x}", side.suffix, murmur3_32(&gh.to_le_bytes(), 0));
+        let mut taken_id: Vec<String> = old_refs.iter().filter_map(|r| r.get("Id").and_then(Node::as_str)).map(str::to_string).collect();
+        let mut refs: Vec<Node> = old_refs;
+        let mut wired: Vec<(Body, [String; 5])> = Vec::new();
+        let mut done: Vec<u64> = Vec::new();
+        for (t, id) in &found {
+            let Some(el) = body_node(&a, id) else {
+                continue;
+            };
+            let seed: String = format!("{SEED} {} {suffix} area {:016x}", side.map, t.hash);
+            wired.push((Body::Wired(el), add_areas(y, &raws, taken_h, &mut taken_id, &mut refs, t.pos, &seed)?));
+            done.push(t.hash);
+        }
+        if wired.is_empty() {
+            continue;
+        }
+        wire_ring_group(&mut a, side.map, &suffix, &wired)?;
+        let (module_path, graph_path): (String, String) = logic_paths(side.map, &suffix);
+        retitle(&mut a, &format!("Ootrr_DH_Dark_{}_{suffix}.logic.module", side.map));
+        push_graph(outs, &a, graph_path)?;
+        if let Some(g) = y.root.get_mut("AiGroups").and_then(|g| g.as_arr_mut()).and_then(|g| g.get_mut(gi)) {
+            g.set("Logic", Node::Str(module_path));
+            g.set("References", Node::Arr(refs));
+        }
+        bound.retain(|t| !done.contains(&t.hash));
+        total += done.len();
     }
-    let raws: [&[u8]; 2] = [raw, other_raw];
-    let mut y: Byml = Byml::parse(raw)?;
-    let mut taken_h: Vec<u64> = Vec::new();
+    Ok(total)
+}
+
+fn push_graph(outs: &mut Vec<Out>, a: &Ainb, path: String) -> Res<()> {
+    let bad: Vec<String> = audit(a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("deadhand darkness: {path} failed audit: {}", bad.join(", "))));
+    }
+    let bytes: Vec<u8> = a.write()?;
+    upsert_out(outs, Out { path, old: 0, new: bytes.len(), z: bytes });
+    Ok(())
+}
+
+fn wire_free(base_graph: &[u8], side: &Side, y: &mut Byml, taken_h: &mut Vec<u64>, targets: &[TargetActor], outs: &mut Vec<Out>) -> Res<()> {
+    let (map, suffix): (&str, &str) = (side.map, side.suffix);
+    let raws: [&[u8]; 2] = [side.raw, side.other_raw];
     let mut taken_id: Vec<String> = Vec::new();
-    let mut unbound_refs: Vec<Node> = Vec::new();
-    let mut unbound_wired: Vec<(Option<String>, [String; 5])> = Vec::new();
-    let mut bound_by_group: BM<usize, Vec<(usize, String, &TargetActor)>> = BM::new();
+    let mut refs: Vec<Node> = Vec::new();
+    let mut wired: Vec<(Body, [String; 5])> = Vec::with_capacity(targets.len());
 
     for (i, t) in targets.iter().enumerate() {
-        if t.bound {
-            let found: Option<(usize, String)> = y
-                .root
-                .get("AiGroups")
-                .and_then(Node::as_arr)
-                .and_then(|gs| {
-                    gs.iter().enumerate().find_map(|(gi, ag)| {
-                        let refs: &[Node] = ag.get("References")?.as_arr()?;
-                        refs.iter().find_map(|r| {
-                            (r.get("Reference") == Some(&Node::U64(t.hash)))
-                                .then(|| r.get("Id").and_then(Node::as_str).map(|s| (gi, s.to_string())))
-                                .flatten()
-                        })
-                    })
-                });
-            if let Some((gi, eid)) = found {
-                bound_by_group.entry(gi).or_default().push((i, eid, t));
-                continue;
-            }
-        }
         let eid: String = id_for(MOB_CLASS, &format!("{SEED} {map} {suffix} enemy {i}"), &taken_id);
         taken_id.push(eid.clone());
-        unbound_refs.push(link(&eid, t.hash));
-        let acts: &mut Vec<Node> = ensure_list(&mut y, "Actors")?;
-        let (refs, area_ids): (Vec<Node>, [String; 5]) = make_ring_areas(acts, &raws, &mut taken_h, &mut taken_id, map, suffix, i, t);
-        unbound_refs.extend(refs);
-        unbound_wired.push((Some(eid), area_ids));
+        refs.push(link(&eid, t.hash));
+        let area_ids: [String; 5] = add_areas(y, &raws, taken_h, &mut taken_id, &mut refs, t.pos, &format!("{SEED} {map} {suffix} area {i}"))?;
+        wired.push((Body::New(eid), area_ids));
     }
 
-    let mut placed: usize = 0;
-    if !unbound_wired.is_empty() {
-        let mut a: Ainb = Ainb::parse(base_graph)?;
-        wire_ring_group(&mut a, map, suffix, &unbound_wired)?;
-        let bad: Vec<String> = audit(&a);
-        if !bad.is_empty() {
-            return Err(E::Msg(format!("deadhand darkness: logic graph for {map} {suffix} failed audit: {}", bad.join(", "))));
-        }
-        let (module_path, graph_path): (String, String) = logic_paths(map, suffix);
-        let grp_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} {suffix} group"));
-        let mut grp: Node = Node::Map(Vec::new());
-        grp.set("Hash", Node::U64(grp_h));
-        grp.set("Logic", Node::Str(module_path));
-        grp.set("References", Node::Arr(unbound_refs));
-        let gs: &mut Vec<Node> = ensure_list(&mut y, "AiGroups")?;
-        let pos: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > grp_h)).unwrap_or(gs.len());
-        gs.insert(pos, grp);
-        let graph_bytes: Vec<u8> = a.write()?;
-        upsert_out(outs, Out { path: graph_path, old: 0, new: graph_bytes.len(), z: graph_bytes });
-        placed += unbound_wired.len();
-    }
-
-    for (gi, items) in bound_by_group {
-        let (ag_hash, logic): (u64, String) = {
-            let gs: &[Node] = y.root.get("AiGroups").and_then(Node::as_arr).unwrap_or(&[]);
-            let Some(ag) = gs.get(gi) else {
-                continue;
-            };
-            let Some(h) = hash_of(ag) else {
-                continue;
-            };
-            let Some(l) = ag.get("Logic").and_then(Node::as_str) else {
-                continue;
-            };
-            (h, l.to_string())
-        };
-        let Some(stem) = logic.rsplit('/').next() else {
-            continue;
-        };
-        let src_path: String = format!("Logic/{stem}b");
-        let Some(src_raw) = read_out_or_romfs_opt(rf, outs, &src_path)? else {
-            continue;
-        };
-        let mut a: Ainb = Ainb::parse(&src_raw)?;
-        let mut bound_entries: Vec<(Option<(usize, i16)>, Option<(usize, i16)>, [String; 5])> = Vec::new();
-        let mut added_refs: Vec<Node> = Vec::new();
-        for (i, eid, t) in &items {
-            let Some(owner_el) = (0..a.els.len()).find(|&el| a.prop_str(el, NAME) == Some(eid.as_str())) else {
-                continue;
-            };
-            let Some(dead_plug) = dead_of(&a, owner_el) else {
-                continue;
-            };
-            mark_read(&mut a, owner_el, dead_plug)?;
-            let create_src: Option<(usize, i16)> = owner_create_src(&a, owner_el);
-            let acts: &mut Vec<Node> = ensure_list(&mut y, "Actors")?;
-            let (refs, area_ids): (Vec<Node>, [String; 5]) = make_ring_areas(acts, &raws, &mut taken_h, &mut taken_id, map, suffix, *i, t);
-            added_refs.extend(refs);
-            bound_entries.push((create_src, Some((owner_el, dead_plug)), area_ids));
-        }
-        if bound_entries.is_empty() {
-            continue;
-        }
-        let tag: u32 = m32(format!("{SEED} {path} {ag_hash:016x}").as_bytes(), 0);
-        let b_suffix: String = format!("{suffix}_{tag:08x}");
-        wire_ring_entries(&mut a, map, &b_suffix, &bound_entries)?;
-        let (module_path, graph_path): (String, String) = logic_paths(map, &b_suffix);
-        retitle(&mut a, &format!("Ootrr_DH_Dark_{map}_{b_suffix}.logic.module"));
-        let bad: Vec<String> = audit(&a);
-        if !bad.is_empty() {
-            return Err(E::Msg(format!("deadhand darkness: bound graph {graph_path} failed audit: {}", bad.join(", "))));
-        }
-        let graph_bytes: Vec<u8> = a.write()?;
-        upsert_out(outs, Out { path: graph_path, old: 0, new: graph_bytes.len(), z: graph_bytes });
-        if let Some(gs) = y.root.get_mut("AiGroups").and_then(Node::as_arr_mut)
-            && let Some(ag) = gs.get_mut(gi)
-        {
-            ag.set("Logic", Node::Str(module_path));
-            if let Some(refs) = ag.get_mut("References").and_then(Node::as_arr_mut) {
-                refs.extend(added_refs);
-            }
-        }
-        placed += bound_entries.len();
-    }
-
-    if placed > 0 {
-        let bs: Vec<u8> = y.write()?;
-        upsert_out(
-            outs,
-            Out {
-                path,
-                old: raw.len(),
-                new: bs.len(),
-                z: zs::compress_raw(&bs, Some(dict))?,
-            },
-        );
-    }
-    Ok(placed)
+    let mut a: Ainb = Ainb::parse(base_graph)?;
+    wire_ring_group(&mut a, map, suffix, &wired)?;
+    let (module_path, graph_path): (String, String) = logic_paths(map, suffix);
+    push_graph(outs, &a, graph_path)?;
+    let grp_h: u64 = next_hash(&raws, taken_h, &format!("{SEED} {map} {suffix} group"));
+    let mut grp: Node = Node::Map(Vec::new());
+    grp.set("Hash", Node::U64(grp_h));
+    grp.set("Logic", Node::Str(module_path));
+    grp.set("References", Node::Arr(refs));
+    let gs: &mut Vec<Node> = ensure_list(y, "AiGroups")?;
+    let pos: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > grp_h)).unwrap_or(gs.len());
+    gs.insert(pos, grp);
+    Ok(())
 }
 
-pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, skip_maps: &BS<String>) -> Res<usize> {
+fn wire_banc_side(rf: &mut Romfs, have: Have, base_graph: &[u8], side: Side, free: &[TargetActor], bound: &mut Vec<TargetActor>, outs: &mut Vec<Out>) -> Res<usize> {
+    let mut y: Byml = Byml::parse(side.raw)?;
+    let mut taken_h: Vec<u64> = Vec::new();
+    let mut total: usize = wire_bound(rf, have, &side, &mut y, &mut taken_h, bound, outs)?;
+    if !free.is_empty() {
+        wire_free(base_graph, &side, &mut y, &mut taken_h, free, outs)?;
+        total += free.len();
+    }
+    if total == 0 {
+        return Ok(0);
+    }
+    let bs: Vec<u8> = y.write()?;
+    let z: Vec<u8> = zs::compress_raw(&bs, Some(side.dict))?;
+    upsert_out(outs, Out { path: side.path, old: side.raw.len(), new: bs.len(), z });
+    Ok(total)
+}
+
+pub fn stage(rf: &mut Romfs, have: Have, outs: &mut Vec<Out>) -> Res<usize> {
     let mut maps: BS<String> = BS::new();
     for o in outs.iter() {
-        if let Some(m) = map_name_of_banc(&o.path)
-            && !skip_maps.contains(m)
-        {
+        if let Some(m) = map_name_of_banc(&o.path) {
             maps.insert(m.to_string());
         }
     }
@@ -665,14 +566,14 @@ pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, skip_maps: &BS<String>) -> Res
         return Ok(0);
     }
 
-    let mut per_map: BM<String, (Vec<TargetActor>, Vec<TargetActor>)> = BM::new();
+    let mut per_map: BM<String, [Vec<TargetActor>; 3]> = BM::new();
     for map in &maps {
         let ps: String = map_file(map, "Static");
         let pd: String = map_file(map, "Dynamic");
-        let Some(zs_s) = read_out_or_romfs_opt(rf, outs, &ps)? else {
+        let Some(zs_s) = current_opt(rf, have, outs, &ps)? else {
             continue;
         };
-        let Some(zs_d) = read_out_or_romfs_opt(rf, outs, &pd)? else {
+        let Some(zs_d) = current_opt(rf, have, outs, &pd)? else {
             continue;
         };
         let raw_s: Vec<u8> = rf.zs.decompress(&zs_s)?;
@@ -684,17 +585,18 @@ pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, skip_maps: &BS<String>) -> Res
         collect_bound_hashes(&yd, &mut bound);
         let mut ts: Vec<TargetActor> = Vec::new();
         let mut td: Vec<TargetActor> = Vec::new();
-        collect_targets(&ys, &bound, &mut ts);
-        collect_targets(&yd, &bound, &mut td);
-        if !ts.is_empty() || !td.is_empty() {
-            per_map.insert(map.clone(), (ts, td));
+        let mut held: Vec<TargetActor> = Vec::new();
+        collect_targets(&ys, &bound, &mut ts, &mut held);
+        collect_targets(&yd, &bound, &mut td, &mut held);
+        if !ts.is_empty() || !td.is_empty() || !held.is_empty() {
+            per_map.insert(map.clone(), [ts, td, held]);
         }
     }
     if per_map.is_empty() {
         return Ok(0);
     }
 
-    let pal_zs: Vec<u8> = read_out_or_romfs(rf, outs, PALETTES)?;
+    let pal_zs: Vec<u8> = current(rf, have, outs, PALETTES)?;
     let pal_dict: u32 = dict_id(&pal_zs).unwrap_or(0);
     let pal_raw: Vec<u8> = rf.zs.decompress(&pal_zs)?;
     let mut entries: Vec<Entry> = sarc::parse(&pal_raw)?;
@@ -711,27 +613,29 @@ pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, skip_maps: &BS<String>) -> Res
     let base_graph: Vec<u8> = rf.read(GRAPH)?;
     let mut total_targets: usize = 0;
 
-    for (map, (ts, td)) in &per_map {
+    for (map, [ts, td, held]) in &mut per_map {
         let base_pal: String = pick_base_palette(&orig, map);
-        for (k, spec) in RINGS.iter().enumerate() {
+        for k in 0..RINGS.len() {
             let pname: String = tier_pal_name(map, k);
             let entry_name: String = format!("{PAL_DIR}{pname}{PAL_EXT}");
-            let data: Vec<u8> = build_tier_palette(&orig, &base_pal, spec)?;
+            let data: Vec<u8> = build_tier_palette(&orig, &base_pal, map, k)?;
             entries.retain(|e| e.name != entry_name);
             entries.push(Entry { name: entry_name, data });
         }
 
         let ps: String = map_file(map, "Static");
         let pd: String = map_file(map, "Dynamic");
-        let zs_s: Vec<u8> = read_out_or_romfs(rf, outs, &ps)?;
-        let zs_d: Vec<u8> = read_out_or_romfs(rf, outs, &pd)?;
+        let zs_s: Vec<u8> = current(rf, have, outs, &ps)?;
+        let zs_d: Vec<u8> = current(rf, have, outs, &pd)?;
         let dict_s: u32 = dict_id(&zs_s).unwrap_or(BANC_DICT);
         let dict_d: u32 = dict_id(&zs_d).unwrap_or(BANC_DICT);
         let raw_s: Vec<u8> = rf.zs.decompress(&zs_s)?;
         let raw_d: Vec<u8> = rf.zs.decompress(&zs_d)?;
 
-        total_targets += wire_banc_side(rf, &base_graph, map, "S", ps, dict_s, &raw_s, &raw_d, ts, outs)?;
-        total_targets += wire_banc_side(rf, &base_graph, map, "D", pd, dict_d, &raw_d, &raw_s, td, outs)?;
+        let side_s: Side = Side { map, suffix: "S", path: ps, dict: dict_s, raw: &raw_s, other_raw: &raw_d };
+        let side_d: Side = Side { map, suffix: "D", path: pd, dict: dict_d, raw: &raw_d, other_raw: &raw_s };
+        total_targets += wire_banc_side(rf, have, &base_graph, side_s, ts, held, outs)?;
+        total_targets += wire_banc_side(rf, have, &base_graph, side_d, td, held, outs)?;
     }
 
     entries.sort_by(|a, b| a.name.cmp(&b.name));
@@ -758,6 +662,9 @@ pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, skip_maps: &BS<String>) -> Res
 mod tests {
     use super::*;
     use std::path::PathBuf as PB;
+
+    use crate::enemy_rando::{data as ed, plan::Pick, swap_plando as sp, write as ew};
+    use crate::gerudo_card::multi_of;
 
     fn game() -> Option<Romfs> {
         let p: PB = PB::from(std::env::var("OOTRR_ROMFS").ok()?);
@@ -786,9 +693,9 @@ mod tests {
         };
         let base_graph: Vec<u8> = rf.read(GRAPH).unwrap();
         let mut a: Ainb = Ainb::parse(&base_graph).unwrap();
-        let entries: Vec<(Option<String>, [String; 5])> = vec![
+        let entries: Vec<(Body, [String; 5])> = vec![
             (
-                Some("Enemy_0".to_string()),
+                Body::New("Enemy_0".to_string()),
                 [
                     "Area_0".to_string(),
                     "Area_1".to_string(),
@@ -802,7 +709,229 @@ mod tests {
         let bad: Vec<String> = audit(&a);
         assert!(bad.is_empty(), "audit failed: {bad:?}");
         let bytes: Vec<u8> = a.write().unwrap();
-        assert!(!bytes.is_empty());
+        assert_eq!(check_rings(&Ainb::parse(&bytes).unwrap(), 1), BS::from(["Enemy_0".to_string()]));
+    }
+
+    fn source(a: &Ainb, el: usize, name: &str) -> (usize, String) {
+        let i: crate::ainb::Input = a.input(BOOL, a.find_in(el, BOOL, name).unwrap()).unwrap();
+        assert!(i.src >= 0, "{name} of element {el} is a constant");
+        let src: usize = i.src as usize;
+        let out: String = a.slots(src)[2].iter().filter(|o| o.k == BOOL).nth(i.plug as usize).unwrap().name.to_string();
+        (src, out)
+    }
+
+    fn check_rings(a: &Ainb, n: usize) -> BS<String> {
+        let from: usize = a.els.len() - (0..a.els.len()).rev().position(|i| a.el_name(i) == ENV_HOLD).unwrap();
+        let areas: Vec<usize> = (0..from).rev().filter(|&i| a.el_name(i) == AREA_NODE).take(RINGS.len() * n).collect();
+        assert_eq!(areas.len(), RINGS.len() * n);
+        let mut bodies: BS<String> = BS::new();
+        for i in areas {
+            let (src, out): (usize, String) = source(a, i, DELETE);
+            assert_eq!(out, DEAD);
+            bodies.insert(a.prop_str(src, NAME).unwrap().to_string());
+        }
+        let holds: Vec<usize> = (0..a.els.len()).filter(|&i| a.el_name(i) == ENV_HOLD && a.in_str(i, "EnvPaletteResName").is_some_and(|s| s.contains("OotrrDH_"))).collect();
+        assert_eq!(holds.len(), RINGS.len());
+        for h in holds {
+            let (gate, out): (usize, String) = source(a, h, "BootUp");
+            assert_eq!(out, "True");
+            let any: usize = if a.el_name(gate) == OR { gate } else { multi_of(a, gate)[0].0 as usize };
+            assert_eq!(a.el_name(any), OR);
+            let lives: Vec<(u16, u16)> = multi_of(a, any);
+            assert_eq!(lives.len(), bodies.len());
+            for (live, plug) in lives {
+                assert_eq!((a.el_name(live as usize), plug), (AND, 1));
+                let gated: bool = multi_of(a, live as usize).iter().any(|&(el, p)| {
+                    let id: Option<&str> = a.prop_str(el as usize, NAME);
+                    let outs: &[Slot] = &a.slots(el as usize)[2];
+                    id.is_some_and(|n| bodies.contains(n)) && outs.iter().filter(|o| o.k == BOOL).nth(p as usize).is_some_and(|o| o.name == ALIVE)
+                });
+                assert!(gated, "a ring lights up without reading Logic_Alive");
+            }
+        }
+        bodies
+    }
+
+    #[test]
+    fn bug_ring_areas_stay_on_their_own_floor() {
+        for spec in &RINGS {
+            let a: Node = ring_area([1.0, 50.0, 2.0], spec.radius, 7);
+            let s: Vec<f32> = a.get("Scale").unwrap().as_arr().unwrap().iter().filter_map(node_f32).collect();
+            let at: [f32; 3] = translate_of(&a).unwrap();
+            assert!(s[1] <= 12.0, "ring {} is {} m tall", spec.radius, s[1]);
+            assert_eq!((s[0], s[2]), (spec.radius, spec.radius));
+            assert_eq!(at, [1.0, 50.0 - s[1] / 2.0, 2.0]);
+        }
+    }
+
+    #[test]
+    fn bug_bound_mob_darkness_lifts_with_the_death_its_own_room_graph_reads() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let mut bound: usize = 0;
+        for h in [0x57aa_2b57_6f61_d495_u64, 0x95c6_281c_edf2_6cef] {
+            let p: &ed::Placement = d.placements.iter().find(|p| p.hash == Some(h)).unwrap();
+            let pick: Pick = Pick { id: p.id.clone(), hash: h, map: p.map.clone(), from: p.kind.clone(), to: MOB_CLASS.to_string() };
+            let told: sp::Entry = sp::Entry { map: None, hash: h, kind: MOB_CLASS.to_string(), at: None, yaw: None };
+            let mut outs: Vec<Out> = ew::write_forced(&mut rf, &none, &[pick], &[told]).unwrap().outs;
+            let before: Vec<Out> = outs.clone();
+            assert!(stage(&mut rf, &none, &mut outs).unwrap() >= 1);
+            for o in outs.iter().filter(|o| o.path.starts_with("Banc/") && o.path.ends_with("_Static.bcett.byml.zs")) {
+                let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+                let acts: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
+                if !acts.iter().any(|a| hash_of(a) == Some(h) && a.get("Gyaml").and_then(Node::as_str) == Some(MOB_CLASS)) {
+                    continue;
+                }
+                let was: &Out = before.iter().find(|b| b.path == o.path).unwrap();
+                let wy: Byml = Byml::parse(&rf.zs.decompress(&was.z).unwrap()).unwrap();
+                let count = |y: &Byml| -> usize { y.root.get("AiGroups").unwrap().as_arr().unwrap().len() };
+                assert_eq!(count(&y), count(&wy), "{}: a bound body gets no second controller", o.path);
+                let holding: Vec<(&str, &str)> = y.root.get("AiGroups").unwrap().as_arr().unwrap().iter().filter_map(|g| {
+                    let r: &Node = g.get("References")?.as_arr()?.iter().find(|r| r.get("Reference") == Some(&Node::U64(h)))?;
+                    Some((g.get("Logic")?.as_str()?, r.get("Id")?.as_str()?))
+                }).collect();
+                let (logic, id): (&str, &str) = *holding.iter().find(|x| x.0.contains("Ootrr_DH_Dark_")).unwrap_or_else(|| panic!("{}: {holding:?}", o.path));
+                let path: String = format!("Logic/{}b", logic.rsplit('/').next().unwrap());
+                let a: Ainb = Ainb::parse(&outs.iter().find(|x| x.path == path).unwrap().z).unwrap();
+                assert!(audit(&a).is_empty());
+                assert_eq!(check_rings(&a, 1), BS::from([id.to_string()]));
+                bound += 1;
+            }
+        }
+        assert!(bound >= 2, "{bound} bound mobs seen");
+    }
+
+    fn hold_const(a: &Ainb, el: usize, name: &str) -> u32 {
+        u32::from_le_bytes(a.input(INT, a.find_in(el, INT, name).unwrap()).unwrap().val[..4].try_into().unwrap())
+    }
+
+    fn holds(a: &Ainb, pal: &str) -> Vec<(u32, u32)> {
+        (0..a.els.len())
+            .filter(|&i| a.el_name(i) == ENV_HOLD && a.in_str(i, "EnvPaletteResName").is_some_and(|s| s.contains(pal)))
+            .map(|i| (hold_const(a, i, "Priority"), hold_const(a, i, "ChangeSpeed")))
+            .collect()
+    }
+
+    fn palette_entries(rf: &mut Romfs, outs: &[Out]) -> BM<String, Vec<u8>> {
+        let z: &Out = outs.iter().find(|o| o.path == PALETTES).unwrap();
+        sarc::parse(&rf.zs.decompress(&z.z).unwrap()).unwrap().into_iter().map(|e| (e.name, e.data)).collect()
+    }
+
+    fn lum(b: &Byml, key: &str) -> f32 {
+        b.root.get(key).and_then(node_f32).unwrap_or_else(|| panic!("no {key}"))
+    }
+
+    fn check_palettes(map: &str, es: &BM<String, Vec<u8>>) {
+        let entry = |n: &str| -> Byml { Byml::parse(&es[&dk::palette_entry_path(n)]).unwrap() };
+        let curse: Byml = entry(&dk::palette_name(map, Tier::Super).unwrap());
+        let mut outer: Byml = curse.clone();
+        for (k, spec) in RINGS.iter().enumerate() {
+            let b: Byml = entry(&tier_pal_name(map, k));
+            let rgba: [f32; 4] = ["R", "G", "B", "A"].map(|c| b.root.get("FogColor").unwrap().get(c).and_then(node_f32).unwrap());
+            assert_eq!(rgba, [0.0, 0.0, 0.0, spec.fog_a], "{map} ring {k}");
+            assert!(lum(&b, "FogStart") < lum(&outer, "FogStart") && lum(&b, "FogEnd") < lum(&outer, "FogEnd"), "{map} ring {k}");
+            for key in SUN.iter().chain(&SOFT).chain(&AMBIENT) {
+                if let Some(was) = outer.root.get(key).and_then(node_f32) {
+                    assert!(lum(&b, key) <= was, "{map} ring {k}: {key} is brighter than the ring outside it");
+                }
+            }
+            for key in ["VolumeFogParams1", "VolumeFogParams2"] {
+                assert_eq!(b.root.get(key), curse.root.get(key), "{map} ring {k}: {key}");
+            }
+            outer = b;
+        }
+        assert_eq!((lum(&outer, "FogStart"), lum(&outer, "FogEnd")), (1.0, 5.5));
+        for key in SUN.iter().chain(&SOFT).chain(&AMBIENT) {
+            assert_eq!(lum(&outer, key), 0.0, "{map}: {key} at melee range");
+        }
+    }
+
+    #[test]
+    fn feat_rings_layer_on_the_extra_darkness_dead_hands_and_keep_its_palettes() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        assert_eq!((ENV_PRIORITY, CHANGE_SPEED), (3, 3));
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let (seed, level): (&str, i64) = ("rings", 10);
+        let p: dk::DarknessPlan = dk::plan(seed, level, dk::config().unwrap());
+        let mut notes: Vec<String> = Vec::new();
+        let mut outs: Vec<Out> = dk::stage(&mut rf, &none, seed, level, crate::enemy_souls::Mode::Off, &mut notes).unwrap();
+        let before: Vec<Out> = outs.clone();
+        let want: usize = p.maps.values().filter(|m| m.is_host).map(|m| m.dead_hands as usize).sum();
+        assert!(want > 0);
+        assert_eq!(stage(&mut rf, &none, &mut outs).unwrap(), want);
+
+        let pal_old: BM<String, Vec<u8>> = palette_entries(&mut rf, &before);
+        let pal_new: BM<String, Vec<u8>> = palette_entries(&mut rf, &outs);
+        assert!(pal_old.keys().any(|k| k.contains("OotrrDark_")));
+        for (k, v) in &pal_old {
+            assert_eq!(pal_new.get(k), Some(v), "{k} changed");
+        }
+        let pal_out: &Out = outs.iter().find(|o| o.path == PALETTES).unwrap();
+        assert_eq!(pal_out.old, rf.read_zs(PALETTES).unwrap().len());
+        crate::staging::once("rings", outs.iter().map(|o| o.path.as_str())).unwrap();
+
+        for mp in p.maps.values().filter(|m| m.is_host) {
+            let map: &str = &mp.map;
+            let path: String = map_file(map, "Static");
+            let y: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|o| o.path == path).unwrap().z).unwrap()).unwrap();
+            let bodies: BS<u64> = y.root.get("Actors").unwrap().as_arr().unwrap().iter().filter(|a| a.get("Gyaml").and_then(Node::as_str) == Some(MOB_CLASS)).filter_map(hash_of).collect();
+            assert_eq!(bodies.len(), mp.dead_hands as usize, "{map}");
+            let mut own: Vec<(&str, BS<String>)> = Vec::new();
+            for g in y.root.get("AiGroups").unwrap().as_arr().unwrap() {
+                let ids: BS<String> = g.get("References").and_then(Node::as_arr).unwrap_or(&[]).iter().filter(|r| matches!(r.get("Reference"), Some(Node::U64(h)) if bodies.contains(h))).filter_map(|r| r.get("Id").and_then(Node::as_str)).map(str::to_string).collect();
+                if !ids.is_empty() {
+                    own.push((g.get("Logic").unwrap().as_str().unwrap(), ids));
+                }
+            }
+            assert_eq!(own.len(), 1, "{map}: each Dead Hand keeps one controller");
+            let (logic, ids): &(&str, BS<String>) = &own[0];
+            let graph: String = format!("Logic/{}b", logic.rsplit('/').next().unwrap());
+            let a: Ainb = Ainb::parse(&outs.iter().find(|o| o.path == graph).unwrap().z).unwrap();
+            assert!(audit(&a).is_empty(), "{map}");
+            assert_eq!(&check_rings(&a, bodies.len()), ids, "{map}");
+            for id in ids {
+                let el: usize = body_node(&a, id).unwrap();
+                source(&a, el, CREATE);
+            }
+            let src: String = dk::dynamic::logic_paths(map).1;
+            let was: Ainb = Ainb::parse(&before.iter().find(|o| o.path == src).unwrap().z).unwrap();
+            for i in 0..was.els.len() {
+                assert_eq!(was.el_name(i), a.el_name(i), "{map}: curse element {i}");
+            }
+            let curse: Vec<(u32, u32)> = holds(&a, "OotrrDark_");
+            assert_eq!(curse, holds(&was, "OotrrDark_"), "{map}");
+            assert!(!curse.is_empty() && curse.iter().all(|c| c.0 < ENV_PRIORITY as u32), "{map}: {curse:?}");
+            assert_eq!(holds(&a, "OotrrDH_"), vec![(3, 3); RINGS.len()], "{map}");
+            check_palettes(map, &pal_new);
+        }
+    }
+
+    #[test]
+    fn feat_rings_are_black_without_extra_darkness_on_every_base_palette() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let orig: BM<String, Byml> = sarc::parse(&rf.read_zs(PALETTES).unwrap())
+            .unwrap()
+            .into_iter()
+            .filter(|e| e.name.starts_with(PAL_DIR) && e.name.ends_with(PAL_EXT))
+            .map(|e| (e.name, Byml::parse(&e.data).unwrap()))
+            .collect();
+        for map in ["HyruleField_Child", "DeathMountainTrail_Adult", "Market_Adult", "ShadowTemple", "DekuTree"] {
+            let base: String = pick_base_palette(&orig, map);
+            let b: Byml = Byml::parse(&build_tier_palette(&orig, &base, map, RINGS.len() - 1).unwrap()).unwrap();
+            let fog: [f32; 4] = ["R", "G", "B", "A"].map(|c| b.root.get("FogColor").unwrap().get(c).and_then(node_f32).unwrap());
+            assert_eq!(fog, [0.0, 0.0, 0.0, 1.0], "{map}");
+            assert_eq!((lum(&b, "FogStart"), lum(&b, "FogEnd")), (1.0, 5.5), "{map}");
+            for key in SUN.iter().chain(&SOFT).chain(&AMBIENT) {
+                assert_eq!(lum(&b, key), 0.0, "{map}: {key}");
+            }
+        }
     }
 
     #[test]
@@ -812,32 +941,5 @@ mod tests {
         assert_eq!(outs.len(), 1);
         assert_eq!(outs[0].old, 1000);
         assert_eq!(outs[0].new, 4200);
-    }
-
-    #[test]
-    fn bug_collect_bound_hashes_reads_reference_and_copies_presence() {
-        let pres: Node = Node::Map(vec![("FlagName".to_string(), Node::Str("Ootrr_EnemySoul_DeadHand".to_string()))]);
-        let mut dh: Node = actor(MOB_CLASS, 0x1234, [1.0, 2.0, 3.0], [0.0; 3]);
-        dh.set("Presence", pres.clone());
-        let grp: Node = Node::Map(vec![
-            ("Hash".to_string(), Node::U64(0x9999)),
-            ("References".to_string(), Node::Arr(vec![link("DeadHand_0", 0x1234)])),
-        ]);
-        let y: Byml = Byml {
-            root: Node::Map(vec![
-                ("Actors".to_string(), Node::Arr(vec![dh])),
-                ("AiGroups".to_string(), Node::Arr(vec![grp])),
-            ]),
-            version: 7,
-            big: false,
-        };
-        let mut bound: BS<u64> = BS::new();
-        collect_bound_hashes(&y, &mut bound);
-        assert!(bound.contains(&0x1234));
-        let mut targets: Vec<TargetActor> = Vec::new();
-        collect_targets(&y, &bound, &mut targets);
-        assert_eq!(targets.len(), 1);
-        assert!(targets[0].bound);
-        assert_eq!(targets[0].presence, Some(pres));
     }
 }

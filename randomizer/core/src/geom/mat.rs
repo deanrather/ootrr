@@ -1,4 +1,4 @@
-use ootrr_core::error::{Error, Res};
+use crate::error::{Error, Res};
 
 pub type V3 = [f64; 3];
 pub type M3 = [[f64; 3]; 3];

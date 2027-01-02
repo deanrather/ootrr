@@ -14,6 +14,11 @@ pub const CONTAINER: u16 = 0xFFFF;
 pub const BLEND: u32 = 3;
 pub const ALIGN: usize = 8;
 
+pub const CAMERA_DISTANCE: &str = "カメラとの距離";
+const PLAYER_DISTANCE: &str = "プレイヤーとの距離";
+const CURVE: u32 = 2;
+const CURVE_SIZE: usize = 0x18;
+const POINT_SIZE: usize = 8;
 const AT_SIZE: usize = 0x04;
 const AT_VALUES: usize = 0x0C;
 const AT_PARAMS: usize = 0x10;
@@ -22,6 +27,9 @@ const AT_LOCAL: usize = 0x20;
 const AT_LOCAL_NAMES: usize = 0x28;
 const AT_LOCAL_ENUMS: usize = 0x2C;
 const AT_DIRECT: usize = 0x30;
+const AT_RANDOM: usize = 0x34;
+const AT_CURVES: usize = 0x38;
+const AT_POINTS: usize = 0x3C;
 const AT_USERS_FROM: usize = 0x40;
 const AT_USERS: usize = 0x48;
 const AT_CONDITIONS: usize = 0x50;
@@ -432,6 +440,77 @@ impl Link {
         self.hashes.iter().position(|x| *x == h).map(|i| self.slots[i])
     }
 
+    fn local(&self, name: &str) -> Option<(u32, u64)> {
+        let count: u32 = u32_at(&self.head, AT_LOCAL_NAMES).ok()?;
+        let from: usize = pos_at(&self.head, AT_LOCAL).ok()? - pos_at(&self.head, AT_OVERWRITE).ok()?;
+        (0..count).find_map(|i| {
+            let pos: u64 = u64_at(&self.mid, from + 8 * i as usize).ok()?;
+            (self.name(usize::try_from(pos).ok()?) == Some(name)).then_some((i, pos))
+        })
+    }
+
+    pub fn add_user_property(&mut self, u: usize, name: &str) -> Res<()> {
+        let pos: u64 = self.local(name).ok_or_else(|| bad("elink: there is no such property"))?.1;
+        let user: &User = self.users.get(u).ok_or_else(|| bad("elink: the user is missing"))?;
+        let count: usize = (user.head[1] & 0xFFFF) as usize;
+        let mut at: usize = count;
+        for i in 0..count {
+            let old: &str = self.name(pos_at(&user.pre, 8 * i)?).ok_or_else(|| bad("elink: a user property has no name"))?;
+            if old == name {
+                return Ok(());
+            }
+            if old > name {
+                at = i;
+                break;
+            }
+        }
+        let user: &mut User = &mut self.users[u];
+        user.head[1] += 1;
+        user.pre.splice(8 * at..8 * at, pos.to_le_bytes());
+        Ok(())
+    }
+
+    pub fn add_player_distance_curve(&mut self, points: &[(f32, f32)]) -> Res<u32> {
+        self.add_distance_curve(PLAYER_DISTANCE, points)
+    }
+
+    pub fn add_camera_distance_curve(&mut self, points: &[(f32, f32)]) -> Res<u32> {
+        self.add_distance_curve(CAMERA_DISTANCE, points)
+    }
+
+    fn add_distance_curve(&mut self, property: &str, points: &[(f32, f32)]) -> Res<u32> {
+        if points.len() < 2 || !points.windows(2).all(|w| w[0].0 < w[1].0) {
+            return Err(bad("elink: a curve needs two or more points in rising order"));
+        }
+        let (prop, prop_pos): (u32, u64) = self.local(property).ok_or_else(|| bad("elink: there is no such distance property"))?;
+        let prop: u16 = u16::try_from(prop).map_err(|_| bad("elink: the property index is too large"))?;
+        let from: usize = pos_at(&self.head, AT_LOCAL)? - pos_at(&self.head, AT_OVERWRITE)?;
+        let count = |at: usize| -> Res<usize> { Ok(u32_at(&self.head, at)? as usize) };
+        let refs: usize = count(AT_LOCAL_NAMES)? + count(AT_LOCAL_ENUMS)?;
+        let (curves, pts): (usize, usize) = (count(AT_CURVES)?, count(AT_POINTS)?);
+        let points_at: usize = from + 8 * refs + 4 * count(AT_DIRECT)? + 8 * count(AT_RANDOM)? + CURVE_SIZE * curves;
+        if points_at + POINT_SIZE * pts != self.mid.len() {
+            return Err(bad("elink: the curve points do not end where the users start"));
+        }
+        let full = |_| -> Error { bad("elink: the curve tables are full") };
+        let idx: u16 = u16::try_from(curves).map_err(full)?;
+        let start: u16 = u16::try_from(pts).map_err(full)?;
+        let end: u16 = u16::try_from(pts + points.len()).map_err(full)?;
+        let mut rec: [u8; CURVE_SIZE] = [0; CURVE_SIZE];
+        rec[0..2].copy_from_slice(&start.to_le_bytes());
+        rec[2..4].copy_from_slice(&(end - start).to_le_bytes());
+        rec[8..16].copy_from_slice(&prop_pos.to_le_bytes());
+        rec[0x14..0x16].copy_from_slice(&prop.to_le_bytes());
+        self.mid.splice(points_at..points_at, rec);
+        for (x, y) in points {
+            self.mid.extend_from_slice(&x.to_le_bytes());
+            self.mid.extend_from_slice(&y.to_le_bytes());
+        }
+        self.head[AT_CURVES..AT_CURVES + 4].copy_from_slice(&(u32::from(idx) + 1).to_le_bytes());
+        self.head[AT_POINTS..AT_POINTS + 4].copy_from_slice(&u32::from(end).to_le_bytes());
+        Ok((CURVE << 24) | u32::from(idx))
+    }
+
     pub fn key(&self, u: usize, c: usize) -> Option<&str> {
         let call: &Call = self.users.get(u)?.calls.get(c)?;
         self.name(usize::try_from(call.key_pos()).ok()?)
@@ -558,7 +637,7 @@ impl Link {
         let mid_at: usize = out.len();
         let local: usize = pos_at(&self.head, AT_LOCAL)? - pos_at(&self.head, AT_OVERWRITE)? + mid_at;
         out.extend_from_slice(&self.mid);
-        let before: usize = pos_at(&self.head, AT_USERS_FROM)? - pos_at(&self.head, AT_OVERWRITE)? + mid_at;
+        let before: usize = if u32_at(&self.head, 8)? == VERSION { out.len() } else { pos_at(&self.head, AT_USERS_FROM)? - pos_at(&self.head, AT_OVERWRITE)? + mid_at };
         let mut starts: Vec<usize> = Vec::with_capacity(n);
         for u in &self.users {
             starts.push(out.len());
@@ -670,6 +749,123 @@ mod tests {
     }
 
     #[test]
+    fn feat_a_player_distance_curve_has_the_layout_of_the_game_curve() {
+        let Some(raw) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let was: Link = Link::parse(&raw).unwrap();
+        let mut link: Link = was.clone();
+        for points in [&[][..], &[(1.0, 0.5)], &[(2.0, 0.5), (1.0, 0.0)], &[(1.0, 0.5), (1.0, 0.0)], &[(f32::NAN, 0.5), (1.0, 0.0)]] {
+            assert!(link.add_player_distance_curve(points).is_err(), "{points:?}");
+            assert_eq!(link, was, "a refusal changes nothing");
+        }
+        let tag: u32 = link.add_player_distance_curve(&[(0.98, 0.28), (1.6, 0.0)]).unwrap();
+        let (curves, pts): (usize, usize) = (u32_at(&was.head, AT_CURVES).unwrap() as usize, u32_at(&was.head, AT_POINTS).unwrap() as usize);
+        assert_eq!((tag, curves, pts), (0x0200_00EE, 238, 838));
+        let poe: &Param = was.params.iter().find(|p| p.vals.iter().any(|v| was.text(*v) == Some("Enm_GuidePoe_Wait_00"))).unwrap();
+        assert_eq!(poe.get(23), Some(0x0200_00D5));
+        assert_eq!(poe.get(23).map(|v| v >> 24), Some(tag >> 24));
+        let at: usize = was.mid.len() - POINT_SIZE * pts;
+        let old: usize = at - CURVE_SIZE * (curves - 111);
+        assert_eq!(old, 0x2E38);
+        assert_eq!(link.mid[at + 2..at + CURVE_SIZE], was.mid[old + 2..old + CURVE_SIZE]);
+        assert_eq!(usize::from(u16_at(&link.mid, at).unwrap()), pts);
+        assert_eq!(link.mid[..at], was.mid[..at]);
+        let end: usize = was.mid.len() + CURVE_SIZE;
+        assert_eq!(link.mid[at + CURVE_SIZE..end], was.mid[at..]);
+        let tail: Vec<u8> = [0.98f32, 0.28, 1.6, 0.0].iter().flat_map(|v| v.to_le_bytes()).collect();
+        assert_eq!(link.mid[end..], tail);
+        assert_eq!((u32_at(&link.head, AT_CURVES).unwrap(), u32_at(&link.head, AT_POINTS).unwrap()), (239, 840));
+        let out: Vec<u8> = link.write().unwrap();
+        let back: Link = Link::parse(&out).unwrap();
+        assert_eq!(back.write().unwrap(), out);
+        assert_eq!((&back.mid, &back.params, &back.users, &back.cond, &back.names[..was.names.len()]), (&link.mid, &was.params, &was.users, &was.cond, was.names.as_slice()));
+        assert_eq!(link.add_player_distance_curve(&[(1.0, 1.0), (2.0, 0.0)]).unwrap(), tag + 1);
+    }
+
+    #[test]
+    fn feat_a_camera_distance_curve_is_the_game_curve_byte_for_byte() {
+        let Some(raw) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let was: Link = Link::parse(&raw).unwrap();
+        let mut link: Link = was.clone();
+        let tag: u32 = link.add_camera_distance_curve(&[(10.0, 1.0), (15.0, 0.0)]).unwrap();
+        let (curves, pts): (usize, usize) = (u32_at(&was.head, AT_CURVES).unwrap() as usize, u32_at(&was.head, AT_POINTS).unwrap() as usize);
+        assert_eq!(tag, 0x0200_0000 | curves as u32);
+        let at: usize = was.mid.len() - POINT_SIZE * pts;
+        let old: usize = at - CURVE_SIZE * (curves - 213);
+        assert_eq!(was.name(pos_at(&was.mid, old + 8).unwrap()), Some("カメラとの距離"));
+        assert_eq!(link.mid[at + 2..at + CURVE_SIZE], was.mid[old + 2..old + CURVE_SIZE]);
+        let first: usize = at + POINT_SIZE * usize::from(u16_at(&was.mid, old).unwrap());
+        assert_eq!(link.mid[link.mid.len() - 2 * POINT_SIZE..], was.mid[first..first + 2 * POINT_SIZE]);
+        assert_eq!(usize::from(u16_at(&link.mid, at).unwrap()), pts);
+    }
+
+    fn properties(link: &Link, u: usize) -> Vec<&str> {
+        let user: &User = &link.users[u];
+        (0..(user.head[1] & 0xFFFF) as usize).map(|i| link.name(pos_at(&user.pre, 8 * i).unwrap()).unwrap()).collect()
+    }
+
+    #[test]
+    fn every_game_curve_reads_a_property_its_user_lists() {
+        let Some(raw) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let link: Link = Link::parse(&raw).unwrap();
+        let (curves, pts): (usize, usize) = (u32_at(&link.head, AT_CURVES).unwrap() as usize, u32_at(&link.head, AT_POINTS).unwrap() as usize);
+        let from: usize = link.mid.len() - POINT_SIZE * pts - CURVE_SIZE * curves;
+        let mut seen: usize = 0;
+        for (u, user) in link.users.iter().enumerate() {
+            let listed: Vec<&str> = properties(&link, u);
+            assert!(listed.windows(2).all(|w| w[0] < w[1]), "user {u} keeps its properties sorted");
+            for c in user.calls.iter().filter(|c| c.asset() != CONTAINER) {
+                for v in link.param_at(c.param_pos()).unwrap().vals.iter().filter(|v| **v >> 24 == CURVE) {
+                    let at: usize = from + CURVE_SIZE * (*v & 0xFF_FFFF) as usize;
+                    if u16_at(&link.mid, at + 6).unwrap() == 0 {
+                        assert!(listed.contains(&link.name(pos_at(&link.mid, at + 8).unwrap()).unwrap()), "user {u}");
+                        seen += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(seen, 1195);
+    }
+
+    #[test]
+    fn feat_a_user_property_is_listed_once_in_order_and_changes_one_user() {
+        let Some(raw) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let was: Link = Link::parse(&raw).unwrap();
+        for (name, want) in [("Npc_SkullKid_Child", vec!["カメラとの距離"]), ("Enemy_SkullKid", vec!["カメラとの距離", "水マテリアル", "水没距離", "速度"])] {
+            let mut link: Link = was.clone();
+            let u: usize = link.user(name).unwrap();
+            assert!(link.add_user_property(u, "OotrrMissing").is_err());
+            assert_eq!(link, was, "a refusal changes nothing");
+            link.add_user_property(u, CAMERA_DISTANCE).unwrap();
+            assert_eq!(properties(&link, u), want);
+            let once: Link = link.clone();
+            link.add_user_property(u, CAMERA_DISTANCE).unwrap();
+            assert_eq!(link, once);
+            let out: Vec<u8> = link.write().unwrap();
+            assert_eq!(out.len(), raw.len() + 8);
+            let back: Link = Link::parse(&out).unwrap();
+            assert_eq!(back.write().unwrap(), out);
+            assert_eq!((&back.users[u].calls, &back.users[u].boxes, &back.users[u].triggers), (&was.users[u].calls, &was.users[u].boxes, &was.users[u].triggers));
+            assert!((0..was.users.len()).all(|i| (i == u) != (back.users[i] == was.users[i])));
+        }
+        let mut link: Link = was.clone();
+        let poe: usize = link.user("Npc_GuidePoe_Adult").unwrap();
+        link.add_user_property(poe, CAMERA_DISTANCE).unwrap();
+        assert_eq!(link, was, "a listed property is left alone");
+    }
+
+    #[test]
     fn a_new_call_lands_in_one_user_and_leaves_the_rest_alone() {
         let Some(raw) = game() else {
             eprintln!("skipped: set OOTRR_ROMFS");
@@ -705,5 +901,24 @@ mod tests {
         assert_eq!(&back.params[..was.params.len()], &was.params[..]);
         assert_eq!((back.mid.clone(), back.cond.clone(), back.define.clone()), (was.mid.clone(), was.cond.clone(), was.define.clone()));
         assert_eq!(&back.names[..was.names.len()], &was.names[..]);
+    }
+
+    #[test]
+    fn feat_a_new_curve_moves_the_start_of_the_users_in_the_header() {
+        let Some(raw) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let first = |b: &[u8]| -> usize {
+            let n: usize = u32_at(b, AT_USERS).unwrap() as usize;
+            let offs: usize = (HEAD + 4 * n + 7) & !7;
+            (0..n).map(|i| pos_at(b, offs + 8 * i).unwrap()).min().unwrap()
+        };
+        assert_eq!(pos_at(&raw, AT_USERS_FROM).unwrap(), first(&raw));
+        let mut link: Link = Link::parse(&raw).unwrap();
+        link.add_player_distance_curve(&[(6.0, 0.15), (12.0, 0.0)]).unwrap();
+        let out: Vec<u8> = link.write().unwrap();
+        assert_eq!(first(&out), first(&raw) + CURVE_SIZE + 2 * POINT_SIZE);
+        assert_eq!(pos_at(&out, AT_USERS_FROM).unwrap(), first(&out));
     }
 }

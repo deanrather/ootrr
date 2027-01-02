@@ -214,6 +214,35 @@ pub struct Body {
 }
 
 pub const SLACK: f64 = 1e-6;
+pub const LEASHED: [&str; 2] = ["Enemy_C_DeadHandMob", "Enemy_C_DeadHandSolo"];
+pub const LEASH_GAPS: [&str; 26] = [
+    "077d4ee3179afa48",
+    "0b17d40b8761de3a",
+    "0d91c16e19a8d11e",
+    "0df91796e703e5bb",
+    "1cd62d28e9166e9a",
+    "1d1ad5c1dc838b3d",
+    "32fd5d111bf9bb58",
+    "360790c864932bf5",
+    "38f7717e70bc854d",
+    "5083984192614d1a",
+    "59231b5db30ac98c",
+    "7630f82c1de2b52e",
+    "7a7482371988ca86",
+    "7c24105ef26ff1ba",
+    "7e9ca9e397557518",
+    "82e1f3f2e79cdd94",
+    "8fae14e4a5b5fe48",
+    "a6d7a179cd26ebeb",
+    "b68918270fba1e4a",
+    "b8f919610656d262",
+    "e1d037c9568a3bcc",
+    "e32dd59d9739b363",
+    "e9dd6bcf441a85ca",
+    "f121bc4ce8c79ce3",
+    "f2c5c028fcf25e1e",
+    "f623944b8561d31f",
+];
 const ROUNDED: f64 = 0.01;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1167,8 +1196,17 @@ pub(crate) fn walled(k: &Kind, s: &Spot) -> bool {
     !holds && s.measured.as_ref().is_some_and(|m| m.kind != k.id && m.row.wall && m.row.front.is_none())
 }
 
+pub fn leashed(kind: &str) -> bool {
+    LEASHED.contains(&kind)
+}
+
+pub fn leash_ok(k: &Kind, p: &Placement) -> bool {
+    !(leashed(&k.id) && LEASH_GAPS.contains(&p.id.as_str()))
+}
+
 pub fn fit_why(k: &Kind, s: Option<&Spot>, scale: f64) -> Result<(), W> {
-    why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, k.enters_water, k.movement, s, scale)?;
+    let room: f64 = if leashed(&k.id) { scale.max(1.0) } else { scale };
+    why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, k.enters_water, k.movement, s, room)?;
     if s.is_some_and(|s| walled(k, s)) {
         return Err(W::FitWall);
     }
@@ -1530,6 +1568,27 @@ mod tests {
     }
 
     #[test]
+    fn feat_dead_hand_needs_its_whole_leash_zone_at_every_size_and_no_void() {
+        let d: &Data = data().unwrap();
+        let other: &Kind = d.kind("Enemy_Stalfos").unwrap();
+        let tight: f64 = other.needs.and_then(|n| n.clear_radius).unwrap();
+        assert!(!leashed(&other.id) && fits_at(other, Some(&spot_of(Anchor::Floor, Some(tight * 0.5), Some(9.0), None)), 0.5));
+        for id in LEASHED {
+            let k: &Kind = d.kind(id).unwrap();
+            assert_eq!(k.needs, Some(Space { clear_radius: Some(5.5), headroom: Some(3.0) }), "{id}");
+            let wide: Spot = spot_of(Anchor::Floor, Some(5.5), Some(3.0), None);
+            let narrow: Spot = spot_of(Anchor::Floor, Some(5.4), Some(9.0), None);
+            for scale in [0.5, 0.75, 1.0] {
+                assert_eq!(fit_why(k, Some(&wide), scale), Ok(()), "{id} {scale}");
+                assert_eq!(fit_why(k, Some(&narrow), scale), Err(W::FitWide), "{id} {scale}");
+            }
+            assert_eq!(fit_why(k, Some(&wide), 1.5), Err(W::FitWide), "{id}");
+            assert_eq!(fit_why(k, Some(&Spot { has_voids: Some(true), ..wide.clone() }), 1.0), Err(W::FitVoid), "{id}");
+            assert_eq!(fit_why(k, Some(&Spot { has_voids: Some(false), ..wide }), 1.0), Ok(()), "{id}");
+        }
+    }
+
+    #[test]
     fn every_data_file_loads_and_ids_are_found() {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
@@ -1595,7 +1654,7 @@ mod tests {
         for k in d.placeable() {
             println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| fits(k, p)).count(), open.len());
         }
-        assert_eq!((scoped, misfits.len()), (1091, 16));
+        assert_eq!((scoped, misfits.len()), (1091, 19));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -1663,7 +1722,7 @@ mod tests {
     fn whether_a_kind_enters_voids_is_known_only_where_seen_and_says_where() {
         let d: &Data = data().unwrap();
         let known: Vec<(&str, Option<bool>)> = d.kinds.values().filter(|k| k.enters_voids.is_some()).map(|k| (k.id.as_str(), k.enters_voids)).collect();
-        assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_Leever", Some(true)), ("Enemy_C_LeeverGiant", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_C_TitanTektite", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Spike", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
+        assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_DeadHandMob", Some(true)), ("Enemy_C_DeadHandSolo", Some(true)), ("Enemy_C_Leever", Some(true)), ("Enemy_C_LeeverGiant", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_C_TitanTektite", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Spike", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
         for k in d.kinds.values() {
             assert_eq!(k.enters_voids.is_some(), k.enters_voids_note.as_deref().is_some_and(|n| n.contains("seen") || n.contains("on the user's order")), "{}", k.id);
             if let Some(b) = k.base.as_deref().and_then(|b| d.kind(b)).filter(|b| b.enters_voids.is_some()) {
@@ -2060,7 +2119,11 @@ mod tests {
             let Some(b) = k.base.as_deref().and_then(|b| d.kind(b)) else {
                 continue;
             };
-            let want: u32 = if k.id == "Enemy_C_DeadHandSolo" { 45 } else { b.joint_count };
+            let want: u32 = match k.id.as_str() {
+                "Enemy_C_DeadHandSolo" => 45,
+                "Enemy_C_DeadHandMob" => 153,
+                _ => b.joint_count,
+            };
             assert_eq!(k.joint_count, want, "{}", k.id);
         }
         let e: String = Data::parse(&one_kind("true").replace(r#""joint_count": 0, "#, ""), "[]", "{}").unwrap_err().to_string();

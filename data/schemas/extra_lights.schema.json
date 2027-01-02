@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Extra lights",
+  "description": "Lights Extra Darkness adds to the maps it darkens, keyed by map file name. pos is the ground point in metres and the light hangs y_offset above it. A spot points straight down at lat 0, level at 90 or -90 and straight up at 180, and lon turns it round the vertical. Give exactly one of color_temp (kelvin) and color (red, green, blue from 0 to 1). lat, lon, attenuation_distance, inner_angle and outer_angle are for spots only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "maps"],
+  "properties": {
+    "version": { "const": 1 },
+    "maps": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": { "$ref": "#/$defs/light" }
+      }
+    }
+  },
+  "$defs": {
+    "angle": { "type": "number", "minimum": -180, "maximum": 180 },
+    "cone": { "type": "number", "minimum": 0, "maximum": 90 },
+    "light": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind", "pos", "intensity", "source_radius"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9_]+$" },
+        "kind": { "enum": ["spot", "point"] },
+        "pos": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+        "y_offset": { "type": "number", "minimum": 0 },
+        "lat": { "$ref": "#/$defs/angle" },
+        "lon": { "$ref": "#/$defs/angle" },
+        "intensity": { "type": "number", "exclusiveMinimum": 0 },
+        "source_radius": { "type": "number", "exclusiveMinimum": 0 },
+        "attenuation_distance": { "type": "number", "exclusiveMinimum": 0 },
+        "inner_angle": { "$ref": "#/$defs/cone" },
+        "outer_angle": { "$ref": "#/$defs/cone" },
+        "color_temp": { "type": "number", "minimum": 1000, "maximum": 20000 },
+        "color": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number", "minimum": 0, "maximum": 1 } }
+      },
+      "if": { "properties": { "kind": { "const": "spot" } } },
+      "then": { "required": ["lat", "lon", "attenuation_distance", "outer_angle"] }
+    }
+  }
+}

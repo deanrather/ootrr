@@ -1,7 +1,6 @@
-use ootrr_core::error::{Error, Res};
-
-use crate::bin::{f32_at, i64_at, slice, u16_at, u32_at};
-use crate::mat::V3;
+use crate::error::{Error, Res};
+use crate::geom::bin::{f32_at, i64_at, slice, u16_at, u32_at};
+use crate::geom::mat::{add, by, cross, euler, len, sub, M3, V3};
 
 const HEAD: usize = 0xe0;
 const MODELS: usize = 0x28;
@@ -13,6 +12,8 @@ const BONE: usize = 0x58;
 const TRIANGLES: u32 = 3;
 const MOST: usize = 1 << 22;
 const STILL: f64 = 1e-4;
+const LEVEL: f64 = 0.5;
+const SLACK: f64 = 1e-9;
 
 pub type Tri = [V3; 3];
 
@@ -175,6 +176,35 @@ pub fn sheet(b: &[u8]) -> Res<Sheet> {
     let lo: V3 = [0, 1, 2].map(|k| tris.iter().flatten().map(|p| p[k]).fold(f64::MAX, f64::min));
     let hi: V3 = [0, 1, 2].map(|k| tris.iter().flatten().map(|p| p[k]).fold(f64::MIN, f64::max));
     Ok(Sheet { tris, lo, hi })
+}
+
+pub fn world(at: V3, rotate: V3, scale: V3, s: &Sheet) -> Vec<Tri> {
+    let turn: M3 = euler(rotate);
+    let put = |v: V3| add(by(&turn, [v[0] * scale[0], v[1] * scale[1], v[2] * scale[2]]), at);
+    s.tris
+        .iter()
+        .map(|t| t.map(put))
+        .filter(|t| {
+            let n: V3 = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+            let l: f64 = len(n);
+            l > SLACK && n[1].abs() / l >= LEVEL
+        })
+        .collect()
+}
+
+pub fn height(t: &Tri, x: f64, z: f64) -> Option<f64> {
+    let (a, b, c): (V3, V3, V3) = (t[0], t[1], t[2]);
+    let d: f64 = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
+    if d.abs() < SLACK {
+        return None;
+    }
+    let u: f64 = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / d;
+    let v: f64 = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / d;
+    let e: f64 = 1e-7;
+    if u < -e || v < -e || u + v > 1.0 + e {
+        return None;
+    }
+    Some(a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]))
 }
 
 #[cfg(test)]

@@ -1031,7 +1031,7 @@ mod tests {
                 }
             }
             println!("DEAD HAND {} souls {on}: {hands} hands", p.id);
-            assert_eq!(hands, 4);
+            assert_eq!(hands, 6);
         }
     }
 

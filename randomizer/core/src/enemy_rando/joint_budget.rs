@@ -9,8 +9,15 @@ pub(crate) const JOINT_RADIUS_SQ: f64 = 130.0 * 130.0;
 
 type Pt = ([f64; 3], u32, u32);
 
+#[derive(Debug, Default)]
+pub(crate) struct Reserved {
+    pub(crate) joints: Vec<(String, Age, [f64; 3], u32)>,
+    pub(crate) left: Vec<(String, Age, u32)>,
+}
+
 pub(crate) struct Joints<'a> {
     pts: Tree<(&'a str, u8), Vec<Pt>>,
+    left: Tree<(&'a str, u8), i64>,
 }
 
 pub(crate) fn cost(d: &Data, kind: &str, at: &str) -> Res<u32> {
@@ -24,7 +31,7 @@ impl<'a> Joints<'a> {
 
     pub(crate) fn after(d: &'a Data, picks: &[Pick]) -> Res<Joints<'a>> {
         let to: Map<&str, &str> = picks.iter().map(|k| (k.id.as_str(), k.to.as_str())).collect();
-        let mut out: Joints<'a> = Joints { pts: Tree::new() };
+        let mut out: Joints<'a> = Joints { pts: Tree::new(), left: Tree::new() };
         for (_, p) in present(d) {
             let k: &str = to.get(p.id.as_str()).copied().unwrap_or(p.kind.as_str());
             out.put(p.map.as_str(), p.age, p.pos, cost(d, k, &p.id)?);
@@ -37,6 +44,9 @@ impl<'a> Joints<'a> {
             return true;
         }
         ages(age).iter().all(|g| {
+            if self.left.get(&(map, *g)).is_some_and(|n| i64::from(cost) > *n) {
+                return false;
+            }
             let v: &[Pt] = self.pts.get(&(map, *g)).map_or(&[], |v| v.as_slice());
             let mut s: u32 = cost;
             for &(q, c, t) in v {
@@ -62,6 +72,23 @@ impl<'a> Joints<'a> {
                 }
             }
             v.push((pos, cost, n));
+        }
+    }
+
+    pub(crate) fn reserve(&mut self, r: &'a Reserved) {
+        for (map, age, pos, cost) in &r.joints {
+            self.put(map.as_str(), *age, *pos, *cost);
+        }
+        for (map, age, n) in &r.left {
+            self.left.extend(ages(*age).iter().map(|g| ((map.as_str(), *g), i64::from(*n))));
+        }
+    }
+
+    pub(crate) fn spend(&mut self, map: &'a str, age: Age, cost: i64) {
+        for g in ages(age) {
+            if let Some(n) = self.left.get_mut(&(map, *g)) {
+                *n -= cost;
+            }
         }
     }
 
@@ -108,7 +135,7 @@ mod tests {
     }
 
     fn empty() -> Joints<'static> {
-        Joints { pts: Tree::new() }
+        Joints { pts: Tree::new(), left: Tree::new() }
     }
 
     fn at(x: f64) -> [f64; 3] {
