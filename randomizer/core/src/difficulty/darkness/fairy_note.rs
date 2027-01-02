@@ -60,7 +60,10 @@ fn dim_glows(raw: &[u8]) -> Res<Vec<u8>> {
     }
     songs.retain(|(_, _, p)| p.get(ALPHA).is_none_or(|v| v >> 24 != CURVE));
     if !songs.is_empty() {
-        let fade: u32 = l.add_player_distance_curve(&FADE)?;
+        let fade: u32 = l.add_camera_distance_curve(&FADE)?;
+        for (u, _, _) in &songs {
+            l.add_user_property(*u, elink::CAMERA_DISTANCE)?;
+        }
         set_alpha(&mut l, songs, fade)?;
     }
     l.write()
@@ -128,6 +131,16 @@ mod tests {
             let now: Link = Link::parse(&rf.zs.decompress(&found[0].z).unwrap()).unwrap();
             assert_eq!(&now.params[..was.params.len()], was.params.as_slice());
             let mut undone: Link = now.clone();
+            let camera: u64 = now.find_name("カメラとの距離").unwrap() as u64;
+            for u in &kids {
+                assert!(!was.users[*u].pre.chunks_exact(8).any(|p| p == camera.to_le_bytes()));
+                assert_eq!(now.users[*u].pre[..8], camera.to_le_bytes(), "the song's user lists the distance its curve reads");
+                assert_eq!(now.users[*u].head[1], was.users[*u].head[1] + 1);
+                assert_eq!(now.users[*u].head[12], was.users[*u].head[12] + 8, "the triggers move by the new property");
+                undone.users[*u].pre.drain(..8);
+                undone.users[*u].head[1] -= 1;
+                undone.users[*u].head[12] -= 8;
+            }
             let mut tags: Vec<u32> = Vec::new();
             for (u, effect) in [(note, "Obj_HrlField_Note_00"), (kids[0], "Npc_SkullKid_Wait_Playing_00"), (kids[1], "Npc_SkullKid_Wait_Playing_00")] {
                 let calls: Vec<(usize, Param)> = glow_calls(&now, u, effect);
@@ -148,6 +161,8 @@ mod tests {
             assert_eq!(now.mid.len(), was.mid.len() + 0x18 + 2 * 8);
             let fade: Vec<u8> = [6.0f32, 0.15, 12.0, 0.0].iter().flat_map(|v| v.to_le_bytes()).collect();
             assert_eq!(now.mid[now.mid.len() - 16..], fade);
+            let curve: usize = was.mid.len() - 8 * u32::from_le_bytes(was.head[0x3C..0x40].try_into().unwrap()) as usize;
+            assert_eq!(now.mid[curve + 8..curve + 16], camera.to_le_bytes());
             let count = |l: &Link, at: usize| -> u32 { u32::from_le_bytes(l.head[at..at + 4].try_into().unwrap()) };
             assert_eq!((count(&now, 0x38), count(&now, 0x3C)), (count(&was, 0x38) + 1, count(&was, 0x3C) + 2));
             assert_eq!(tags[1] & 0xFF_FFFF, count(&was, 0x38));

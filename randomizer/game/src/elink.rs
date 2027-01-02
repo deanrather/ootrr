@@ -14,6 +14,7 @@ pub const CONTAINER: u16 = 0xFFFF;
 pub const BLEND: u32 = 3;
 pub const ALIGN: usize = 8;
 
+pub const CAMERA_DISTANCE: &str = "カメラとの距離";
 const PLAYER_DISTANCE: &str = "プレイヤーとの距離";
 const CURVE: u32 = 2;
 const CURVE_SIZE: usize = 0x18;
@@ -448,11 +449,40 @@ impl Link {
         })
     }
 
+    pub fn add_user_property(&mut self, u: usize, name: &str) -> Res<()> {
+        let pos: u64 = self.local(name).ok_or_else(|| bad("elink: there is no such property"))?.1;
+        let user: &User = self.users.get(u).ok_or_else(|| bad("elink: the user is missing"))?;
+        let count: usize = (user.head[1] & 0xFFFF) as usize;
+        let mut at: usize = count;
+        for i in 0..count {
+            let old: &str = self.name(pos_at(&user.pre, 8 * i)?).ok_or_else(|| bad("elink: a user property has no name"))?;
+            if old == name {
+                return Ok(());
+            }
+            if old > name {
+                at = i;
+                break;
+            }
+        }
+        let user: &mut User = &mut self.users[u];
+        user.head[1] += 1;
+        user.pre.splice(8 * at..8 * at, pos.to_le_bytes());
+        Ok(())
+    }
+
     pub fn add_player_distance_curve(&mut self, points: &[(f32, f32)]) -> Res<u32> {
+        self.add_distance_curve(PLAYER_DISTANCE, points)
+    }
+
+    pub fn add_camera_distance_curve(&mut self, points: &[(f32, f32)]) -> Res<u32> {
+        self.add_distance_curve(CAMERA_DISTANCE, points)
+    }
+
+    fn add_distance_curve(&mut self, property: &str, points: &[(f32, f32)]) -> Res<u32> {
         if points.len() < 2 || !points.windows(2).all(|w| w[0].0 < w[1].0) {
             return Err(bad("elink: a curve needs two or more points in rising order"));
         }
-        let (prop, prop_pos): (u32, u64) = self.local(PLAYER_DISTANCE).ok_or_else(|| bad("elink: there is no player distance property"))?;
+        let (prop, prop_pos): (u32, u64) = self.local(property).ok_or_else(|| bad("elink: there is no such distance property"))?;
         let prop: u16 = u16::try_from(prop).map_err(|_| bad("elink: the property index is too large"))?;
         let from: usize = pos_at(&self.head, AT_LOCAL)? - pos_at(&self.head, AT_OVERWRITE)?;
         let count = |at: usize| -> Res<usize> { Ok(u32_at(&self.head, at)? as usize) };
@@ -752,6 +782,87 @@ mod tests {
         assert_eq!(back.write().unwrap(), out);
         assert_eq!((&back.mid, &back.params, &back.users, &back.cond, &back.names[..was.names.len()]), (&link.mid, &was.params, &was.users, &was.cond, was.names.as_slice()));
         assert_eq!(link.add_player_distance_curve(&[(1.0, 1.0), (2.0, 0.0)]).unwrap(), tag + 1);
+    }
+
+    #[test]
+    fn feat_a_camera_distance_curve_is_the_game_curve_byte_for_byte() {
+        let Some(raw) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let was: Link = Link::parse(&raw).unwrap();
+        let mut link: Link = was.clone();
+        let tag: u32 = link.add_camera_distance_curve(&[(10.0, 1.0), (15.0, 0.0)]).unwrap();
+        let (curves, pts): (usize, usize) = (u32_at(&was.head, AT_CURVES).unwrap() as usize, u32_at(&was.head, AT_POINTS).unwrap() as usize);
+        assert_eq!(tag, 0x0200_0000 | curves as u32);
+        let at: usize = was.mid.len() - POINT_SIZE * pts;
+        let old: usize = at - CURVE_SIZE * (curves - 213);
+        assert_eq!(was.name(pos_at(&was.mid, old + 8).unwrap()), Some("カメラとの距離"));
+        assert_eq!(link.mid[at + 2..at + CURVE_SIZE], was.mid[old + 2..old + CURVE_SIZE]);
+        let first: usize = at + POINT_SIZE * usize::from(u16_at(&was.mid, old).unwrap());
+        assert_eq!(link.mid[link.mid.len() - 2 * POINT_SIZE..], was.mid[first..first + 2 * POINT_SIZE]);
+        assert_eq!(usize::from(u16_at(&link.mid, at).unwrap()), pts);
+    }
+
+    fn properties(link: &Link, u: usize) -> Vec<&str> {
+        let user: &User = &link.users[u];
+        (0..(user.head[1] & 0xFFFF) as usize).map(|i| link.name(pos_at(&user.pre, 8 * i).unwrap()).unwrap()).collect()
+    }
+
+    #[test]
+    fn every_game_curve_reads_a_property_its_user_lists() {
+        let Some(raw) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let link: Link = Link::parse(&raw).unwrap();
+        let (curves, pts): (usize, usize) = (u32_at(&link.head, AT_CURVES).unwrap() as usize, u32_at(&link.head, AT_POINTS).unwrap() as usize);
+        let from: usize = link.mid.len() - POINT_SIZE * pts - CURVE_SIZE * curves;
+        let mut seen: usize = 0;
+        for (u, user) in link.users.iter().enumerate() {
+            let listed: Vec<&str> = properties(&link, u);
+            assert!(listed.windows(2).all(|w| w[0] < w[1]), "user {u} keeps its properties sorted");
+            for c in user.calls.iter().filter(|c| c.asset() != CONTAINER) {
+                for v in link.param_at(c.param_pos()).unwrap().vals.iter().filter(|v| **v >> 24 == CURVE) {
+                    let at: usize = from + CURVE_SIZE * (*v & 0xFF_FFFF) as usize;
+                    if u16_at(&link.mid, at + 6).unwrap() == 0 {
+                        assert!(listed.contains(&link.name(pos_at(&link.mid, at + 8).unwrap()).unwrap()), "user {u}");
+                        seen += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(seen, 1195);
+    }
+
+    #[test]
+    fn feat_a_user_property_is_listed_once_in_order_and_changes_one_user() {
+        let Some(raw) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let was: Link = Link::parse(&raw).unwrap();
+        for (name, want) in [("Npc_SkullKid_Child", vec!["カメラとの距離"]), ("Enemy_SkullKid", vec!["カメラとの距離", "水マテリアル", "水没距離", "速度"])] {
+            let mut link: Link = was.clone();
+            let u: usize = link.user(name).unwrap();
+            assert!(link.add_user_property(u, "OotrrMissing").is_err());
+            assert_eq!(link, was, "a refusal changes nothing");
+            link.add_user_property(u, CAMERA_DISTANCE).unwrap();
+            assert_eq!(properties(&link, u), want);
+            let once: Link = link.clone();
+            link.add_user_property(u, CAMERA_DISTANCE).unwrap();
+            assert_eq!(link, once);
+            let out: Vec<u8> = link.write().unwrap();
+            assert_eq!(out.len(), raw.len() + 8);
+            let back: Link = Link::parse(&out).unwrap();
+            assert_eq!(back.write().unwrap(), out);
+            assert_eq!((&back.users[u].calls, &back.users[u].boxes, &back.users[u].triggers), (&was.users[u].calls, &was.users[u].boxes, &was.users[u].triggers));
+            assert!((0..was.users.len()).all(|i| (i == u) != (back.users[i] == was.users[i])));
+        }
+        let mut link: Link = was.clone();
+        let poe: usize = link.user("Npc_GuidePoe_Adult").unwrap();
+        link.add_user_property(poe, CAMERA_DISTANCE).unwrap();
+        assert_eq!(link, was, "a listed property is left alone");
     }
 
     #[test]
