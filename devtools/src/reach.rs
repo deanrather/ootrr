@@ -25,6 +25,7 @@ pub const EYE: f64 = 1.0;
 pub const MOST: usize = 12_000_000;
 pub const MARGIN: f64 = 60.0;
 pub const LAYERS: usize = 8;
+const LANES: [f64; 5] = [0.0, 0.5, -0.5, 1.0, -1.0];
 pub const AROUND: [(i32, i32); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -45,6 +46,7 @@ pub struct Node {
 #[derive(Default)]
 pub struct Reach {
     pub cell: f64,
+    radius: f64,
     cols: Map<(i32, i32), Col>,
     pub seeds: usize,
     pub nodes: usize,
@@ -129,7 +131,10 @@ impl Reach {
         let (bx, bz): (f64, f64) = self.mid(b);
         let hi: f64 = ya.max(yb);
         let top: f64 = hi + WAIST;
-        if !clear(s, [ax, top, az], [bx, top, bz]) || !clear(s, [ax, hi + CHEST, az], [bx, hi + CHEST, bz]) {
+        let far: f64 = (bx - ax).hypot(bz - az);
+        let (sx, sz): (f64, f64) = ((az - bz) / far * self.radius, (bx - ax) / far * self.radius);
+        let open = |k: f64| [top, hi + CHEST].iter().all(|y| clear(s, [ax + k * sx, *y, az + k * sz], [bx + k * sx, *y, bz + k * sz]));
+        if !open(0.0) || self.radius > 0.0 && !LANES.iter().any(|k| open(k - 1.0) && open(k + 1.0)) {
             return false;
         }
         if yb > ya + LAYER && !clear(s, [ax, ya + LAYER, az], [ax, top, az]) {
@@ -140,14 +145,15 @@ impl Reach {
 
     #[cfg(test)]
     pub fn of(s: &Solid, pool: Option<&Pool>, seeds: &[V3], cell: f64) -> Reach {
-        Reach::boxed(s, pool, seeds, &[], cell, f64::MAX)
+        Reach::boxed(s, pool, seeds, &[], cell, f64::MAX, 0.0)
     }
 
-    pub fn boxed(s: &Solid, pool: Option<&Pool>, seeds: &[V3], exits: &[Wall], cell: f64, margin: f64) -> Reach {
+    pub fn boxed(s: &Solid, pool: Option<&Pool>, seeds: &[V3], exits: &[Wall], cell: f64, margin: f64, radius: f64) -> Reach {
         let leaves = |x: f64, y: f32, z: f64| exits.iter().any(|e| e.holds([x, y as f64 + WAIST, z]));
+        let meets = |a: V3, b: V3| exits.iter().any(|e| e.meets(a, b));
         let lo: [f64; 2] = seeds.iter().fold([f64::MAX; 2], |a, p| [a[0].min(p[0]), a[1].min(p[2])]);
         let hi: [f64; 2] = seeds.iter().fold([f64::MIN; 2], |a, p| [a[0].max(p[0]), a[1].max(p[2])]);
-        let mut r: Reach = Reach { cell, ..Reach::default() };
+        let mut r: Reach = Reach { cell, radius, ..Reach::default() };
         let mut q: Queue<((i32, i32), usize)> = Queue::new();
         for p in seeds {
             let k: (i32, i32) = r.key(p[0], p[2]);
@@ -168,6 +174,7 @@ impl Reach {
             }
             let here: Col = r.col(s, pool, k);
             let y: f64 = here.y[i] as f64;
+            let (ax, az): (f64, f64) = r.mid(k);
             if here.swim & (1 << i) != 0 && i > 0 && r.mark(k, i - 1) {
                 q.push_back((k, i - 1));
             }
@@ -181,7 +188,8 @@ impl Reach {
                 let Some(j) = (0..c.n as usize).filter(|j| (c.y[*j] as f64) <= y + UP).max_by(|a, b| c.y[*a].total_cmp(&c.y[*b])) else {
                     continue;
                 };
-                if c.got & (1 << j) != 0 || leaves(mx, c.y[j], mz) || !r.step(s, k, y, n, c.y[j] as f64) {
+                let eye: f64 = y.max(c.y[j] as f64) + WAIST;
+                if c.got & (1 << j) != 0 || leaves(mx, c.y[j], mz) || meets([ax, eye, az], [mx, eye, mz]) || !r.step(s, k, y, n, c.y[j] as f64) {
                     continue;
                 }
                 if r.mark(n, j) {
@@ -342,9 +350,40 @@ mod tests {
         floor(&mut s, 20.0, 0.0, YES);
         let area: Place = Place { actor: "Area".to_string(), at: [5.0, 0.0, 0.0], rotate: [0.0; 3], scale: [1.0, 3.0, 30.0] };
         let exit: Wall = Wall::of(1, &area, &[[-1.0; 3], [1.0; 3]]);
-        let r: Reach = Reach::boxed(&s, None, &[[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]], &[exit], CELL, f64::MAX);
+        let r: Reach = Reach::boxed(&s, None, &[[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]], &[exit], CELL, f64::MAX, 0.0);
         assert_eq!(r.seeds, 1);
         assert!(r.holds(&s, [3.0, 0.0, 0.0]) && !r.holds(&s, [5.0, 0.0, 0.0]) && !r.holds(&s, [9.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn a_diagonal_step_cannot_cut_across_an_exit_box_corner() {
+        let mut s: Solid = Solid::default();
+        quad(&mut s, [[0.1, 0.0, 0.1], [0.1, 0.0, 0.9], [0.9, 0.0, 0.9], [0.9, 0.0, 0.1]], YES, 1);
+        quad(&mut s, [[1.1, 0.0, 1.1], [1.1, 0.0, 1.9], [1.9, 0.0, 1.9], [1.9, 0.0, 1.1]], YES, 1);
+        let area: Place = Place { actor: "Area".to_string(), at: [1.9, 0.0, 0.1], rotate: [0.0; 3], scale: [1.0; 3] };
+        let exit: Wall = Wall::of(1, &area, &[[-1.0; 3], [1.0; 3]]);
+        assert!(!exit.holds([0.5, WAIST, 0.5]) && !exit.holds([1.5, WAIST, 1.5]));
+        let nodes = |exits: &[Wall]| Reach::boxed(&s, None, &[[0.5, 0.0, 0.5]], exits, WIDE_CELL, f64::MAX, 0.0).nodes;
+        assert_eq!((nodes(&[]), nodes(&[exit])), (2, 1));
+    }
+
+    #[test]
+    fn a_gap_narrower_than_links_body_stops_the_flood() {
+        let passes_at = |mid: f32, gap: f32, radius: f64| {
+            let mut s: Solid = Solid::default();
+            floor(&mut s, 20.0, 0.0, YES);
+            for (a, b) in [(-20.0, mid - gap / 2.0), (mid + gap / 2.0, 20.0)] {
+                quad(&mut s, [[5.0, -1.0, a], [5.0, -1.0, b], [5.0, 9.0, b], [5.0, 9.0, a]], YES, 7);
+            }
+            Reach::boxed(&s, None, &[[0.0, 0.0, 0.0]], &[], WIDE_CELL, f64::MAX, radius).holds(&s, [8.5, 0.0, 0.5])
+        };
+        for mid in [0.5, 0.6, 0.35] {
+            assert!(!passes_at(mid, 0.5, 0.35) && !passes_at(mid, 0.3, 0.35) && !passes_at(mid, 0.3, 0.23), "{mid}");
+        }
+        assert!(passes_at(0.5, 0.5, 0.23));
+        for mid in [0.5, 0.75, 0.2] {
+            assert!(passes_at(mid, 0.9, 0.35) && passes_at(mid, 0.9, 0.23), "{mid}");
+        }
     }
 
     #[test]

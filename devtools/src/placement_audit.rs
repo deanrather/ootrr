@@ -18,7 +18,7 @@ use crate::land::Land;
 use crate::library::Library;
 use crate::links::hash;
 use crate::maps::vec3;
-use crate::mat::V3;
+use crate::mat::{M3, V3, euler};
 use crate::opts::Opts;
 use crate::names::Names;
 use crate::no_spawn::{self, Zone};
@@ -29,7 +29,10 @@ use crate::water::{self, Pool};
 const EXIT: &str = "FieldAndDungeonEntranceEventRequestActor";
 const PAST_EXIT: &str = "FieldDungeonEntranceGo";
 const EXIT_SPAN: Span = [[-1.0; 3], [1.0; 3]];
-const EXIT_SEAL: f64 = 1.0;
+const EXIT_AREA: &str = "Area_6674";
+const AREA_SENSOR: f64 = 0.40;
+const LINK_RADIUS_CHILD: f64 = 0.23;
+const LINK_RADIUS_ADULT: f64 = 0.35;
 const SEEDS: [&str; 14] = ["Enemy_", "Obj_TBox", "StartPos", "Obj_Pot", "Door_", "Obj_WarpPoint", "Obj_SignBoard", "Obj_GossipStone", "Obj_LiftRock", "Obj_Crate", "Obj_WoodBox", "Obj_Torch", "Item_", "Obj_Grass"];
 const SEED_PARTS: [&str; 2] = ["Door", "Switch"];
 pub const HANGS: f64 = 0.6;
@@ -88,17 +91,23 @@ fn seeds_of(docs: &[Node]) -> Vec<V3> {
 fn exits_of(docs: &[Node], places: &Places) -> Vec<Wall> {
     let mut out: Vec<Wall> = Vec::new();
     for g in docs.iter().flat_map(|d| d.get("AiGroups").and_then(Node::as_arr).unwrap_or(&[])) {
-        let refs: Vec<(u64, &Place)> = g.get("References").and_then(Node::as_arr).unwrap_or(&[]).iter().filter_map(|r| hash(r.get("Reference"))).filter_map(|h| Some((h, places.get(&h)?))).collect();
-        if !refs.iter().any(|r| r.1.actor == EXIT) {
-            continue;
-        }
-        if let Some((h, p)) = refs.iter().find(|r| r.1.actor == "Area") {
+        let refs: Vec<(&str, u64, &Place)> = g.get("References").and_then(Node::as_arr).unwrap_or(&[]).iter().filter_map(|r| Some((r.get("Path")?.as_str()?, hash(r.get("Reference"))?))).filter_map(|(path, h)| Some((path, h, places.get(&h)?))).collect();
+        for (path, _, _) in refs.iter().filter(|r| r.2.actor == EXIT) {
+            let set: &str = path.rfind('/').map_or("", |i| &path[..=i]);
+            let Some((_, h, p)) = refs.iter().find(|r| r.2.actor == "Area" && r.0.strip_prefix(set) == Some(EXIT_AREA)) else {
+                continue;
+            };
+            let turn: M3 = euler(p.rotate);
             let mut wide: Place = (*p).clone();
-            wide.scale = wide.scale.map(|s| s.abs() + EXIT_SEAL);
-            out.push(Wall::of(*h, &wide, &EXIT_SPAN));
+            wide.scale = [0, 1, 2].map(|i| p.scale[i].abs() + AREA_SENSOR * (1.0 - turn[1][i].powi(2)).max(0.0).sqrt());
+            out.push(if rounded(docs, *h) { Wall::round(*h, &wide) } else { Wall::of(*h, &wide, &EXIT_SPAN) });
         }
     }
     out
+}
+
+fn rounded(docs: &[Node], h: u64) -> bool {
+    docs.iter().flat_map(|d| d.get("Actors").and_then(Node::as_arr).unwrap_or(&[])).filter(|a| hash(a.get("Hash")) == Some(h)).any(|a| a.get("Dynamic").is_some_and(|d| d.get("RigidBodyShapeType").is_some()))
 }
 
 pub fn ground_of(lib: &mut Library, names: &Names, variant: &str) -> Res<Ground> {
@@ -108,7 +117,8 @@ pub fn ground_of(lib: &mut Library, names: &Names, variant: &str) -> Res<Ground>
     let docs: Vec<Node> = KINDS.iter().map(|k| lib.fs.view(&land.open.def.banc_rel(k))).collect::<Res<Vec<Node>>>()?;
     let exits: Vec<Wall> = exits_of(&docs, &land.open.places);
     let cell: f64 = Reach::cell_for(&land.solid);
-    let reach: Reach = Reach::boxed(&land.solid, pool.as_ref(), &seeds_of(&docs), &exits, cell, MARGIN);
+    let radius: f64 = if variant.contains("_Adult") { LINK_RADIUS_ADULT } else { LINK_RADIUS_CHILD };
+    let reach: Reach = Reach::boxed(&land.solid, pool.as_ref(), &seeds_of(&docs), &exits, cell, MARGIN, radius);
     Ok(Ground { land, pool, reach })
 }
 
@@ -654,6 +664,26 @@ mod tests {
         assert!(judged(&site, &crate::settle::line_of("t", "NoSuchMap", Some(0), "adult", "Enemy_Wolfos", &wolf)).codes.contains(&sound::IN_WALL));
         wolf.at = [14.0, 0.0, 3.0];
         assert!(judged(&site, &crate::settle::line_of("t", "NoSuchMap", Some(0), "adult", "Enemy_Wolfos", &wolf)).codes.contains(&sound::NO_FLOOR));
+    }
+
+    #[test]
+    fn bug_an_exit_is_the_area_set_with_its_request_and_no_other_of_the_group() {
+        let table = |v: Vec<(&str, Node)>| Node::Map(v.into_iter().map(|(k, n)| (k.to_string(), n)).collect());
+        let refer = |path: &str, h: u64| table(vec![("Path", Node::Str(path.into())), ("Reference", Node::U64(h))]);
+        let group = |r: Vec<Node>| table(vec![("References", Node::Arr(r))]);
+        let round: Node = table(vec![("Hash", Node::U64(5)), ("Dynamic", table(vec![("RigidBodyShapeType", Node::I32(2))]))]);
+        let arena: Node = group(vec![refer("Area_2e30", 1), refer("Request_7c30", 2)]);
+        let castle: Node = group(vec![refer("Area_a07f", 1), refer("_38f9/Area_6674", 3), refer("_38f9/Request_57cf", 2)]);
+        let twins: Node = group(vec![refer("_a/Area_6674", 4), refer("_b/Area_6674", 5), refer("_a/Request_57cf", 2), refer("_b/Request_57cf", 2)]);
+        let docs: [Node; 1] = [table(vec![("Actors", Node::Arr(vec![round])), ("AiGroups", Node::Arr(vec![arena, castle, twins]))])];
+        let put = |actor: &str, rotate: V3| Place { actor: actor.to_string(), at: [0.0; 3], rotate, scale: [2.0; 3] };
+        let places: Places = [(1, put("Area", [0.0; 3])), (2, put(EXIT, [0.0; 3])), (3, put("Area", [0.0; 3])), (4, put("Area", [0.0, 0.0, std::f64::consts::FRAC_PI_2])), (5, put("Area", [0.0; 3]))].into_iter().collect();
+        let got: Vec<Wall> = exits_of(&docs, &places);
+        assert_eq!(got.iter().map(|w| w.hash).collect::<Vec<u64>>(), [3, 4, 5]);
+        for w in &got[..2] {
+            assert!(w.holds([2.39, 1.99, 2.39]) && !w.holds([2.41, 0.0, 0.0]) && !w.holds([0.0, 2.01, 0.0]));
+        }
+        assert!(got[2].holds([2.35, 1.99, 0.0]) && !got[2].holds([2.0, 0.0, 2.0]));
     }
 
     fn jabu() -> Option<Ground> {

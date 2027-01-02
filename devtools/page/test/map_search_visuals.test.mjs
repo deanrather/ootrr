@@ -413,6 +413,15 @@ test("ActorsStudio and MapActorsPanel render dual names, Owl queries, summary mo
   assert.equal(selected.length, 1);
 });
 
+test("bug: drop-ban and ability areas are drawn at the size their packs give, other areas at twice their scale", () => {
+  const src = read("app.js").match(/const isArea = [^\n]*\nfunction areaBox\(r\) \{[\s\S]*?\n\}/);
+  assert.ok(src, "areaBox must exist in app.js");
+  const box = n => JSON.parse(vm.runInNewContext(src[0] + "\nJSON.stringify(areaBox({ n, sc: [4, 6, 8] }))", { n }));
+  assert.deepEqual(box("ForbiddenCreateDropArea"), [[-2, -3, -4], [2, 3, 4]]);
+  assert.deepEqual(box("AbilityChangeAreaForSceneChange"), [[-2, 0, -4], [2, 6, 4]]);
+  assert.deepEqual(box("Area"), [[-4, -6, -8], [4, 6, 8]]);
+});
+
 test("app.js and index.html expose 2D ortho mode, minimap, elevation actor toggle, opacity, shapes, and overlap selection", () => {
   const app = read("app.js");
   const html = read("index.html");

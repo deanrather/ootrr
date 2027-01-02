@@ -592,10 +592,12 @@ const searchText = r => {
   const names = ootrrNames(r), src = dataRows(r);
   return [r.n, locNameOf(r.n), r.bn, r.in, r.h, r.check, kindLabel(r.kind), r.was && r.was.n, labelOf(r)[0], ...names, ...names.map(placedItem), ...src.flatMap(s => [s.n, s.o])].filter(Boolean).join("\n").toLowerCase();
 };
-const isArea = n => n === "Area" || n.endsWith("Area") || n.startsWith("Area") || n.includes("AirWall");
+const isArea = n => n === "Area" || n.endsWith("Area") || n.startsWith("Area") || n.startsWith("AbilityChangeArea") || n.includes("AirWall");
 function areaBox(r) {
   if (!r || !r.sc || r.sc.length !== 3 || !isArea(r.n)) return null;
   const [sx, sy, sz] = r.sc.map(v => Math.max(0.25, Math.abs(v)));
+  if (r.n === "ForbiddenCreateDropArea") return [[-0.5 * sx, -0.5 * sy, -0.5 * sz], [0.5 * sx, 0.5 * sy, 0.5 * sz]];
+  if (r.n === "AbilityChangeAreaForSceneChange") return [[-0.5 * sx, 0, -0.5 * sz], [0.5 * sx, sy, 0.5 * sz]];
   return [[-sx, -sy, -sz], [sx, sy, sz]];
 }
 function selectedBoxLines(r) {

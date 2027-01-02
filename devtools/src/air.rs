@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap as BM, HashSet as Set};
+use std::f64::consts::TAU;
 
 use ootrr_core::byml::Node;
 use ootrr_core::error::{Error, Res};
@@ -13,6 +14,7 @@ use crate::shape::Tri;
 
 const PLAIN: [&str; 5] = ["Box", "Sphere", "Capsule", "Cylinder", "Polytope"];
 const MOST: f64 = 100_000.0;
+const SIDES: usize = 16;
 const FACES: [[usize; 4]; 6] = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]];
 
 pub const OTHER_BODIES: &str = "bodies a pack makes that the collision file lacks, other than the air walls boxed from their packs (a body on the object layer, one that follows a bone or comes from a mesh with no box): not read";
@@ -276,11 +278,36 @@ impl Wall {
         Wall { hash, actor: p.actor.clone(), tris: faces(&solid(span, p)) }
     }
 
+    pub fn round(hash: u64, p: &Place) -> Wall {
+        let (turn, at): (M3, V3) = frame(p);
+        let edge = |k: usize, y: f64| {
+            let (z, x): (f64, f64) = (TAU * k as f64 / SIDES as f64).sin_cos();
+            add(by(&turn, [x * p.scale[0], y * p.scale[1], z * p.scale[2]]), at).map(|v| v as f32)
+        };
+        let side = |k: usize| [[edge(k, -1.0), edge(k + 1, 1.0), edge(k + 1, -1.0)], [edge(k, -1.0), edge(k, 1.0), edge(k + 1, 1.0)]];
+        let cap = |k: usize| [[edge(0, 1.0), edge(k + 1, 1.0), edge(k, 1.0)], [edge(0, -1.0), edge(k, -1.0), edge(k + 1, -1.0)]];
+        Wall { hash, actor: p.actor.clone(), tris: (0..SIDES).flat_map(side).chain((1..SIDES - 1).flat_map(cap)).collect() }
+    }
+
     pub fn holds(&self, p: V3) -> bool {
-        self.tris.iter().all(|t| {
-            let a: V3 = t[0].map(f64::from);
-            dot(cross(sub(t[1].map(f64::from), a), sub(t[2].map(f64::from), a)), sub(p, a)) <= 0.0
-        })
+        self.meets(p, p)
+    }
+
+    pub fn meets(&self, a: V3, b: V3) -> bool {
+        let (mut lo, mut hi): (f64, f64) = (0.0, 1.0);
+        for t in &self.tris {
+            let [o, u, v]: [V3; 3] = t.map(|c| c.map(f64::from));
+            let n: V3 = cross(sub(u, o), sub(v, o));
+            let (from, go): (f64, f64) = (dot(n, sub(a, o)), dot(n, sub(b, a)));
+            if go == 0.0 && from > 0.0 {
+                return false;
+            } else if go < 0.0 {
+                lo = lo.max(-from / go);
+            } else if go > 0.0 {
+                hi = hi.min(-from / go);
+            }
+        }
+        lo <= hi
     }
 }
 
@@ -414,6 +441,23 @@ mod tests {
             assert!(!w.holds(add(mid, mul(sub(c[0], mid), 1.1))), "{scale:?}");
             assert!(!w.holds(add(mid, [0.0, 50.0, 0.0])), "{scale:?}");
         }
+    }
+
+    #[test]
+    fn a_round_wall_is_a_tube_along_its_own_height_however_it_is_turned() {
+        let up: Wall = Wall::round(1, &put("A", [10.0, 0.0, 0.0], [0.0; 3], [5.0, 2.0, 5.0]));
+        assert!(up.holds([10.0, 1.9, 0.0]) && up.holds([14.8, 0.0, 0.0]) && up.holds([13.3, -1.9, 3.3]));
+        assert!(!up.holds([14.0, 0.0, 4.0]) && !up.holds([10.0, 2.1, 0.0]) && !up.holds([15.1, 0.0, 0.0]));
+        let lies: Wall = Wall::round(1, &put("A", [0.0; 3], [0.0, 0.0, std::f64::consts::FRAC_PI_2], [5.0, 2.0, 5.0]));
+        assert!(lies.holds([1.9, 4.8, 0.0]) && !lies.holds([2.1, 0.0, 0.0]) && !lies.holds([0.0, 4.0, 4.0]));
+    }
+
+    #[test]
+    fn a_line_meets_a_box_it_passes_through_with_both_ends_outside() {
+        let w: Wall = Wall::of(1, &put("A", [0.0; 3], [0.0, 0.4, 0.0], [1.0; 3]), &[[-1.0; 3], [1.0; 3]]);
+        assert!(w.meets([-5.0, 0.0, 0.0], [5.0, 0.0, 0.0]) && w.meets([0.0; 3], [5.0, 0.0, 0.0]));
+        assert!(!w.meets([-5.0, 0.0, 0.0], [-2.0, 0.0, 0.0]) && !w.meets([-5.0, 1.1, 0.0], [5.0, 1.1, 0.0]));
+        assert!(!w.meets([-3.0, 0.0, 0.0], [0.0, 0.0, 3.0]));
     }
 
     #[test]
