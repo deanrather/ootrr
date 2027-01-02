@@ -499,7 +499,8 @@ pub(crate) mod tests {
     fn feat_enhanced_preview_inherits_the_shared_feint_without_local_edits() {
         let Some(g) = game() else { return };
         let d: PB = data("shared-feint");
-        let rec: Json = empty_recipe("Enemy_C_KnuckleWhite", "Enemy_IronKnuckle_White");
+        let mut rec: Json = empty_recipe("Enemy_C_KnuckleWhite", "Enemy_IronKnuckle_White");
+        rec.put("changes", jn::parse(r#"[{"op":"behavior","id":"can_hurt_other_enemies","card":"can_hurt_other_enemies","values":{"enabled":true,"protect_self":true}}]"#).unwrap());
         for (paused, expected) in [(None, false), (Some(&[][..]), true), (None, false)] {
             let (status, result): Out = edit(Some(&g), Some(&d), &rec, paused, false).unwrap();
             assert_eq!(status, 200, "{result}");
@@ -556,6 +557,7 @@ pub(crate) mod tests {
                         "hold",
                         "hold_long",
                         "mode",
+                        "rewind",
                         "slow_rate",
                         "close_within",
                         "close_weight",

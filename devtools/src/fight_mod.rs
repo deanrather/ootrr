@@ -417,7 +417,7 @@ pub(crate) mod tests {
             let mut rf: Rf = Rf::open(&g).unwrap();
             let es: Vec<En> = sr::parse(&rf.zs.decompress(&bytes).unwrap()).unwrap();
             let action: Option<&En> = es.iter().find(|e| e.name.contains("_Ootrr") && e.name.ends_with(".action.root.ainb"));
-            let has_feint: bool = action.is_some_and(|e| ootrr_core::ainb::Ainb::parse(&e.data).ok().is_some_and(|a| a.cmd_root("BasicAttack:Feint").is_some()));
+            let has_feint: bool = action.is_some_and(|e| ootrr_core::ainb::Ainb::parse(&e.data).ok().is_some_and(|a| a.cmd_root("BasicAttack:MidFeint").is_some()));
             assert_eq!(has_feint, enhanced);
         }
         let _ = fs::remove_dir_all(&m);
