@@ -11,7 +11,7 @@ const PREPARE: &str = "ExecuteShooterPrepare";
 const COUNTER: &str = "ExecuteGenericCounter";
 const MOVE_ATTACK: &str = "game__bsa__ActionSeq_MoveToAndAttack";
 const CHILDREN: usize = 2;
-const VARIATIONS: [&str; 4] = ["DelayedPounceShort", "DelayedPounceLong", "DoublePounce", "VenomGlob"];
+const VARIATIONS: [&str; 3] = ["DelayedPounceShort", "DelayedPounceLong", "VenomGlob"];
 
 fn romfs() -> Option<Romfs> {
     let dir: std::path::PathBuf = ootrr_game::test_romfs::path();
@@ -124,18 +124,16 @@ fn feat_gohma_larva_enhanced_graphs_audit_clean_and_reach_every_move() {
 }
 
 #[test]
-fn feat_gohma_larva_ward_covers_single_pounces_but_not_the_chain_or_the_glob() {
+fn feat_gohma_larva_ward_covers_single_pounces_but_not_the_glob() {
     let Some(mut rf) = romfs() else { return };
     let (_, ap): (Vec<Entry>, Applied) = enhanced(&mut rf);
     assert_eq!(ap.wards.len(), 1);
-    assert_eq!((ap.wards[0].user.as_str(), ap.wards[0].scale), (LARVA, 0.55));
+    assert_eq!((ap.wards[0].user.as_str(), ap.wards[0].scale), (LARVA, 1.5));
     let a: Ainb = action_root(&ap);
     let pounces: Vec<usize> = a.find_els(POUNCE);
     assert_eq!(pounces.len(), 1);
     let warded = |variation: &str| -> usize { count(&a, a.cmd_root(&format!("BasicAttack:{variation}")).unwrap(), INVINCIBLE) };
-    assert_eq!(VARIATIONS.map(warded), [1, 1, 0, 0]);
-    let chain: Vec<usize> = kids(&a, a.cmd_root("BasicAttack:DoublePounce").unwrap());
-    assert_eq!(chain.iter().filter(|&&i| i == pounces[0]).count(), 2);
+    assert_eq!(VARIATIONS.map(warded), [1, 1, 0]);
     let glob: usize = a.cmd_root("BasicAttack:VenomGlob").unwrap();
     assert!(!under(&a, glob).contains(&pounces[0]));
 }

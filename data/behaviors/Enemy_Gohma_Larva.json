@@ -20,9 +20,9 @@
       "card": "attack_ward",
       "values": {
         "command": "BasicAttack",
-        "chance": 30,
+        "chance": 35,
         "look": "white_flame",
-        "scale": 0.55,
+        "scale": 1.5,
         "break_sound": "DamageVoice"
       }
     },
@@ -38,21 +38,6 @@
         "hold": 30,
         "hold_long": 48,
         "mode": "sway",
-        "in_action_root": true
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "double_pounce",
-      "card": "attack_chain",
-      "values": {
-        "trigger": "BasicAttack",
-        "variation": "DoublePounce",
-        "chance": 25,
-        "steps": ["BasicAttack", "BasicAttack"],
-        "gap": 8,
-        "recovery": 45,
-        "recover_as": "Wait",
         "in_action_root": true
       }
     },
