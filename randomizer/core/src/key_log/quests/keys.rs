@@ -56,7 +56,7 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
         id: ID.to_string(),
         name: "Keys".to_string(),
         description: "Locked doors guard the passages of Hyrule's dungeons.\nThe Hero must gather keys to press deeper within.".to_string(),
-        heading: Some("Keys across Hyrule's dungeons:".to_string()),
+        heading: Some("Gather keys across Hyrule's dungeons".to_string()),
         intro: true,
         unlock: None,
         done_override: None,
@@ -101,7 +101,7 @@ mod tests {
         let caps: std::collections::BTreeMap<&'static str, u32> = WANT.iter().zip(3..).map(|((_, d, _), n)| (*d, n)).collect();
         let v: Vec<Card> = made(&Plan { caps, ..Plan::default() });
         assert_eq!(v.len(), 9);
-        assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), ("OOTRR_Keys", Kind::Header, "Keys", "Keys across Hyrule's dungeons:"));
+        assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), ("OOTRR_Keys", Kind::Header, "Keys", "Gather keys across Hyrule's dungeons"));
         assert_eq!(v.iter().map(|c| c.intro).collect::<Vec<bool>>(), [true, false, false, false, false, false, false, false, false]);
         assert!(v.iter().all(|c| c.done.is_none() && c.body == "Locked doors guard the passages of Hyrule's dungeons.\nThe Hero must gather keys to press deeper within."));
         for ((c, (name, d, boss)), cap) in v[1..].iter().zip(WANT).zip(3..) {

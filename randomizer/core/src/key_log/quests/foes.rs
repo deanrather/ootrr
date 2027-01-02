@@ -54,7 +54,7 @@ fn land(name: &str, suffixes: &[&str]) -> Res<Objective> {
 
 fn by_region() -> Res<Quest> {
     let lands: Vec<Objective> = LANDS.iter().map(|(n, s)| land(n, s)).collect::<Res<Vec<Objective>>>()?;
-    Ok(quest("Each land lies quiet until the Hero finds the soul\nthat awakens its monsters.", Some("Awaken monsters across each land:"), Vec::new(), lands))
+    Ok(quest("Each land lies quiet until the Hero finds the soul\nthat awakens its monsters.", Some("Recover every land's enemy souls"), Vec::new(), lands))
 }
 
 pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
@@ -115,7 +115,7 @@ mod tests {
         let v: Vec<Card> = made(Mode::Regional);
         assert_eq!(v.len(), 8);
         assert!(v.iter().all(|c| !c.intro && c.tallies.is_empty() && c.body == "Each land lies quiet until the Hero finds the soul\nthat awakens its monsters."));
-        assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), ("OOTRR_Foes", Kind::Header, "Foes", "Awaken monsters across each land:"));
+        assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), ("OOTRR_Foes", Kind::Header, "Foes", "Recover every land's enemy souls"));
         assert!(v[0].lines.is_empty());
         let mut all: Vec<String> = Vec::new();
         for (c, (id, name, souls)) in v[1..].iter().zip(WANT) {

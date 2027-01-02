@@ -54,7 +54,7 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
         id: ID.to_string(),
         name: "Silver Rupees".to_string(),
         description: "Silver Rupees unseal hidden paths across Hyrule.\nGather every Silver Rupee belonging to each challenge.".to_string(),
-        heading: Some("Silver Rupee challenges across Hyrule:".to_string()),
+        heading: Some("Solve every Silver Rupee challenge".to_string()),
         intro: false,
         unlock: None,
         done_override: None,
@@ -124,7 +124,7 @@ mod tests {
         let v: Vec<Card> = made();
         assert_eq!(v.len(), 7);
         assert!(v.iter().all(|c| !c.intro && c.body == "Silver Rupees unseal hidden paths across Hyrule.\nGather every Silver Rupee belonging to each challenge."));
-        assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), (ID, Kind::Header, "Silver Rupees", "Silver Rupee challenges across Hyrule:"));
+        assert_eq!((v[0].id.as_str(), v[0].kind, v[0].title.as_str(), v[0].heading.as_str()), (ID, Kind::Header, "Silver Rupees", "Solve every Silver Rupee challenge"));
         assert!(v[0].lines.is_empty());
         for (c, (id, name, rooms)) in v[1..].iter().zip(WANT) {
             assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str()), (id, Kind::Child, name, name));

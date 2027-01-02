@@ -1,10 +1,15 @@
 use crate::error::{Error as E, Res};
 use crate::flow_extra::cows::{flag_of, LOCS, OTHER};
+use crate::key_log::any_of::AnyOf;
 use crate::key_log::content::Plan;
 use crate::key_log::quest::{Objective, Quest, Task};
 use crate::key_log::tally::{goal_name, tag, Tally};
 
 const ID: &str = "OOTRR_Cows";
+const HAS_OCARINA: &str = "OOTRR_HasOcarina_Exp";
+const OCARINAS: [&str; 2] = ["IsGet.Item_Ocarina_Fairy", "IsGet.Item_Ocarina_Time"];
+const UNLOCK: &str = "OOTRR_Cows_Unlock_Exp";
+const EPONA_SONG: &str = "IsGet.Item_Melody_EponaSong";
 
 fn in_play(p: &Plan) -> Res<Vec<String>> {
     let near: &[&str] = if p.cows { &LOCS } else { &[] };
@@ -26,10 +31,10 @@ pub fn quests(p: &Plan) -> Res<Vec<Quest>> {
         description: "Cows across Hyrule have more than milk to share.".to_string(),
         heading: None,
         intro: false,
-        unlock: None,
+        unlock: Some(UNLOCK.to_string()),
         done_override: None,
         tallies: vec![t],
-        any: Vec::new(),
+        any: vec![AnyOf::new(HAS_OCARINA, &OCARINAS), AnyOf::all(UNLOCK, &[HAS_OCARINA, EPONA_SONG])],
         least: Vec::new(),
         objectives: vec![Objective { id: format!("{ID}_Objective"), name: "Friendly Cows".to_string(), heading: None, tasks: vec![task] }],
     }])
@@ -54,6 +59,8 @@ mod tests {
             let [c] = v.as_slice() else { panic!("{} cards", v.len()) };
             assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str(), c.intro), ("OOTRR_Cows", Kind::Single, "Cows", "Friendly Cows", false));
             assert_eq!(c.body, "Cows across Hyrule have more than milk to share.");
+            assert_eq!(c.unlock.as_deref(), Some("OOTRR_Cows_Unlock_Exp"));
+            assert_eq!(c.any, [AnyOf::new("OOTRR_HasOcarina_Exp", &["IsGet.Item_Ocarina_Fairy", "IsGet.Item_Ocarina_Time"]), AnyOf::all("OOTRR_Cows_Unlock_Exp", &["OOTRR_HasOcarina_Exp", "IsGet.Item_Melody_EponaSong"])]);
             let n: usize = want.len();
             assert_eq!(c.lines, [Line::Shown(format!("Cows: {} of {n}", number_tag("OOTRR_Tally_Cows").unwrap()))]);
             let flags: Vec<String> = want.iter().map(|x| format!("HavePlayedEvent.Dm_StaffCredit_00{x}")).collect();

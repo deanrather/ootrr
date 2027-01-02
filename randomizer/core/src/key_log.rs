@@ -671,14 +671,14 @@ mod tests {
     }
 
     #[test]
-    fn feat_every_quest_at_once_fills_57_rows() {
+    fn feat_every_quest_at_once_fills_56_rows() {
         let v: Vec<Card> = everything();
         let mut n: std::collections::BTreeMap<&str, usize> = Default::default();
         for c in &v {
             let id: &str = c.id.strip_prefix(OURS).unwrap();
             *n.entry(id.split('_').next().unwrap()).or_default() += 1;
         }
-        assert_eq!(v.len(), 57, "{n:?}");
+        assert_eq!(v.len(), 56, "{n:?}");
         assert_eq!(n["Foes"], 8, "{n:?}");
         assert_eq!(["RainbowBridge", "Trading", "Beans", "GreatFairies", "GanonTrials"].map(|q| n[q]), [1; 5], "{n:?}");
     }
@@ -1184,7 +1184,7 @@ mod tests {
     ];
 
     #[test]
-    fn feat_only_nine_quests_hide_and_each_shows_with_its_first_visit_talk_or_find() {
+    fn feat_only_ten_quests_hide_and_each_shows_with_its_first_visit_talk_or_find() {
         use crate::flow_sim::{run::{End, Fin, Mach, Sim}, state::{State, V}};
         let Some(mut rf) = real() else { return };
         let v: Vec<Card> = everything();
@@ -1192,7 +1192,9 @@ mod tests {
         add_flags(&mut y, &v).unwrap();
         check_flags(&y, &v).unwrap();
         let hidden: BS<&str> = v.iter().filter(|c| c.unlock.is_some()).map(|c| c.id.strip_prefix(OURS).unwrap()).collect();
-        assert_eq!(hidden, UNLOCKS.iter().map(|u| u.0).collect::<BS<&str>>());
+        let mut want_hidden: BS<&str> = UNLOCKS.iter().map(|u| u.0).collect();
+        want_hidden.insert("Cows");
+        assert_eq!(hidden, want_hidden);
         let mut sims: Vec<Sim> = counting(&mut rf, &y, &v);
         for (sim, (flow, entry)) in sims.iter_mut().zip([(BOOT_FLOW, UPDATE), (GET_FLOW, GET_CHECK)]) {
             let mut run = |st: State| -> (State, BS<&str>) {
@@ -1211,6 +1213,17 @@ mod tests {
                 let (after, shown): (State, BS<&str>) = run(st);
                 assert_eq!(shown, BS::from([id]), "{name} {entry}");
                 assert_eq!(run(after.clone()).0.v, after.v, "{name} {entry}: a second run changes nothing");
+            }
+            for only in ["IsGet.Item_Melody_EponaSong", "IsGet.Item_Ocarina_Fairy", "IsGet.Item_Ocarina_Time"] {
+                let mut st: State = State::new();
+                st.v.insert(hash_name(only), V::B(true));
+                assert_eq!(run(st).1, BS::new(), "{only} alone must not unlock Cows ({entry})");
+            }
+            for ocarina in ["IsGet.Item_Ocarina_Fairy", "IsGet.Item_Ocarina_Time"] {
+                let mut st: State = State::new();
+                st.v.insert(hash_name("IsGet.Item_Melody_EponaSong"), V::B(true));
+                st.v.insert(hash_name(ocarina), V::B(true));
+                assert_eq!(run(st).1, BS::from(["Cows"]), "{ocarina} + Epona's Song unlocks Cows ({entry})");
             }
         }
     }
@@ -1290,11 +1303,9 @@ mod tests {
         use crate::flow_sim::{db::Db, expr, state::{State, V}};
         const MASKS: &str = "Step_SubEvent_MaskSalesman";
         const SCARECROW: &str = "Step_SubEvent_GetScarecrow";
-        const EPONA: &str = "Step_Get_Epona";
-        const TRUTH: &str = "IsGet.Armor_Child_Mask_Truth";
         let Some(mut rf) = real() else { return };
         let mut y: Byml = rf.read_byml(LIST).unwrap();
-        let ids: [&str; 5] = ["OOTRR_MaskQuest", "OOTRR_BigPoes", "OOTRR_ZoraFrogs", "OOTRR_ScarecrowsSong", "OOTRR_Epona"];
+        let ids: [&str; 4] = ["OOTRR_MaskQuest", "OOTRR_BigPoes", "OOTRR_ZoraFrogs", "OOTRR_ScarecrowsSong"];
         let all: Vec<Card> = cards(&Plan { shuffle_frog_songs: true, ..Plan::default() }).unwrap();
         let v: Vec<Card> = all.into_iter().filter(|c| ids.contains(&c.id.as_str())).collect();
         assert_eq!(v.iter().map(|c| c.id.as_str()).collect::<Vec<&str>>(), ids);
@@ -1314,7 +1325,6 @@ mod tests {
             (MASKS, "SubEvent_MaskSalesman_IsAfter_Step08_Exp", "Complete"),
             (SCARECROW, "SubEvent_GetScarecrow_IsAfter_PlayScarecrowSong_Exp", "IntoTheFuture"),
             (SCARECROW, "SubEvent_GetScarecrow_IsCompleted_Exp", "Complete"),
-            (EPONA, "Get_Epona_IsCompleted_Exp", "Complete"),
         ] {
             let names: Vec<String> = steps(step);
             let from: usize = names.iter().position(|s| s == first).unwrap();
@@ -1325,11 +1335,10 @@ mod tests {
             }
         }
         let done = |st: &State, id: &str| -> bool { is(st, &done_exp(id)) };
-        for (masks, truth, want) in [("Complete", true, true), ("Complete", false, false), ("Step08", true, false)] {
+        for (masks, want) in [("Complete", true), ("Step08", false)] {
             let mut st: State = State::new();
             st.v.insert(hash_name(MASKS), V::E(hash_name(masks)));
-            st.v.insert(hash_name(TRUTH), V::B(truth));
-            assert_eq!(done(&st, ids[0]), want, "{masks} {truth}");
+            assert_eq!(done(&st, ids[0]), want, "{masks}");
         }
         for (points, want) in [(0, false), (900, false), (999, false), (1000, true), (1100, true)] {
             let mut st: State = State::new();
@@ -1342,12 +1351,10 @@ mod tests {
             st.v.extend(songs.iter().map(|f| (hash_name(f), V::B(Some(f) != open))));
             assert_eq!(done(&st, ids[2]), open.is_none(), "{open:?}");
         }
-        for (id, step, last) in [(ids[3], SCARECROW, "IntoTheFuture"), (ids[4], EPONA, "Ready")] {
-            for (s, want) in [(last, false), (DONE, true)] {
-                let mut st: State = State::new();
-                st.v.insert(hash_name(step), V::E(hash_name(s)));
-                assert_eq!(done(&st, id), want, "{id} at {s}");
-            }
+        for (s, want) in [("IntoTheFuture", false), (DONE, true)] {
+            let mut st: State = State::new();
+            st.v.insert(hash_name(SCARECROW), V::E(hash_name(s)));
+            assert_eq!(done(&st, ids[3]), want, "Scarecrow at {s}");
         }
     }
 
@@ -1359,8 +1366,7 @@ mod tests {
         for (p, id) in [
             (Plan { skip_mask_quest: true, ..on.clone() }, "OOTRR_MaskQuest"),
             (Plan { shuffle_frog_songs: false, ..on.clone() }, "OOTRR_ZoraFrogs"),
-            (Plan { free_scarecrow: true, ..on.clone() }, "OOTRR_ScarecrowsSong"),
-            (Plan { skip_epona_race: true, ..on }, "OOTRR_Epona"),
+            (Plan { free_scarecrow: true, ..on }, "OOTRR_ScarecrowsSong"),
         ] {
             let off: Vec<Card> = cards(&p).unwrap();
             let ours: Vec<Card> = all.iter().filter(|c| c.id == id).cloned().collect();
@@ -1384,12 +1390,12 @@ mod tests {
             }
             let g: Generated = generate_data(&d, &s, "side", &GenOpts::default()).unwrap();
             let p: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap();
-            let ids: [&str; 5] = ["OOTRR_MaskQuest", "OOTRR_BigPoes", "OOTRR_ZoraFrogs", "OOTRR_ScarecrowsSong", "OOTRR_Epona"];
+            let ids: [&str; 4] = ["OOTRR_MaskQuest", "OOTRR_BigPoes", "OOTRR_ZoraFrogs", "OOTRR_ScarecrowsSong"];
             log(&d, &g.seed_file, &p).unwrap().cards.into_iter().map(|c| c.id).filter(|id| ids.contains(&id.as_str())).collect()
         };
         assert_eq!(shown(&[]), ["OOTRR_MaskQuest", "OOTRR_BigPoes", "OOTRR_ScarecrowsSong"]);
-        let turned: [(&str, bool); 4] = [("skip_mask_quest", true), ("shuffle_frog_songs", true), ("free_scarecrow", true), ("skip_epona_race", false)];
-        assert_eq!(shown(&turned), ["OOTRR_BigPoes", "OOTRR_ZoraFrogs", "OOTRR_Epona"]);
+        let turned: [(&str, bool); 3] = [("skip_mask_quest", true), ("shuffle_frog_songs", true), ("free_scarecrow", true)];
+        assert_eq!(shown(&turned), ["OOTRR_BigPoes", "OOTRR_ZoraFrogs"]);
     }
 
     #[test]
