@@ -1,4 +1,5 @@
 pub mod clear_sky;
+mod dark_link;
 pub mod dynamic;
 mod fairy_note;
 mod lantern_light;
@@ -887,6 +888,7 @@ pub fn sources() -> Vec<String> {
     out.extend(lantern_light::sources());
     out.extend(fairy_note::sources());
     out.extend(river_picture::sources());
+    out.extend(dark_link::sources());
     out.extend(spotlights::sources());
     out.into_iter().collect()
 }
@@ -1291,6 +1293,7 @@ pub fn stage(
     outs.extend(lantern_light::stage(rf, have)?);
     outs.push(fairy_note::stage(rf, have)?);
     outs.extend(river_picture::stage(rf, have)?);
+    outs.extend(dark_link::stage(rf, have)?);
     let (light_outs, light_count): (Vec<Out>, usize) = spotlights::stage(rf, have, &p)?;
     outs.extend(light_outs);
     notes.push(format!(
