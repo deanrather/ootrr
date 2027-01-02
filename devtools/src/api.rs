@@ -2104,6 +2104,10 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::gates::list(&f, r.param("map"))?)
             }
+            "/api/boulder-paths" => {
+                let map: &str = p("map")?;
+                Answer::json(&self.with(|s| crate::boulder_paths::json(&mut s.lib, map))?)
+            }
             "/api/no-spawn" => {
                 let f: PB = self.no_spawn_file()?;
                 let _g: MutexGuard<()> = lock(&self.placing);

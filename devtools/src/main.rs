@@ -12,6 +12,7 @@ mod audit_facts;
 mod audit_probe;
 mod bin;
 mod body;
+mod boulder_paths;
 mod boxes;
 mod byml_json;
 mod check_actor;

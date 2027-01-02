@@ -16,6 +16,7 @@ function node(tag, props, ...kids) {
     classList: { on: new Set(), toggle(c, v) { if (v) this.on.add(c); else this.on.delete(c); } },
     setAttribute(k, v) { n[k] = v; },
     setPointerCapture() {},
+    blur() {},
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
     addEventListener(t, f) { (heard[t] ||= []).push(f); },
     fire(t, more) { for (const f of heard[t] || []) f({ button: 0, target: n, stopImmediatePropagation() {}, preventDefault() {}, ...more }); },
@@ -27,7 +28,7 @@ function node(tag, props, ...kids) {
   return n;
 }
 
-function load(zones = []) {
+function load(zones = [], paths = []) {
   const srv = { rev: 1, zones: plain(zones), posts: [] };
   const top = Object.fromEntries(["gl", "nsz-btn", "nsz-badge", "nsz-panel"].map(id => [id, node("div", { id })]));
   const find = (n, id) => (n.id === id ? n : (n.children || []).map(c => find(c, id)).find(Boolean));
@@ -38,9 +39,10 @@ function load(zones = []) {
     console, $, el: node, window: win, S: { map: { name: MAP }, t: [0, 0, 0] },
     frame: () => F,
     add: (a, b, k) => a.map((v, i) => v + b[i] * k),
-    project: (_, p) => [(p[0] / (100 - p[1]) + 1) * 400, (1 - p[2] / (100 - p[1])) * 300],
+    project: (_, p) => [(p[0] / (100 - p[1]) + 1) * 400, (1 - p[2] / (100 - p[1])) * 300, 100 - p[1]],
     pickGround: (x, y) => [(x / 400 - 1) * 100, 0, (1 - y / 300) * 100],
     get: async url => {
+      if (url.startsWith("/api/boulder-paths?")) return { paths: url.endsWith(MAP) ? plain(paths) : [] };
       const base = decodeURIComponent(url.split("map=")[1]).replace(/_(Adult|Child)$/, "");
       return { rev: `r${srv.rev}`, zones: plain(srv.zones.filter(z => z.map === base)) };
     },
@@ -150,6 +152,37 @@ test("feat: a map change shows that map's boxes with the panel open or closed", 
   const g = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === "fill" ? () => { fills++; } : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
   t.box.drawNoSpawn({}, g);
   assert.ok(fills >= 6);
+});
+
+test("feat: boulder spheres stand every radius along a path, with one at each end", () => {
+  const { box } = load();
+  const got = plain(box.nszAlong([[0, 0, 0], [3, 0, 0], [3, 4, 0], [3, 4, 2]], 2));
+  assert.deepEqual(got, [[0, 0, 0], [2, 0, 0], [3, 1, 0], [3, 3, 0], [3, 4, 1], [3, 4, 2]]);
+  assert.deepEqual(plain(box.nszAlong([[0, 0, 0], [0, 0, 0], [4, 0, 0]], 2)), [[0, 0, 0], [2, 0, 0], [4, 0, 0]]);
+});
+
+test("feat: boulder paths are counted and drawn at their size until unticked", async () => {
+  const rail = { actor: "RollingRockSpawnActor_X", rail: "1", points: [[0, 0, 0], [0, 0, 4]] };
+  const t = load([], [{ ...rail, radius: 1.875 }, { ...rail, rail: "2", radius: 2.25 }]);
+  t.$("nsz-btn").fire("click");
+  await t.settle();
+  assert.equal(t.$("nsz-paths-count").textContent, "2 boulder paths (r = 1.88 m, 2.25 m)");
+  assert.equal(t.$("nsz-paths").checked, true);
+  const draw = () => {
+    const arcs = [];
+    const g = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === "arc" ? (x, y, r) => { arcs.push(r); } : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
+    t.box.drawNoSpawn(t.box.frame(), g);
+    return arcs;
+  };
+  const arcs = draw();
+  assert.equal(arcs.length, 7);
+  assert.ok(Math.abs(arcs[0] - 1.875 * 3) < 0.01);
+  t.$("nsz-paths").checked = false;
+  t.$("nsz-paths").fire("change");
+  assert.equal(draw().length, 0);
+  t.box.nszOnMapChange("HyruleField_Child");
+  await t.settle();
+  assert.equal(t.$("nsz-paths"), null);
 });
 
 test("feat: the editor's box turns the way the placement check turns it", () => {

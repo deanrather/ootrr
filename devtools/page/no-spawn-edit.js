@@ -4,12 +4,20 @@ const NSZ_AGES = ["adult", "child", "both"];
 const NSZ_HALF = [12, 15, 12];
 const NSZ_EDGE_STEPS = 8;
 const NSZ_FACES = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+const NSZ_RINGS = [[0, 2], [0, 1], [1, 2]].map(([i, j]) => Array.from({ length: 21 }, (_, n) => {
+  const v = [0, 0, 0];
+  v[i] = Math.cos(n * Math.PI / 10);
+  v[j] = Math.sin(n * Math.PI / 10);
+  return v;
+}));
 
 const NSZ = {
   open: false,
   map: "",
   rev: "",
   rows: [],
+  paths: [],
+  showPaths: true,
   sel: "",
   placing: false,
   drag: null,
@@ -81,8 +89,77 @@ function nszTake(j) {
 
 function nszLoad(mapName) {
   NSZ.map = mapName;
+  nszLoadPaths(mapName);
   NSZ.chain = NSZ.chain.then(() => nszFetch(mapName));
   return NSZ.chain;
+}
+
+async function nszLoadPaths(mapName) {
+  let paths = [], why = "";
+  try {
+    paths = (await get("/api/boulder-paths?map=" + encodeURIComponent(mapName))).paths || [];
+  } catch (e) {
+    why = e.message;
+  }
+  if (mapName !== NSZ.map) return;
+  NSZ.paths = paths.map(p => ({ ...p, balls: nszAlong(p.points, p.radius) }));
+  if (why && NSZ.open) nszSay(`Could not load boulder paths: ${why}`, true);
+  nszRender();
+  nszTouch();
+}
+
+function nszAlong(pts, step) {
+  if (!pts.length || !(step > 0)) return [];
+  const out = [pts[0].slice()];
+  let left = step;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    let at = left;
+    for (; at <= len; at += step) out.push(a.map((v, x) => v + (b[x] - v) * at / len));
+    left = at - len;
+  }
+  const end = pts[pts.length - 1], last = out[out.length - 1];
+  if (Math.hypot(end[0] - last[0], end[1] - last[1], end[2] - last[2]) > 1e-6) out.push(end.slice());
+  return out;
+}
+
+function nszDrawBall(F, g, c, r) {
+  const p = project(F, c);
+  if (!p || (!F.ortho && p[2] <= r)) return;
+  const px = r * F.k * F.h / 2 / (F.ortho ? 1 : Math.sqrt(p[2] * p[2] - r * r));
+  if (p[0] + px < 0 || p[0] - px > F.w || p[1] + px < 0 || p[1] - px > F.h) return;
+  g.beginPath();
+  g.arc(p[0], p[1], px, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  for (const ring of NSZ_RINGS) hzDrawPolyline(F, g, ring.map(v => v.map((n, i) => c[i] + n * r)), false);
+}
+
+function nszDrawPaths(F, g) {
+  const k = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
+  g.save();
+  g.fillStyle = "#ffb02014";
+  for (const p of NSZ.paths) {
+    g.strokeStyle = "#ffc24066";
+    g.lineWidth = k;
+    for (const c of p.balls) nszDrawBall(F, g, c, p.radius);
+    g.strokeStyle = "#ffc400";
+    g.lineWidth = 3 * k;
+    hzDrawPolyline(F, g, p.points, false);
+  }
+  g.restore();
+}
+
+function nszPathsRow() {
+  if (!NSZ.paths.length) return [];
+  const sizes = [...new Set(NSZ.paths.map(p => `${p.radius.toFixed(2)} m`))].join(", ");
+  const box = el("input", { type: "checkbox", id: "nsz-paths", checked: NSZ.showPaths });
+  box.addEventListener("change", () => { NSZ.showPaths = box.checked; box.blur(); nszTouch(); });
+  const n = NSZ.paths.length;
+  return [el("div", { className: "row", style: "margin-top:6px" },
+    el("label", {}, box, el("span", { textContent: "Boulder paths" })),
+    el("span", { id: "nsz-paths-count", className: "soft", textContent: `${n} boulder path${n === 1 ? "" : "s"} (r = ${sizes})` }))];
 }
 
 async function nszFetch(mapName) {
@@ -184,6 +261,7 @@ function nszHandles(z) {
 
 function drawNoSpawn(F, g) {
   if (!S.map || S.map.name !== NSZ.map) return;
+  if (NSZ.open && NSZ.showPaths) nszDrawPaths(F, g);
   for (const z of NSZ.rows) nszDrawOne(F, g, z, NSZ.open && z.id === NSZ.sel);
   const z = NSZ.open ? nszSelected() : null;
   if (!z) return;
@@ -341,6 +419,7 @@ function nszRender() {
   panel.replaceChildren(
     el("div", { className: "em-head" }, el("h3", { textContent: `No-Spawn Zones (${NSZ.rows.length})` }), add),
     el("div", { className: "soft", style: "margin-top:6px", textContent: hint }),
+    ...nszPathsRow(),
     list,
     el("div", { id: "nsz-msg" }),
     ...(z ? [nszInspector(z)] : []));
@@ -370,6 +449,7 @@ function nszOnMapChange(name) {
   NSZ.drag = NSZ.down = null;
   NSZ.map = name || "";
   NSZ.rows = [];
+  NSZ.paths = [];
   NSZ.sel = "";
   nszSay("", false);
   nszBadge();
