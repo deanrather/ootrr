@@ -29,6 +29,7 @@ use crate::water::{self, Pool};
 const EXIT: &str = "FieldAndDungeonEntranceEventRequestActor";
 const PAST_EXIT: &str = "FieldDungeonEntranceGo";
 const EXIT_SPAN: Span = [[-1.0; 3], [1.0; 3]];
+const EXIT_SEAL: f64 = 1.0;
 const SEEDS: [&str; 14] = ["Enemy_", "Obj_TBox", "StartPos", "Obj_Pot", "Door_", "Obj_WarpPoint", "Obj_SignBoard", "Obj_GossipStone", "Obj_LiftRock", "Obj_Crate", "Obj_WoodBox", "Obj_Torch", "Item_", "Obj_Grass"];
 const SEED_PARTS: [&str; 2] = ["Door", "Switch"];
 pub const HANGS: f64 = 0.6;
@@ -92,7 +93,9 @@ fn exits_of(docs: &[Node], places: &Places) -> Vec<Wall> {
             continue;
         }
         if let Some((h, p)) = refs.iter().find(|r| r.1.actor == "Area") {
-            out.push(Wall::of(*h, p, &EXIT_SPAN));
+            let mut wide: Place = (*p).clone();
+            wide.scale = wide.scale.map(|s| s.abs() + EXIT_SEAL);
+            out.push(Wall::of(*h, &wide, &EXIT_SPAN));
         }
     }
     out

@@ -1061,4 +1061,20 @@ mod tests {
             assert!(gr.reach.holds(s, inside), "playable spot {inside:?} lost");
         }
     }
+
+    #[test]
+    fn bug_dmc_adult_flood_stays_out_of_the_fire_temple() {
+        let Some(mut g) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let gr: pa::Ground = pa::ground_of(&mut g.lib, &g.names, "DeathMountainCrater_Adult").unwrap();
+        let s: &crate::solid::Solid = &gr.land.solid;
+        for out in [[-2.5, 109.76, -62.5], [3.5, 109.80, -62.5], [-1.5, 114.87, -55.5]] {
+            assert!(!gr.reach.holds(s, out), "Fire Temple leak reached {out:?}");
+        }
+        for inside in [[0.5, 113.0, -30.5], [1.54, 128.1, 48.32], [-17.373, 68.89, 52.575]] {
+            assert!(gr.reach.holds(s, inside), "playable spot {inside:?} lost");
+        }
+    }
 }
