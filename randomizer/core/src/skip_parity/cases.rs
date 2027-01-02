@@ -6,6 +6,7 @@ use crate::dungeon_scenes as ds;
 use crate::error::{Error as E, Res};
 use crate::open_world::zelda;
 use crate::romfs::Romfs;
+use crate::scene_bypass as by;
 use crate::start_defaults::Edit;
 use crate::start_state::{self as ss, Ops};
 use crate::story_skip::{self as sk, SceneGive, SheikCut, SongTrigger};
@@ -30,6 +31,11 @@ const SPIRIT_MET: &Set = &[("Step_SageOfSpirit", "Step05")];
 const SPIRIT_TAKEN: &Set = &[("Step_SageOfSpirit", "Step07")];
 const ESCAPE_READY: &Set = &[("Step_DoorOfTime", "Step03")];
 const DRAW_READY: &Set = &[("Step_DoorOfTime", "Step06")];
+const DOOR_READY: &Set = &[("Step_DoorOfTime", "Step05")];
+const BRIDGE_READY: &Set = &[("Step_Defeat_Ganon", "Step01")];
+const SWALLOW_READY: &Set = &[("Step_Get_StoneOfWater", "Step08"), ("Get_StoneOfWater_Animal_Fish_Blue", "true")];
+const COLOSSUS_READY: &Set = &[("Step_SageOfSpirit", "Step03")];
+const DEKU_READY: &Set = &[("Step_Get_StoneOfForest", "GoInside")];
 
 pub const ARRIVALS: [&Set; 3] = [ICE_READY, FIRE_READY, WATER_READY];
 
@@ -126,7 +132,7 @@ const fn dungeon(name: &'static str, flow: &'static str, patch: Patch, sets: &'s
     Case { name, flow, patch, sets, ops: dungeons }
 }
 
-pub const CASES: [Case; 50] = [
+pub const CASES: [Case; 56] = [
     story("Saria's bridge", sk::BRIDGE_FLOW, |_, _, b| sk::patch_bridge(b)),
     story("Saria's gift", "Dm_Kokiri_0155", |_, _, b| sk::patch_gift(b)),
     story("Field owl", sk::BRIDGE_FLOW, |_, _, b| sk::patch_field_owl(b)),
@@ -186,12 +192,23 @@ pub const CASES: [Case; 50] = [
     story("Impa's send off", zelda::STONES, |_, _, b| zelda::send_off_cut(b)),
     story("Ranch arrival", ARRIVAL_FLOWS[1], area),
     story("Market and Zora's Domain arrivals", ARRIVAL_FLOWS[0], area),
+    Case { name: "Rainbow Bridge", flow: by::BRIDGE.flow, patch: |_, _, b| by::patch(b, &by::BRIDGE), sets: &[BRIDGE_READY], ops: none },
+    Case { name: "Door of Time", flow: by::TIME_DOOR.flow, patch: |_, _, b| by::patch(b, &by::TIME_DOOR), sets: &[DOOR_READY], ops: none },
+    Case { name: "Jabu swallow", flow: by::SWALLOW.flow, patch: |_, _, b| by::patch(b, &by::SWALLOW), sets: &[SWALLOW_READY], ops: none },
+    Case { name: "Jabu intro", flow: ARRIVAL_FLOWS[2], patch: |_, _, b| intro(b, "Dm_InsideJabu_Jabu_0000"), sets: &[SWALLOW_READY], ops: none },
+    Case { name: "Desert Colossus intro", flow: ARRIVAL_FLOWS[0], patch: |_, _, b| intro(b, "Dm_DesertColossus_0000"), sets: &[COLOSSUS_READY], ops: none },
+    Case { name: "Deku Tree intro", flow: ARRIVAL_FLOWS[0], patch: |_, _, b| intro(b, "Dm_Deku_0000"), sets: &[DEKU_READY], ops: none },
 ];
+
+fn intro(b: &mut Bf, scene: &str) -> Res<()> {
+    let c: &ai::Cut = ai::CUTS.iter().find(|c| c.scene == scene).ok_or(E::Format("skip parity: no such area intro"))?;
+    ai::patch(b, c).map(|_| ())
+}
 
 pub const PRESETS: [(&str, fn() -> Ops); 5] =
     [("Deku Tree at new game", sk::deku), ("Story at new game", sk::start), ("Zelda skip at new game", letter), ("Open fountain", ss::fountain), ("Dungeon scenes at new game", dungeons)];
 
-pub const ARRIVAL_FLOWS: [&str; 2] = ["Dm_SY_BancChangeArrive", "Entry_LonLonRanch"];
+pub const ARRIVAL_FLOWS: [&str; 3] = ai::FLOWS;
 
 pub fn cut_arrivals(flow: &str, b: &mut Bf) -> Res<()> {
     ai::patch_flow(b, flow, true)

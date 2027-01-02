@@ -193,6 +193,18 @@ fn feat_a_newly_dropped_flag_is_caught() {
 }
 
 #[test]
+fn feat_burning_kakariko_also_writes_the_flag_only_the_village_logic_sets() {
+    let Some(root) = real() else { return };
+    let mut w: World = World::open(&root).unwrap();
+    let c: &Case = CASES.iter().find(|c| c.name == "Burning Kakariko").unwrap();
+    assert!(one(&mut w, c, &mut Found::default()).unwrap() > 0);
+    let at: Root = (c.flow.to_string(), "KakarikoVillage_Arrive".to_string());
+    let want: writes::Write = (crate::story_skip::BURN_QUIET.to_string(), "true".to_string());
+    assert!(!writes::reach(&mut w.old, std::slice::from_ref(&at)).unwrap().contains(&want));
+    assert!(writes::reach(&mut w.new, &[at]).unwrap().contains(&want));
+}
+
+#[test]
 fn feat_every_cutscene_skip_keeps_every_saved_write_of_the_game() {
     let Some(f) = sweep() else { return };
     let v: Verdict = judge(&lost(f), rows());

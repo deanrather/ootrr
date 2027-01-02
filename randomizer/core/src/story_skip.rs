@@ -28,7 +28,7 @@ use crate::staging::Out;
 use crate::start_state::Ops;
 
 pub const NOTE_DEKU: &str = "The Deku Tree is met at new game: its mouth is open, the Deku Tree quest is complete and the Forest Stone quest is where Link's first arrival inside the tree leaves it, so the meeting, the arrival scene and Navi's dungeon lesson are skipped.";
-pub const NOTE: &str = "Story cutscenes are skipped. Saria's bridge scenes are cut: crossing the bridge gives the check's item with a plain item get window. The Temple of Time's first entry and altar scenes are marked as played. The first Master Sword draw gives the sword and the item of Rauru's check and then plays the short scene of a later draw, without the sword pull, Ganondorf, Rauru or Sheik scenes. Zelda's escape at the drawbridge is cut, so the Ocarina of Time waits in the moat right away. The Light Arrows scene only plays the short scene that hands over its check, and it no longer takes out the Master Sword, so Link keeps his equipment. The owls that stop Link (Hyrule Field, Zora's River, the Lost Woods) are cut and marked as met; the Death Mountain and Lake Hylia owls still offer their flights when spoken to. The Royal Family's Tomb opening cutscene in the Graveyard is cut: playing Zelda's Lullaby breaks the gravestone and opens the tomb straight away. The burning village and Sheik's flashback before the Nocturne are cut: the village loads the way the game does, without either scene, into the Nocturne scene, and the scene no longer takes out the Master Sword. Sheik's song scenes go straight to the song: the talk and the three ocarina lessons before it and the talk after it are cut, and the song check is given as usual.";
+pub const NOTE: &str = "Story cutscenes are skipped. Saria's bridge scenes are cut: crossing the bridge gives the check's item with a plain item get window. The Temple of Time's first entry and altar scenes are marked as played. The first Master Sword draw gives the sword and the item of Rauru's check and then plays the short scene of a later draw, without the sword pull, Ganondorf, Rauru or Sheik scenes. Zelda's escape at the drawbridge is cut, so the Ocarina of Time waits in the moat right away. The Light Arrows scene only plays the short scene that hands over its check, and it no longer takes out the Master Sword, so Link keeps his equipment. The owls that stop Link (Hyrule Field, Zora's River, the Lost Woods) are cut and marked as met; the Death Mountain and Lake Hylia owls still offer their flights when spoken to. The Royal Family's Tomb opening cutscene in the Graveyard is cut: playing Zelda's Lullaby breaks the gravestone and opens the tomb straight away. The burning village, Sheik's flashback and the Nocturne scene are cut: Link gets the check's item where he enters the village, with no further loading. Sheik's song scenes go straight to the song: the talk and the three ocarina lessons before it and the talk after it are cut, and the song check is given as usual. The scenes of the Rainbow Bridge appearing, the Door of Time opening and Lord Jabu-Jabu swallowing Link are cut: each one goes straight to what happens after it.";
 
 const DATA_ACTOR: &str = "GameDataActor";
 const CHALLENGE_ACTOR: &str = "ChallengeSystemActor";
@@ -834,7 +834,7 @@ const ARROWS_UNEQUIP: (&str, &str) = ("Event179", "Player_Event.EventPlayerUnequ
 const ARROWS_FADE_IN: (&str, &str) = ("Event97", "UISystemActor.EventEventFadeIn");
 const ARROWS_DONE: (&str, &str) = ("Event10", "ChallengeSystemActor.EventExecuteProgressChallengeStep");
 
-fn find_action(f: &Flow, (name, want): (&str, &str)) -> Res<usize> {
+pub(crate) fn find_action(f: &Flow, (name, want): (&str, &str)) -> Res<usize> {
     let i: usize = find(f, name)?;
     if action(f, i).as_deref() != Some(want) {
         return Err(Error::Msg(format!("story skip: {name} in {} is not {want}, the game files differ", f.name)));
@@ -844,7 +844,7 @@ fn find_action(f: &Flow, (name, want): (&str, &str)) -> Res<usize> {
 
 /// Turns the transition `name` (checked to play `scene`) into a write of the scene's played flag,
 /// keeping its next unless `to` is given.
-fn transition_to_flag(f: &mut Flow, prefix: &str, name: &str, scene: &str, to: Option<u16>) -> Res<usize> {
+pub(crate) fn transition_to_flag(f: &mut Flow, prefix: &str, name: &str, scene: &str, to: Option<u16>) -> Res<usize> {
     let i: usize = find_action(f, (name, "EventSystemActor.EventTransition"))?;
     if text(&f.events[i], "EventName") != Some(scene) {
         return Err(Error::Msg(format!("story skip: {name} in {} does not play {scene}, the game files differ", f.name)));
@@ -1605,7 +1605,7 @@ const SONG_PREFIX: &str = "OOTRRSong";
 pub const BOOT_LESSONS: [(&str, &str); 1] = [("Sheik in Kakariko", "Event329")];
 const LOADING_WAIT: (&str, &str) = ("UISystemActor", "EventWaitCloseLoadingFade");
 
-fn fade_in(f: &mut Flow) -> Res<Kind> {
+pub(crate) fn fade_in(f: &mut Flow) -> Res<Kind> {
     let (a, x): (u16, u16) = crate::dungeon_credit::action_slot(f, FADE_IN.0, FADE_IN.1)?;
     Ok(Kind::Action {
         next: NONE,
@@ -1641,7 +1641,7 @@ fn give_before(f: &mut Flow, ev: &str, prefix: &str, gives: &[SceneGive]) -> Res
     Ok(())
 }
 
-fn loading_wait(f: &mut Flow) -> Res<Kind> {
+pub(crate) fn loading_wait(f: &mut Flow) -> Res<Kind> {
     let (a, x): (u16, u16) = crate::dungeon_credit::action_slot(f, LOADING_WAIT.0, LOADING_WAIT.1)?;
     Ok(Kind::Action { next: NONE, actor: a, act: x, params: Some(Cont { items: vec![("IsWaitEnd".to_string(), Val::Bool(1))] }) })
 }
@@ -1703,8 +1703,7 @@ pub fn patch_song_trigger(b: &mut Bf, t: &SongTrigger, writes: &[Write], gives: 
         let entries: Vec<String> = entries_reaching(f, i);
         let names: Vec<&str> = entries.iter().map(|s| s.as_str()).collect();
         let mut then: u16 = next;
-        let boot: Option<&str> = BOOT_LESSONS.iter().find(|b| b.0 == t.loc).map(|b| b.1);
-        match boot {
+        match BOOT_LESSONS.iter().find(|b| b.0 == t.loc).map(|b| b.1) {
             None => {
                 for (k, g) in gives.iter().enumerate().rev() {
                     then = item_get(f, &format!("{SONG_PREFIX}{}_{i}_{k}", t.give), g, then, &names)?;
@@ -1713,10 +1712,6 @@ pub fn patch_song_trigger(b: &mut Bf, t: &SongTrigger, writes: &[Write], gives: 
             Some(ev) => give_before(f, ev, &format!("{SONG_PREFIX}{}_{i}", t.give), gives)?,
         }
         let mut kinds: Vec<Kind> = Vec::new();
-        if boot.is_some() {
-            kinds.push(loading_wait(f)?);
-            kinds.push(fade_in(f)?);
-        }
         if let Some(m) = given_mark(t.loc) {
             kinds.push(set_bool(f, m, true)?);
         }
@@ -2395,27 +2390,18 @@ pub fn stage_sheik(rf: &mut Romfs, have: Have, village: Village) -> Res<Vec<Out>
 
 // ---------------------------------------------------------------- burning kakariko
 
-/// Dm_SY_BancChangeArrive entry KakarikoVillage_Arrive (adult Kakariko before the Shadow Temple):
-/// preloads KakarikoVillage_Adult, sets KakarikoVillage_Burning_Start, forces the Master Sword out
-/// (Event37), mutes the world sounds (Event498), plays the timeline Dm_Kakariko_0030 (the village
-/// burns), then changes to KakarikoVillage_Adult booting KakarikoVillage_FlashbackScenes, whose only
-/// job is the timeline Dm_Kakariko_0040 (Sheik's flashback) and a change to
-/// KakarikoVillage_Adult_Alternative booting KakarikoVillage_MelodyGet_Shadow (the Nocturne scene
-/// and the Shadow quest writes). The arrival itself already runs in KakarikoVillage_Adult_Alternative
-/// (the exit from Hyrule Field loads it once Sequence_IsAlternative_KakarikoAdult holds), so both
-/// banc changes are kept: a change to the banc Link is already in never finishes, and Link froze at
-/// the entrance. The cut: the sword request becomes the 0030 flag, the mute is skipped, the 0030
-/// transition becomes the 0040 flag, and the flashback's own transition becomes the 0040 flag too.
+const BURN_MUSIC: (&str, &str) = ("Event130", "SoundSystemActor.EventTriggerStopInGameBgm");
+const BURN_PRELOAD: (&str, &str) = ("Event327", "GameSystemActor.EventTriggerBancRequestBeforehandLoad");
 const BURN_SWORD: (&str, &str) = ("Event37", "Player_Event.EventTriggerEquipmentUserRequestCreateStaticEquipment");
 const BURN_LOG: (&str, &str) = ("Event484", "UISystemActor.EventTriggerSetIsNotClearMessageLog");
-const BURN_SCENE: (&str, &str) = ("Event70", "Dm_Kakariko_0030");
-const BURN_PRELOAD: (&str, &str) = ("Event327", "GameSystemActor.EventTriggerBancRequestBeforehandLoad");
+const BURN_UNEQUIP: (&str, &str) = ("Event496", "Player_Event.EventPlayerUnequip");
 const BURN_CHANGE: (&str, &str) = ("Event329", "GameSystemActor.EventReserveBancChange");
-const BURN_FLASHBACK: (&str, &str) = ("Event50", "Dm_Kakariko_0040");
 const BURN_FLASHBACK_CHANGE: (&str, &str) = ("Event379", "GameSystemActor.EventReserveBancChange");
-const BURN_ARRIVE_BANC: &str = "KakarikoVillage_Adult_Alternative";
+const BURN_ARRIVE: &str = "KakarikoVillage_Arrive";
 const BURN_FLASHBACK_BOOT: &str = "KakarikoVillage_FlashbackScenes";
 const BURN_BOOT: &str = "KakarikoVillage_MelodyGet_Shadow";
+pub const BURN_QUIET: &str = "KakarikoVillage_NoAttention_Npc_Hylia_005";
+const BURN_FLAGS: [((&str, &str), &str); 3] = [(BURN_PRELOAD, "HavePlayedEvent.Dm_Kakariko_0030"), (BURN_SWORD, "HavePlayedEvent.Dm_Kakariko_0040"), (BURN_LOG, BURN_QUIET)];
 pub const BURN_PREFIX: &str = "OOTRRBurn";
 
 pub fn patch_burning(b: &mut Bf) -> Res<()> {
@@ -2424,36 +2410,39 @@ pub fn patch_burning(b: &mut Bf) -> Res<()> {
     if !f.entries.iter().any(|e| e.name == BURN_BOOT) {
         return Err(Error::Format("story skip: the Nocturne boot entry is missing, the game files differ"));
     }
-    let sword: usize = find_action(f, BURN_SWORD)?;
-    let log: usize = find_action(f, BURN_LOG)?;
-    find_action(f, BURN_PRELOAD)?;
+    let music: usize = find_action(f, BURN_MUSIC)?;
+    let unequip: usize = find_action(f, BURN_UNEQUIP)?;
     let change: usize = find_action(f, BURN_CHANGE)?;
-    if text(&f.events[change], "BootEventName") != Some(BURN_FLASHBACK_BOOT) || text(&f.events[change], "NextBanc") == Some(BURN_ARRIVE_BANC) {
-        return Err(Error::Format("story skip: the burning village no longer changes to the plain village for the flashback, the game files differ"));
-    }
     let onward: usize = find_action(f, BURN_FLASHBACK_CHANGE)?;
-    if text(&f.events[onward], "BootEventName") != Some(BURN_BOOT) {
-        return Err(Error::Format("story skip: the flashback no longer boots the Nocturne scene, the game files differ"));
+    for (at, boot) in [(change, BURN_FLASHBACK_BOOT), (onward, BURN_BOOT)] {
+        if text(&f.events[at], "BootEventName") != Some(boot) {
+            return Err(Error::Msg(format!("story skip: the burning village no longer loads into {boot}, the game files differ")));
+        }
     }
-    let next: u16 = next_of(&f.events[sword].kind).ok_or(Error::Format("story skip: the sword request has no next"))?;
-    let mut k: Kind = set_bool(f, &format!("HavePlayedEvent.{}", BURN_SCENE.1), true)?;
-    set_next(&mut k, next)?;
-    f.events[sword].kind = k;
-    f.events[sword].name = format!("{BURN_PREFIX}{sword}");
-    let scene: usize = transition_to_flag(f, BURN_PREFIX, BURN_SCENE.0, BURN_SCENE.1, None)?;
-    // The flag of the flashback in place of the burning scene's transition.
-    set_param(&mut f.events[scene].kind, "GameDataName", Val::Str("HavePlayedEvent.Dm_Kakariko_0040".to_string()))?;
-    set_next(&mut f.events[log].kind, idx(scene)?)?;
-    let flashback: usize = transition_to_flag(f, BURN_PREFIX, BURN_FLASHBACK.0, BURN_FLASHBACK.1, None)?;
-    let kinds: Vec<Kind> = vec![loading_wait(f)?, fade_in(f)?];
-    let first: u16 = chain(f, &format!("{BURN_PREFIX}Fade"), kinds, idx(onward)?)?;
-    set_next(&mut f.events[flashback].kind, first)?;
+    let (from, start): (u16, u16) = (idx(music)?, next_of(&f.events[music].kind).ok_or(Error::Format("story skip: the music stop has no next"))?);
+    let call: u16 = idx(change)?;
+    let arrive: &mut crate::bfevfl::Entry = f.entries.iter_mut().find(|e| e.name == BURN_ARRIVE && e.main == from).ok_or(Error::Format("story skip: the burning village no longer starts by stopping the music, the game files differ"))?;
+    arrive.main = start;
+    arrive.subs.push(call);
+    for (was, name) in BURN_FLAGS {
+        let at: usize = find_action(f, was)?;
+        let next: u16 = next_of(&f.events[at].kind).ok_or(Error::Format("story skip: a burning village event has no next"))?;
+        let mut k: Kind = set_bool(f, name, true)?;
+        set_next(&mut k, if was == BURN_LOG { idx(unequip)? } else { next })?;
+        f.events[at].kind = k;
+        f.events[at].name = format!("{BURN_PREFIX}{at}");
+    }
+    let played = |n: &str| -> String { format!("HavePlayedEvent.{n}") };
+    let kinds: Vec<Kind> = vec![set_bool(f, &played(BURN_FLASHBACK_BOOT), true)?, set_bool(f, &played(BURN_BOOT), true)?, loading_wait(f)?, fade_in(f)?];
+    let first: u16 = chain(f, &format!("{BURN_PREFIX}Fade"), kinds, call)?;
+    set_next(&mut f.events[unequip].kind, first)?;
+    f.events[change].kind = Kind::Sub { next: NONE, params: None, flow: String::new(), entry: BURN_BOOT.to_string() };
     Ok(())
 }
 
 const NOTE_SWAPS: [(&str, &str); 2] = [
     (
-        "The burning village and Sheik's flashback before the Nocturne are cut: the village loads the way the game does, without either scene, into the Nocturne scene, and the scene no longer takes out the Master Sword.",
+        "The burning village, Sheik's flashback and the Nocturne scene are cut: Link gets the check's item where he enters the village, with no further loading.",
         "The burning village and Sheik's flashback before the Nocturne play as in the game.",
     ),
     ("Sheik's song scenes go", "Sheik's other song scenes go"),
@@ -2804,7 +2793,7 @@ mod tests {
     }
 
     #[test]
-    fn the_nocturne_is_given_before_the_burned_village_loads() {
+    fn the_nocturne_is_given_on_a_lit_screen_before_the_quest_moves_on() {
         let Some(root) = dump() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let t: &SongTrigger = SONG_TRIGGERS.iter().find(|t| t.loc == "Sheik in Kakariko").unwrap();
@@ -2817,14 +2806,10 @@ mod tests {
         let boot = f.entries.iter().find(|e| e.name == "KakarikoVillage_MelodyGet_Shadow").unwrap();
         let w: Vec<String> = walk(f, boot.main, 16);
         assert!(!w.iter().any(|x| x.contains("GetInEvent")), "{w:?}");
-        let wait: usize = w.iter().position(|x| x.starts_with("UISystemActor.EventWaitCloseLoadingFade")).expect(&format!("{w:?}"));
-        let fade: usize = w.iter().position(|x| x.starts_with("UISystemActor.EventEventFadeIn")).expect(&format!("{w:?}"));
-        assert!(wait < fade, "{w:?}");
         let unequip: usize = f.events.iter().position(|e| e.name == "Event496").unwrap();
         let a: Vec<String> = walk(f, next_of(&f.events[unequip].kind).unwrap(), 12);
-        let get: usize = a.iter().position(|x| x.contains("GetInEvent")).expect(&format!("{a:?}"));
-        let change: usize = a.iter().position(|x| x.starts_with("GameSystemActor.EventReserveBancChange")).expect(&format!("{a:?}"));
-        assert!(get < change, "{a:?}");
+        let at: Vec<usize> = ["EventWaitCloseLoadingFade", "EventEventFadeIn", "GetInEvent", "sub :KakarikoVillage_MelodyGet_Shadow"].iter().map(|n| a.iter().position(|x| x.contains(n)).unwrap_or_else(|| panic!("{n}: {a:?}"))).collect();
+        assert!(at.is_sorted(), "{a:?}");
         assert!(entries_reaching(f, f.events.iter().position(|e| e.name == "Event329").unwrap()).contains(&"KakarikoVillage_Arrive".to_string()));
         Bf::parse(&b.write().unwrap()).unwrap();
     }
@@ -3497,7 +3482,7 @@ mod tests {
     }
 
     #[test]
-    fn the_real_burning_village_skips_both_scenes_and_keeps_both_loads() {
+    fn feat_the_real_burning_village_skips_its_scenes_without_another_load() {
         let Some(root) = dump() else {
             return;
         };
@@ -3507,27 +3492,27 @@ mod tests {
         patch_burning(&mut b).unwrap();
         assert!(patch_burning(&mut b).is_err());
         let f: &Flow = &b.flows[0];
-        // From the preload, past the horse check at the start of KakarikoVillage_Arrive.
-        let w: Vec<String> = walk_joins(f, find(f, BURN_PRELOAD.0).unwrap() as u16, 40);
-        assert!(!w.iter().any(|x| x.contains("RequestCreateStaticEquipment") || x.starts_with("EventSystemActor.EventTransition") || x.contains("Ducking")), "{w:?}");
-        for want in ["GameDataActor.EventTriggerSetGameDataBool(KakarikoVillage_Burning_Start)", "GameDataActor.EventTriggerSetGameDataBool(HavePlayedEvent.Dm_Kakariko_0030)", "GameDataActor.EventTriggerSetGameDataBool(HavePlayedEvent.Dm_Kakariko_0040)"] {
-            assert!(w.iter().any(|x| x == want), "{want}: {w:?}");
+        let arrive: &crate::bfevfl::Entry = f.entries.iter().find(|e| e.name == BURN_ARRIVE).unwrap();
+        let seen: Vec<usize> = f.reach([arrive.main]).into_iter().map(usize::from).collect();
+        for gone in ["EventReserveBancChange", "EventTriggerBancRequestBeforehandLoad", "RequestCreateStaticEquipment", "EventTransition", "Ducking", "EventTriggerStopInGameBgm"] {
+            assert!(!seen.iter().any(|&i| action(f, i).is_some_and(|a| a.contains(gone))), "{gone}");
         }
-        assert_eq!(w.last().unwrap(), "Player_Event.EventWaitCreationFinishedEquipment()");
-        let change: usize = find(f, BURN_CHANGE.0).unwrap();
-        assert_eq!(text(&f.events[change], "NextBanc"), Some("KakarikoVillage_Adult"));
-        assert_ne!(text(&f.events[change], "NextBanc"), Some(BURN_ARRIVE_BANC), "the arrival runs in the burned village, a change to it never finishes");
-        assert_eq!(text(&f.events[change], "BootEventName"), Some(BURN_FLASHBACK_BOOT));
-        let flashback: usize = f.entries.iter().find(|e| e.name == BURN_FLASHBACK_BOOT).unwrap().main as usize;
-        let w2: Vec<String> = walk_joins(f, flashback as u16, 40);
-        assert!(!w2.iter().any(|x| x.starts_with("EventSystemActor.EventTransition")), "{w2:?}");
-        let set: usize = w2.iter().position(|x| x == "GameDataActor.EventTriggerSetGameDataBool(HavePlayedEvent.Dm_Kakariko_0040)").expect(&format!("{w2:?}"));
-        let wait: usize = w2.iter().position(|x| x.starts_with("UISystemActor.EventWaitCloseLoadingFade")).expect(&format!("the change is reserved under the loading fade: {w2:?}"));
-        let fade: usize = w2.iter().position(|x| x.starts_with("UISystemActor.EventEventFadeIn")).expect(&format!("{w2:?}"));
-        let go: usize = w2.iter().position(|x| x.starts_with("GameSystemActor.EventReserveBancChange")).expect(&format!("{w2:?}"));
-        assert!(set < wait && wait < fade && fade < go, "{w2:?}");
-        let onward: usize = find(f, BURN_FLASHBACK_CHANGE.0).unwrap();
-        assert_eq!((text(&f.events[onward], "NextBanc"), text(&f.events[onward], "BootEventName")), (Some(BURN_ARRIVE_BANC), Some(BURN_BOOT)));
+        let change: u16 = idx(find(f, BURN_CHANGE.0).unwrap()).unwrap();
+        assert!(seen.contains(&usize::from(change)) && arrive.subs.contains(&change));
+        let first: usize = seen.iter().copied().find(|&i| text(&f.events[i], "GameDataName") == Some(BURN_FLAGS[0].1)).unwrap();
+        let w: Vec<String> = walk_joins(f, idx(first).unwrap(), 40);
+        let set = |n: &str| format!("GameDataActor.EventTriggerSetGameDataBool({n})");
+        let want: [String; 7] = [
+            set("KakarikoVillage_Burning_Start"),
+            set("HavePlayedEvent.Dm_Kakariko_0040"),
+            set("KakarikoVillage_NoAttention_Npc_Hylia_005"),
+            "Player_Event.EventPlayerUnequip()".to_string(),
+            "UISystemActor.EventWaitCloseLoadingFade()".to_string(),
+            "UISystemActor.EventEventFadeIn()".to_string(),
+            "sub :KakarikoVillage_MelodyGet_Shadow".to_string(),
+        ];
+        let at: Vec<usize> = want.iter().map(|x| w.iter().position(|y| y == x).unwrap_or_else(|| panic!("{x}: {w:?}"))).collect();
+        assert!(at.is_sorted() && at[6] + 1 == w.len(), "{w:?}");
         Bf::parse(&b.write().unwrap()).unwrap();
     }
 

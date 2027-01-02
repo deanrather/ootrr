@@ -104,6 +104,7 @@ pub mod progression_places;
 pub mod progressive;
 pub mod no_bag_view;
 pub mod required;
+pub mod scene_bypass;
 pub mod arrow_gimmicks;
 pub mod bomb_lift;
 pub mod bomb_pickup;

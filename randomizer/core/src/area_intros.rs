@@ -5,18 +5,17 @@ use crate::start_state::CRATER_FIRST;
 
 pub const SETTING: &str = "skip_area_intros";
 pub const NUM: u16 = 149;
-pub const NOTE: &str = "The short scene that shows off an area the first time you enter it is skipped, for the overworld areas and the dungeon entrances that only show the place. Scenes that start or advance a quest keep playing, except the Market, Zora's Domain, Lon Lon Ranch, Death Mountain Trail and Goron City intros: on the first visit those write the scene's played flag and go straight to the quest step or flags the visit writes.";
+pub const NOTE: &str = "The short scene that shows off an area the first time you enter it is skipped, for the overworld areas and the dungeon entrances that only show the place. Scenes that start or advance a quest keep playing, except the Market, Zora's Domain, Lon Lon Ranch, Death Mountain Trail, Goron City, Deku Tree, Jabu-Jabu's Belly and Desert Colossus intros: on the first visit those write the scene's played flag and go straight to the quest step or flags the visit writes.";
 
 pub const PLAYED: &str = "HavePlayedEvent.";
 pub const VISIT: &str = "IsVisitLocation.";
 
-pub const INTROS: [(&str, Option<&str>); 23] = [
+pub const INTROS: [(&str, Option<&str>); 22] = [
     ("Dm_DeathMtCrater_0000", Some("DeathMountainCrater")),
     ("Dm_DeathMtCrater_0000_FromTop", None),
     ("Dm_DodongoCave_0000", Some("DodongoCavern")),
     ("Dm_FireTemple_0000", None),
     ("Dm_GanonCastle_0000", Some("GanonCastle")),
-    ("Dm_InsideGanonCastle_0000", None),
     ("Dm_GerudoValley_0000", Some("GerudoValley")),
     ("Dm_Gerudo_0000", Some("GerudoFortress")),
     ("Dm_Graveyard_0000", Some("Graveyard")),
@@ -48,6 +47,7 @@ pub struct Cut {
 }
 
 pub enum Arrive {
+    Fade,
     /// The field event goes on where it stands: no loading, no arrival.
     None,
     /// A copy of the sub call that starts this entry of the same flow (the later visit's event).
@@ -62,7 +62,24 @@ const BANNER: (&str, &str) = ("UISystemActor", "EventTriggerOpenLocationUI");
 
 pub const OPENING: [&str; 2] = ["Dm_DeathMtTrail_0000", "Dm_Goron_0000"];
 
-pub const CUTS: [Cut; 5] = [
+pub const CUTS: [Cut; 8] = [
+    Cut {
+        flow: ARRIVE_FLOW,
+        entry: None,
+        scene: "Dm_Deku_0000",
+        location: "InsideTheDekuTree",
+        writes: &[],
+        arrive: Arrive::Call("Dm_SY_BancChangeArrive_InsideTheDekuTree_01"),
+    },
+    Cut {
+        flow: ARRIVE_FLOW,
+        entry: Some("FromWasteland_ArriveColossus"),
+        scene: "Dm_DesertColossus_0000",
+        location: "DesertColossus",
+        writes: &[],
+        arrive: Arrive::Call("Dm_SY_BancChangeArrive_DesertColossus_01"),
+    },
+    Cut { flow: JABU_FLOW, entry: None, scene: "Dm_InsideJabu_Jabu_0000", location: "InsideJabuJabuBelly", writes: &[], arrive: Arrive::Fade },
     // The Market entrance: InitEventFlag HavePlayedEvent.Dm_HrlCastle_0005, later visits run
     // Dm_SY_BancChangeArrive_Market_02 (a camera set-up call).
     Cut { flow: "Dm_SY_BancChangeArrive", entry: Some("Dm_SY_BancChangeArrive_Market"), scene: "Dm_HrlCastle_0005", location: "Market", writes: &[], arrive: Arrive::CopyOf("Dm_SY_BancChangeArrive_Market_02") },
@@ -127,6 +144,11 @@ pub fn patch(b: &mut Bf, c: &Cut) -> Res<u16> {
     kinds.push(set_bool(f, &format!("{VISIT}{}", c.location), true)?);
     let call: Option<Kind> = match c.arrive {
         Arrive::None => None,
+        Arrive::Fade => {
+            kinds.push(crate::story_skip::loading_wait(f)?);
+            kinds.push(crate::story_skip::fade_in(f)?);
+            None
+        }
         Arrive::Call(entry) => {
             if !f.entries.iter().any(|e| e.name == entry) {
                 return Err(Error::Msg(format!("area intros: {} has no {entry} entry, the game files differ", c.flow)));
@@ -169,12 +191,21 @@ pub fn patch(b: &mut Bf, c: &Cut) -> Res<u16> {
             f.events[at].kind = first;
             set_next(&mut f.events[at].kind, if n > 1 { idx(base + 1)? } else { then })?;
             f.events[at].name = format!("{tag}_at");
+            if let Some(s) = call_at {
+                let (from, sub): (u16, u16) = (idx(at)?, idx(s)?);
+                let starts: Vec<usize> = (0..f.entries.len()).filter(|&i| f.reach([f.entries[i].main]).contains(&from)).collect();
+                for i in starts {
+                    f.entries[i].subs.push(sub);
+                }
+            }
         }
     }
     Ok(start)
 }
 
 const ARRIVE_FLOW: &str = "Dm_SY_BancChangeArrive";
+const JABU_FLOW: &str = "Get_StoneOfWater";
+pub const FLOWS: [&str; 3] = [ARRIVE_FLOW, "Entry_LonLonRanch", JABU_FLOW];
 const TRAINING: &str = "Goto_GerudoTrainingGround";
 const ICE_PREFIX: &str = "OOTRRIntroIceArrow";
 const ICE_ASKED: &str = "SubEvent_GetIceArrow_IsAfter_Step00_Exp";
@@ -219,7 +250,7 @@ pub fn patch_flow(b: &mut Bf, flow: &str, every: bool) -> Res<()> {
 }
 
 pub fn stage_flows(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path, every: bool) -> Res<()> {
-    let flows: &[&str] = if every { &[ARRIVE_FLOW, "Entry_LonLonRanch"] } else { &[ARRIVE_FLOW] };
+    let flows: &[&str] = if every { &FLOWS } else { &[ARRIVE_FLOW] };
     for flow in flows {
         crate::story_skip::stage_late(rf, late, work, flow, |b| patch_flow(b, flow, every))?;
     }
@@ -258,7 +289,7 @@ mod tests {
         let seen: usize = f.iter().filter(|(n, _)| n.starts_with(VISIT)).count();
         assert_eq!(played, INTROS.len());
         assert_eq!(seen, 19);
-        assert_eq!(f.len(), 43);
+        assert_eq!(f.len(), 42);
         let mut names: Vec<&String> = f.iter().map(|(n, _)| n).collect();
         names.sort();
         names.dedup();
@@ -383,13 +414,35 @@ mod tests {
         let mut arrive: Bf = Bf::parse(&rf.read_zs("Event/EventFlow/Dm_SY_BancChangeArrive.bfevfl.zs").unwrap()).unwrap();
         let mut ranch: Bf = Bf::parse(&rf.read_zs("Event/EventFlow/Entry_LonLonRanch.bfevfl.zs").unwrap()).unwrap();
         let before = walk(&ranch, "Entry_LonLonRanch", "EntryPoint0");
+        let mut jabu: Bf = Bf::parse(&rf.read_zs("Event/EventFlow/Get_StoneOfWater.bfevfl.zs").unwrap()).unwrap();
         for c in &CUTS {
-            patch(if c.flow == "Entry_LonLonRanch" { &mut ranch } else { &mut arrive }, c).unwrap();
+            let b: &mut Bf = match c.flow {
+                ARRIVE_FLOW => &mut arrive,
+                JABU_FLOW => &mut jabu,
+                _ => &mut ranch,
+            };
+            patch(b, c).unwrap();
+            assert!(patch(b, c).is_err(), "{}: a second patch must be refused", c.scene);
         }
-        for b in [&arrive, &ranch] {
+        for b in [&arrive, &ranch, &jabu] {
             assert_eq!(Bf::parse(&b.write().unwrap()).unwrap(), *b);
         }
-        assert!(patch(&mut ranch, &CUTS[2]).is_err(), "a second patch must be refused");
+
+        for (b, flow, entry, scene, area, step, want) in [
+            (&arrive, ARRIVE_FLOW, "InsideTheDekuTree_Arrive", "Dm_Deku_0000", "InsideTheDekuTree", "Get_StoneOfForest:MeetBoss", &[":Dm_SY_BancChangeArrive_InsideTheDekuTree_01", "NaviHint:Hint_Dungeon_Tutorial_Event"] as &[&str]),
+            (&arrive, ARRIVE_FLOW, "FromWasteland_ArriveColossus", "Dm_DesertColossus_0000", "DesertColossus", "SageOfSpirit:Step04", &[":Dm_SY_BancChangeArrive_DesertColossus_01"]),
+            (&jabu, JABU_FLOW, "StoneOfWater_ArriveJabuJabuBelly", "Dm_InsideJabu_Jabu_0000", "InsideJabuJabuBelly", "Get_StoneOfWater:Step09", &[]),
+        ] {
+            let (flags, steps, calls, scenes) = walk(b, flow, entry);
+            assert!(scenes.is_empty(), "{entry}: {scenes:?}");
+            assert!([format!("{PLAYED}{scene}"), format!("{VISIT}{area}")].iter().all(|n| flags.contains(n)), "{entry}: {flags:?}");
+            assert_eq!(steps, [step], "{entry}");
+            assert_eq!(calls, want, "{entry}");
+            let f: &Flow = b.flows.iter().find(|f| f.name == flow).unwrap();
+            let main: u16 = f.entries.iter().find(|e| e.name == entry).unwrap().main;
+            let banner: String = location_file(area);
+            assert!(reach(f, main).into_iter().any(|i| text(&f.events[i], "LocationName") == Some(&banner)), "{entry} shows no area name");
+        }
 
         let (flags, steps, calls, scenes) = walk(&arrive, "Dm_SY_BancChangeArrive", "Dm_SY_BancChangeArrive_Market");
         assert!(scenes.is_empty(), "{scenes:?}");
@@ -492,7 +545,7 @@ mod tests {
         }
         let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&p).unwrap();
         let scan: crate::entrances::Scan = crate::entrances::scan(&mut rf).unwrap();
-        for c in CUTS.iter().filter(|c| OPENING.contains(&c.scene)) {
+        for c in CUTS.iter().filter(|c| OPENING.contains(&c.scene) || c.scene == "Dm_DesertColossus_0000") {
             let Arrive::Call(call) = c.arrive else { panic!("{} calls no arrival", c.scene) };
             let nexts: Vec<&str> = scan.ents.iter().filter(|e| Some(e.init_ev.as_str()) == c.entry).map(|e| e.next.as_str()).collect();
             assert!(!nexts.is_empty() && nexts.iter().all(|n| *n == call), "{}: {nexts:?}", c.scene);

@@ -302,13 +302,12 @@ pub const FOUNTAIN_FLAGS: [(&str, bool); 2] = [("HavePlayedEvent.Dm_Zora_0010", 
 /// write of their own, and no quest step requested right after them by the arrival flow. The
 /// arrival scenes of the Deku Tree, Zora's Domain, the Lost Woods and the Desert Colossus do
 /// have a step after them, and the Water Temple's raises the lake pillars, so they stay.
-pub const FIRST_VISIT: [&str; 15] = [
+pub const FIRST_VISIT: [&str; 14] = [
     "Dm_DeathMtCrater_0000",
     "Dm_DeathMtCrater_0000_FromTop",
     "Dm_DodongoCave_0000",
     "Dm_FireTemple_0000",
     "Dm_GanonCastle_0000",
-    "Dm_InsideGanonCastle_0000",
     "Dm_GerudoValley_0000",
     "Dm_Gerudo_0000",
     "Dm_Graveyard_0000",
