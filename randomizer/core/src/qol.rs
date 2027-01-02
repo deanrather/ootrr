@@ -141,6 +141,8 @@ impl Opts {
             out.push(mask_effects::NOTE_SKULL.to_string());
             out.push(mask_effects::NOTE_KEATON.to_string());
             out.push(mask_effects::NOTE_GERUDO.to_string());
+            out.push(mask_effects::NOTE_FAIRY_KID.to_string());
+            out.push(mask_effects::NOTE_PRINCESS.to_string());
         }
         if self.big_chests {
             out.push(chest_anim::NOTE.to_string());
