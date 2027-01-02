@@ -293,7 +293,7 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, zones: &
             let fixed: horde::Fixed = horde::Fixed { at: s.at.map(|x| x as f32), floor: s.floor as f32, turn: s.yaw.map(|y| y as f32) };
             let line: String = settle::line_of("gate", base, room, age, k.id(), &s);
             let p: ed::Placement = ed::extra_rows(&line, "gate").ok().and_then(|mut v| v.pop()).ok_or(settle::NO_SIZE)?;
-            let (verdict, _): (pa::Verdict, Option<crate::sound::Found>) = pa::check(&g.site(), d, &pa::Row { p, fill: Some(0) }, &[]);
+            let (verdict, _): (pa::Verdict, Option<crate::sound::Found>) = pa::check(&g.site(), d, &pa::Row { p, fill: Some(0) }, &[], &g.drop_ban);
             if let Some(code) = verdict.codes.iter().copied().find(|c| *c != pa::UNREAD) {
                 return Err(code);
             }
@@ -913,7 +913,7 @@ mod tests {
     fn codes_at(g: &pa::Ground, map: &str, kind: &str, at: &str, offer: &str) -> Vec<&'static str> {
         let line: String = format!("x\t{map}\t\tchild\t{kind}\t{at}\t0\t0\t{offer},1,3");
         let p: ed::Placement = ed::extra_rows(&line, "test").unwrap().pop().unwrap();
-        pa::check(&g.site(), ed::data().unwrap(), &pa::Row { p, fill: Some(0) }, &[]).0.codes
+        pa::check(&g.site(), ed::data().unwrap(), &pa::Row { p, fill: Some(0) }, &[], &g.drop_ban).0.codes
     }
 
     fn lava_under(g: &pa::Ground, p: [f32; 3]) -> bool {

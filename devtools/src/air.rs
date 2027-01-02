@@ -21,6 +21,7 @@ pub const OTHER_BODIES: &str = "bodies a pack makes that the collision file lack
 
 pub type Span = [V3; 2];
 
+#[derive(Clone)]
 pub struct Wall {
     pub hash: u64,
     pub actor: String,

@@ -14,6 +14,7 @@ use ootrr_core::qol::Have;
 use ootrr_core::rng::Rng;
 use ootrr_core::romfs::Romfs;
 
+use crate::air::Wall;
 use crate::no_spawn::Zone;
 use crate::placement_audit as pa;
 use crate::reach::{self, SWIM_SINK};
@@ -494,15 +495,16 @@ pub struct Avoid {
     close: Map<(i32, i32), Vec<([f32; 3], f32, &'static str)>>,
     wide: Vec<([f32; 3], f32, &'static str)>,
     zones: Vec<Zone>,
+    drop_ban: Vec<Wall>,
 }
 
 impl Avoid {
-    fn outside(zones: &[Zone], map: &str, age: Age) -> Avoid {
-        Avoid { zones: zones.iter().filter(|z| z.matches(map, age)).cloned().collect(), ..Avoid::default() }
+    fn outside(zones: &[Zone], drop_ban: &[Wall], map: &str, age: Age) -> Avoid {
+        Avoid { zones: zones.iter().filter(|z| z.matches(map, age)).cloned().collect(), drop_ban: drop_ban.to_vec(), ..Avoid::default() }
     }
 
     fn zoned(&self, p: [f32; 3]) -> bool {
-        self.zones.iter().any(|z| z.contains(p.map(f64::from)))
+        self.zones.iter().any(|z| z.contains(p.map(f64::from))) || self.drop_ban.iter().any(|w| w.holds(p.map(f64::from)))
     }
 
     pub fn add(&mut self, p: [f32; 3], r: f32, rule: &'static str) {
@@ -979,7 +981,7 @@ fn depth(site: &Site, p: [f64; 3]) -> Option<f64> {
 }
 
 fn plan_map(sc: &Scene, g: &Ground, land: &pa::Ground, d: &'static ed::Data, base: &str, age: Age, seed: &str, mv: Option<&Mv>, ask: &Ask, gate: &Gate) -> Res<Plan> {
-    let mut avoid: Avoid = Avoid::outside(&ask.zones, &sc.map, age);
+    let mut avoid: Avoid = Avoid::outside(&ask.zones, &land.drop_ban, &sc.map, age);
     let mut rooms: Vec<([f32; 3], i32)> = Vec::new();
     let mut banned: Vec<i32> = Vec::new();
     let mut homes: BTreeSet<&str> = BTreeSet::new();
@@ -1378,10 +1380,15 @@ mod tests {
     #[test]
     fn feat_no_spawn_zone_excludes_horde_cells() {
         let z: Zone = crate::no_spawn::tests::zone("DeathMountainTrail", "adult", [10.0, 0.0, 0.0], [2.0, 3.0, 2.0], 0.0);
-        let there: Avoid = Avoid::outside(std::slice::from_ref(&z), "DeathMountainTrail_Adult", Age::Adult);
+        let there: Avoid = Avoid::outside(std::slice::from_ref(&z), &[], "DeathMountainTrail_Adult", Age::Adult);
         assert_eq!(there.rule([11.0, 1.0, 1.0]), Some(NO_SPAWN));
         assert_eq!(there.rule([13.0, 1.0, 1.0]), None);
-        assert_eq!(Avoid::outside(&[z], "DeathMountainTrail_Child", Age::Child).rule([11.0, 1.0, 1.0]), None);
+        assert_eq!(Avoid::outside(&[z], &[], "DeathMountainTrail_Child", Age::Child).rule([11.0, 1.0, 1.0]), None);
+        let box_place: crate::body::Place = crate::body::Place { actor: "ForbiddenCreateDropArea".to_string(), at: [10.0, 0.0, 0.0], rotate: [0.0; 3], scale: [4.0, 6.0, 4.0] };
+        let ban: Wall = Wall::of(1, &box_place, &[[-0.5; 3], [0.5; 3]]);
+        let blocked: Avoid = Avoid::outside(&[], &[ban], "LostWood_Adult", Age::Adult);
+        assert_eq!(blocked.rule([11.9, 2.9, 1.9]), Some(NO_SPAWN));
+        assert_eq!(blocked.rule([12.1, 0.0, 0.0]), None);
     }
 
     #[test]

@@ -30,6 +30,8 @@ const EXIT: &str = "FieldAndDungeonEntranceEventRequestActor";
 const PAST_EXIT: &str = "FieldDungeonEntranceGo";
 const EXIT_SPAN: Span = [[-1.0; 3], [1.0; 3]];
 const EXIT_AREA: &str = "Area_6674";
+const DROP_BAN: &str = "ForbiddenCreateDropArea";
+const DROP_SPAN: Span = [[-0.5; 3], [0.5; 3]];
 const AREA_SENSOR: f64 = 0.40;
 const LINK_RADIUS_CHILD: f64 = 0.23;
 const LINK_RADIUS_ADULT: f64 = 0.35;
@@ -56,11 +58,13 @@ pub const SWAP_KILL: &str = "a_kind_it_may_become_cannot_be_killed";
 pub const NO_SPOT: &str = "no_spot";
 pub const NO_KIND: &str = "kind_or_its_size_not_in_the_data";
 pub const IN_NO_SPAWN: &str = "in_no_spawn";
+pub const IN_DROP_BAN: &str = "in_drop_ban";
 
 pub struct Ground {
     pub land: Land,
     pub pool: Option<Pool>,
     pub reach: Reach,
+    pub drop_ban: Vec<Wall>,
 }
 
 #[derive(Clone, Debug)]
@@ -119,7 +123,8 @@ pub fn ground_of(lib: &mut Library, names: &Names, variant: &str) -> Res<Ground>
     let cell: f64 = Reach::cell_for(&land.solid);
     let radius: f64 = if variant.contains("_Adult") { LINK_RADIUS_ADULT } else { LINK_RADIUS_CHILD };
     let reach: Reach = Reach::boxed(&land.solid, pool.as_ref(), &seeds_of(&docs), &exits, cell, MARGIN, radius);
-    Ok(Ground { land, pool, reach })
+    let drop_ban: Vec<Wall> = land.open.places.iter().filter(|(_, p)| p.actor == DROP_BAN).map(|(h, p)| Wall::of(*h, p, &DROP_SPAN)).collect();
+    Ok(Ground { land, pool, reach, drop_ban })
 }
 
 impl Ground {
@@ -243,12 +248,16 @@ pub fn swaps<'a>(d: &'a ed::Data, p: &Placement) -> Vec<&'a Kind> {
     d.placeable().into_iter().filter(|k| plan::age_fits(d, k, p, false) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && plan::holds(d, k, p) && plan::rails(k, p)).collect()
 }
 
-pub fn check(site: &Site, d: &ed::Data, row: &Row, zones: &[Zone]) -> (Verdict, Option<Found>) {
+pub fn check(site: &Site, d: &ed::Data, row: &Row, zones: &[Zone], drop_ban: &[Wall]) -> (Verdict, Option<Found>) {
     let p: &Placement = &row.p;
     let mut v: Verdict = Verdict::default();
     if let Some(z) = zones.iter().find(|z| z.matches(&p.map, p.age) && z.contains(p.pos)) {
         v.codes.push(IN_NO_SPAWN);
         v.notes.push(format!("{IN_NO_SPAWN}: {}", z.id));
+    }
+    if let Some(w) = drop_ban.iter().find(|w| w.holds(p.pos)) {
+        v.codes.push(IN_DROP_BAN);
+        v.notes.push(format!("{IN_DROP_BAN}: {}", w.hash));
     }
     let Some(s) = p.spot.as_ref() else {
         v.codes.push(NO_SPOT);
@@ -453,7 +462,7 @@ pub fn run(lib: &mut Library, names: &Names, d: &ed::Data, rows: &[Row], only: O
         let site: Site = g.site();
         for i in list {
             let r: &Row = &rows[*i];
-            let (v, found): (Verdict, Option<Found>) = check(&site, d, r, zones);
+            let (v, found): (Verdict, Option<Found>) = check(&site, d, r, zones, &g.drop_ban);
             let grp: String = group_of(r);
             groups.entry(grp.clone()).or_default().add(&v.codes);
             maps.entry(grp.clone()).or_default().entry(variant.clone()).or_default().add(&v.codes);
@@ -629,7 +638,7 @@ mod tests {
 
     fn judged(site: &Site, line: &str) -> Verdict {
         let p: Placement = ed::extra_rows(line, "test").unwrap().pop().unwrap();
-        check(site, ed::data().unwrap(), &Row { p, fill: Some(0) }, &[]).0
+        check(site, ed::data().unwrap(), &Row { p, fill: Some(0) }, &[], &[]).0
     }
 
     #[test]
@@ -641,7 +650,7 @@ mod tests {
         let p: Placement = ed::extra_rows(&crate::settle::line_of("t", "NoSuchMap", Some(0), "adult", "Enemy_Wolfos", &set), "test").unwrap().pop().unwrap();
         let codes = |map: &str, age: &str, x: f64| {
             let z: Zone = no_spawn::tests::zone(map, age, [x, 0.0, 3.0], [1.0, 1.0, 1.0], 0.0);
-            check(&site, ed::data().unwrap(), &Row { p: p.clone(), fill: Some(0) }, &[z]).0.codes
+            check(&site, ed::data().unwrap(), &Row { p: p.clone(), fill: Some(0) }, &[z], &[]).0.codes
         };
         assert_eq!(codes("NoSuchMap", "adult", 2.0), [IN_NO_SPAWN]);
         assert!(codes("NoSuchMap", "child", 2.0).is_empty());
@@ -736,7 +745,7 @@ mod tests {
         let rows: Vec<Row> = fill_rows(&P::new(env!("CARGO_MANIFEST_DIR")).join("../data/enemy_extras")).unwrap();
         let mine: Vec<&Row> = rows.iter().filter(|r| r.p.map == "InsideJabuJabuBelly").collect();
         assert!(mine.len() > 100, "{}", mine.len());
-        let bad: Vec<String> = mine.iter().filter_map(|r| Some(check(&site, d, r, &[]).0).filter(|v| v.codes.iter().any(|c| *c != UNREAD)).map(|v| format!("{:?} {} {:?}", r.fill, r.p.id, v.codes))).collect();
+        let bad: Vec<String> = mine.iter().filter_map(|r| Some(check(&site, d, r, &[], &[]).0).filter(|v| v.codes.iter().any(|c| *c != UNREAD)).map(|v| format!("{:?} {} {:?}", r.fill, r.p.id, v.codes))).collect();
         assert!(bad.is_empty(), "{} of {}: {:?}", bad.len(), mine.len(), bad.iter().take(5).collect::<Vec<&String>>());
         assert!(mine.iter().all(|r| r.p.age == Age::Adult || r.p.spot.as_ref().is_none_or(|s| !s.offers.iter().any(|o| o.anchor == Anchor::Underwater))));
     }
