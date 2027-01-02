@@ -1696,8 +1696,11 @@ mod tests {
         assert!(labels(&Settings::default()).is_empty());
         assert_eq!(sr::active_rooms(&both(true, true), &rooms).unwrap()[0].mode, RoomMode::Shuffled);
         let empty_gate: SilverRoom = SilverRoom { key: "HyruleField_Child/empty_gate".to_string(), id: 21, map: "HyruleField_Child".to_string(), target: sr::Target::Gate { gate_id: "extra/gate_21".to_string(), shutter_hash: None, lock: None }, ..custom("Empty Gate") };
-        let empty_err: String = customs(&both(true, true), std::slice::from_ref(&empty_gate)).unwrap_err().to_string();
-        assert!(empty_err.contains("21") && empty_err.contains("extra/gate_21"), "{empty_err}");
+        let mut ed: crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap().clone();
+        assert!(gate_opens(&ed, &empty_gate, "extra/gate_21", None, None).is_ok());
+        ed.gates.get_mut("extra/gate_21").unwrap().opens = Some(crate::enemy_rando::data::Opens { locations: Vec::new(), exits: Vec::new(), entries: Vec::new() });
+        let empty_err: String = gate_opens(&ed, &empty_gate, "extra/gate_21", None, None).unwrap_err().to_string();
+        assert!(empty_err.contains("21") && empty_err.contains("extra/gate_21 has empty opens logic"), "{empty_err}");
         let bad_map: SilverRoom = SilverRoom { key: "KokiriForest_Adult/wrong_age".to_string(), map: "KokiriForest_Adult".to_string(), target: sr::Target::Gate { gate_id: "extra/gate_06".to_string(), shutter_hash: None, lock: None }, ..custom("Bad Age") };
         assert!(customs(&both(true, true), std::slice::from_ref(&bad_map)).is_err());
         let mut shutter_room: SilverRoom = sr::load_rooms().unwrap().remove(1);
@@ -1714,7 +1717,7 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let p: Plan = plan(&with(true)).unwrap();
         let mut s: Spec = crate::slice::logic::world_spec(&d, &p.logic(), None, &[]).unwrap();
-        assert!(patch_logic(&d, &mut s, std::slice::from_ref(&empty_gate)).is_err());
+        assert!(patch_logic(&d, &mut s, std::slice::from_ref(&bad_map)).is_err());
         assert!(customs(&with(true), &[custom("Ice Cavern Push Block")]).unwrap_err().to_string().contains("already a vanilla"));
         let mut s: Spec = crate::slice::logic::world_spec(&d, &p.logic(), None, &[]).unwrap();
         assert!(patch_logic(&d, &mut s, &[custom("Dodongos Cavern Staircase")]).unwrap_err().to_string().contains("already an item"));

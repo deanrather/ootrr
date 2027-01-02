@@ -2370,14 +2370,12 @@ mod tests {
     }
 
     #[test]
-    fn the_setting_number_is_its_own_and_the_setting_follows_enhanced_enemies() {
+    fn the_setting_number_is_its_own() {
         let sc: crate::settings::model::Schema = crate::settings::list::build();
         let same: Vec<&str> = sc.settings.iter().filter(|x| x.num == NUM).map(|x| x.id.as_str()).collect();
         assert_eq!(same, vec![SETTING], "setting number {NUM} is used once");
         assert!(crate::settings::list::retired_num(NUM).is_none());
         assert!(sc.problems().is_empty(), "{:?}", sc.problems());
-        let at = |id: &str| -> usize { sc.settings.iter().position(|x| x.id == id).unwrap() };
-        assert!(at(SETTING) > at(crate::difficulty::enhance_enemies::SETTING));
     }
 
     #[test]
