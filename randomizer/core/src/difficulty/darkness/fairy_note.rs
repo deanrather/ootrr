@@ -7,7 +7,11 @@ use crate::staging::Out;
 
 const ALPHA: u32 = 23;
 const SONG: &str = "Npc_SkullKid_Wait_Playing_00";
-const GLOWS: [(&str, &str, f32); 3] = [("HrlField_Note_00", "Obj_HrlField_Note_00", 0.0), ("Enemy_SkullKid", SONG, 0.15), ("Npc_SkullKid_Child", SONG, 0.15)];
+const SINGERS: [&str; 2] = ["Enemy_SkullKid", "Npc_SkullKid_Child"];
+const FADE: [(f32, f32); 2] = [(6.0, 0.15), (12.0, 0.0)];
+const CURVE: u32 = 2;
+const NOTE_USER: &str = "HrlField_Note_00";
+const NOTE: &str = "Obj_HrlField_Note_00";
 
 fn bad(m: &str) -> E {
     E::Msg(format!("extra darkness glows: {m}"))
@@ -28,19 +32,36 @@ fn glow_calls(l: &Link, u: usize, effect: &str) -> Vec<(usize, Param)> {
         .collect()
 }
 
+fn find_glows(l: &Link, user: &str, effect: &str) -> Res<Vec<(usize, usize, Param)>> {
+    let u: usize = l.user(user).ok_or_else(|| bad(&format!("the effect user {user} is missing")))?;
+    let calls: Vec<(usize, Param)> = glow_calls(l, u, effect);
+    if calls.is_empty() {
+        return Err(bad(&format!("{user} does not use {effect}")));
+    }
+    Ok(calls.into_iter().map(|(c, p)| (u, c, p)).collect())
+}
+
+fn set_alpha(l: &mut Link, glows: Vec<(usize, usize, Param)>, alpha: u32) -> Res<()> {
+    for (u, c, p) in glows {
+        let pos: u64 = l.add_param(p.with(ALPHA, alpha)?);
+        l.users[u].calls[c].set_param_pos(pos);
+    }
+    Ok(())
+}
+
 fn dim_glows(raw: &[u8]) -> Res<Vec<u8>> {
     let mut l: Link = Link::parse(raw)?;
-    for (user, effect, level) in GLOWS {
-        let u: usize = l.user(user).ok_or_else(|| bad(&format!("the effect user {user} is missing")))?;
-        let alpha: u32 = l.direct_f32(level).ok_or_else(|| bad(&format!("there is no stored value {level}")))?;
-        let calls: Vec<(usize, Param)> = glow_calls(&l, u, effect);
-        if calls.is_empty() {
-            return Err(bad(&format!("{user} does not use {effect}")));
-        }
-        for (c, p) in calls {
-            let pos: u64 = l.add_param(p.with(ALPHA, alpha)?);
-            l.users[u].calls[c].set_param_pos(pos);
-        }
+    let notes: Vec<(usize, usize, Param)> = find_glows(&l, NOTE_USER, NOTE)?;
+    let none: u32 = l.direct_f32(0.0).ok_or_else(|| bad("there is no stored value 0"))?;
+    set_alpha(&mut l, notes, none)?;
+    let mut songs: Vec<(usize, usize, Param)> = Vec::new();
+    for user in SINGERS {
+        songs.extend(find_glows(&l, user, SONG)?);
+    }
+    songs.retain(|(_, _, p)| p.get(ALPHA).is_none_or(|v| v >> 24 != CURVE));
+    if !songs.is_empty() {
+        let fade: u32 = l.add_player_distance_curve(&FADE)?;
+        set_alpha(&mut l, songs, fade)?;
     }
     l.write()
 }
@@ -88,7 +109,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_fairy_notes_are_hidden_and_skull_kid_songs_are_dim_only_when_extra_darkness_is_on() {
+    fn feat_fairy_notes_are_hidden_and_skull_kid_songs_fade_with_distance_only_when_extra_darkness_is_on() {
         let Some(mut rf) = romfs() else {
             return;
         };
@@ -107,19 +128,29 @@ mod tests {
             let now: Link = Link::parse(&rf.zs.decompress(&found[0].z).unwrap()).unwrap();
             assert_eq!(&now.params[..was.params.len()], was.params.as_slice());
             let mut undone: Link = now.clone();
-            for (u, effect, alpha) in [(note, "Obj_HrlField_Note_00", 0.0), (kids[0], "Npc_SkullKid_Wait_Playing_00", 0.15), (kids[1], "Npc_SkullKid_Wait_Playing_00", 0.15)] {
+            let mut tags: Vec<u32> = Vec::new();
+            for (u, effect) in [(note, "Obj_HrlField_Note_00"), (kids[0], "Npc_SkullKid_Wait_Playing_00"), (kids[1], "Npc_SkullKid_Wait_Playing_00")] {
                 let calls: Vec<(usize, Param)> = glow_calls(&now, u, effect);
                 assert_eq!(calls.len(), 1);
                 let c: usize = calls[0].0;
                 let old: &Param = param(&was, u, c);
                 let new: &Param = param(&now, u, c);
                 assert_eq!(old.get(23), None);
-                assert_eq!(new.get(23).and_then(|i| now.direct(i as usize)).map(f32::from_bits), Some(alpha));
+                tags.push(new.get(23).unwrap());
                 let rest: Vec<(u32, u32)> = new.pairs().into_iter().filter(|p| p.0 != 23).collect();
                 assert_eq!(rest, old.pairs());
                 undone.users[u].calls[c].set_param_pos(was.users[u].calls[c].param_pos());
             }
             assert!(undone.users == was.users, "another effect changed");
+            assert_eq!(now.direct(tags[0] as usize).map(f32::from_bits), Some(0.0));
+            assert_eq!(tags[1] >> 24, 2);
+            assert_eq!(tags[1], tags[2], "both Skull Kids share one curve");
+            assert_eq!(now.mid.len(), was.mid.len() + 0x18 + 2 * 8);
+            let fade: Vec<u8> = [6.0f32, 0.15, 12.0, 0.0].iter().flat_map(|v| v.to_le_bytes()).collect();
+            assert_eq!(now.mid[now.mid.len() - 16..], fade);
+            let count = |l: &Link, at: usize| -> u32 { u32::from_le_bytes(l.head[at..at + 4].try_into().unwrap()) };
+            assert_eq!((count(&now, 0x38), count(&now, 0x3C)), (count(&was, 0x38) + 1, count(&was, 0x3C) + 2));
+            assert_eq!(tags[1] & 0xFF_FFFF, count(&was, 0x38));
         }
     }
 
