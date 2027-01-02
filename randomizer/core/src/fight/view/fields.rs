@@ -101,7 +101,7 @@ pub fn unit_text(u: Unit) -> &'static str {
     }
 }
 
-fn split_words(key: &str) -> Vec<String> {
+pub fn split_words(key: &str) -> Vec<String> {
     let mut words: Vec<String> = Vec::new();
     let mut cur: String = String::new();
     let chars: Vec<char> = key.chars().collect();

@@ -40,7 +40,7 @@ pub struct Out {
     pub batch: Json,
 }
 
-fn text<'a>(r: &'a Json, k: &str) -> &'a str {
+pub(crate) fn text<'a>(r: &'a Json, k: &str) -> &'a str {
     r.get(k).and_then(Json::as_str).unwrap_or("")
 }
 

@@ -118,9 +118,9 @@ function loadShell(startHash, winExtra) {
     dom.mkEl("button", "tab-" + t);
     dom.mkEl("div", "panel-" + t);
   }
-  for (const id of ["panel-files", "panel-graph", "panel-groups", "panel-flags", "panel-romfs-actors", "panel-recolor", "sc-panel", "panel-behavior", "panel-scores", "dt-table", "dt-goalbar"]) dom.mkEl("div", id);
+  for (const id of ["panel-files", "panel-graph", "panel-groups", "panel-flags", "panel-romfs-actors", "panel-recolor", "sc-panel", "panel-behavior", "panel-move-designer", "panel-scores", "dt-table", "dt-goalbar"]) dom.mkEl("div", id);
   const romfsBar = subBar(dom, "romfs-subtabs", ["files", "graph", "groups", "flags", "actors"]);
-  const actorBar = subBar(dom, "actor-mod-subtabs", ["color", "scale", "behavior"]);
+  const actorBar = subBar(dom, "actor-mod-subtabs", ["color", "scale", "behavior", "move_designer"]);
   const bridge = { groups: [], kinds: [], openGroup(k) { bridge.groups.push(k); }, openKind(k) { bridge.kinds.push(k); } };
   const frame = dom.mkEl("iframe", "graph-frame");
   frame.contentWindow = { GraphBridge: bridge, location: { pathname: "/graph/logic-graphs.html" }, postMessage() {} };
@@ -176,7 +176,7 @@ test("index.html lays out Map, Data, Logic, Actor Modifier, RomFS, Settings with
   assert.deepEqual(subs("dt-subtabs"), [["kinds", "Enemy Kinds"], ["placements", "Enemy Placements"], ["gates", "Gates"], ["hazards", "Hazards"], ["enemy_rando_difficulty", "Enemy Rando Difficulty"], ["score_manager", "Score Manager"]]);
   assert.deepEqual(subs("romfs-subtabs"), [["files", "Files"], ["graph", "Graph"], ["groups", "AiGroups"], ["flags", "Flags"], ["actors", "Actors"]]);
   assert.match(html, /<button class="on" data-sub="files">Files</);
-  assert.deepEqual(subs("actor-mod-subtabs"), [["color", "Color"], ["scale", "Scale"], ["behavior", "Enemy Behavior"]]);
+  assert.deepEqual(subs("actor-mod-subtabs"), [["color", "Color"], ["scale", "Scale"], ["behavior", "Enemy Behavior"], ["move_designer", "Move Designer"]]);
   const order = ['id="panel-romfs"', 'id="panel-files"', 'id="files-notice"', 'id="files-tree"', 'id="files-details"', 'id="panel-graph"', 'id="graph-frame"', 'id="panel-groups"', 'id="rg-table"', 'id="panel-flags"', 'id="fl-table"', 'id="panel-romfs-actors"', 'id="ra-table"', 'id="panel-actor-mod"', 'id="sc-panel"', 'id="panel-recolor"', 'id="rc-params-grid"', 'id="panel-settings"'];
   const at = order.map(s => html.indexOf(s));
   assert.equal(at.includes(-1), false, "every RomFS and Actor Modifier container exists");
@@ -325,6 +325,22 @@ test("The Enemy Behavior sub-tab opens its studio, keeps the studio's address, a
   s.go("#tab=actor_mod&sub=fight&level=overview");
   assert.equal(s.dt.currentSub(), "behavior");
   assert.equal(s.loc.hash, "#tab=actor_mod&sub=behavior&level=overview");
+});
+
+test("feat: the Move Designer sub-tab opens its page, keeps its filters in the address and reads them back", () => {
+  const calls = [];
+  const s = loadShell("", { MoveDesigner: { open: () => calls.push("open"), applyHash: p => calls.push("hash " + p), getHashParams: () => "enemy=Enemy_Biri&cat=fire" } });
+  s.actorBar.children[3].click();
+  assert.equal(s.shown("panel-move-designer"), true);
+  assert.equal(s.shown("panel-behavior") || s.shown("sc-panel") || s.shown("panel-recolor"), false);
+  assert.equal(s.subOn(s.actorBar, "move_designer"), true);
+  assert.equal(s.loc.hash, "#tab=actor_mod&sub=move_designer&enemy=Enemy_Biri&cat=fire");
+  assert.deepEqual(calls, ["open"]);
+  s.go("#tab=actor_mod&sub=move_designer&cat=ice");
+  assert.equal(s.dt.currentSub(), "move_designer");
+  assert.equal(calls.at(-1), "hash tab=actor_mod&sub=move_designer&cat=ice");
+  s.dt.openActorMod("behavior");
+  assert.equal(s.shown("panel-move-designer"), false);
 });
 
 test("Actor Modifier routes color and scale, defaults to color, and stays open without LONGSHOT_MOD", () => {

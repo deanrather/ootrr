@@ -128,7 +128,7 @@ pub(crate) fn read_dec(lib: &mut Library, rel: &str, mi: Option<usize>) -> Res<O
     }
 }
 
-fn norm_ref(s: &str) -> Option<String> {
+pub(crate) fn norm_ref(s: &str) -> Option<String> {
     let rest: &str = s.strip_prefix('?').or_else(|| s.strip_prefix("Work/"))?;
     if rest.is_empty() {
         return None;
@@ -237,7 +237,7 @@ fn collect_file_refs(n: &Node, out: &mut Vec<String>) {
     }
 }
 
-fn merge_byml_chain(pack: &BM<String, Vec<u8>>, start: &str) -> BM<String, Node> {
+pub(crate) fn merge_byml_chain(pack: &BM<String, Vec<u8>>, start: &str) -> BM<String, Node> {
     let mut chain: Vec<String> = Vec::new();
     let mut cur: Option<String> = Some(start.to_string());
     let mut seen: BS<String> = BS::new();
@@ -276,9 +276,9 @@ fn anim_projects(pack: &BM<String, Vec<u8>>, comps: &BM<String, String>) -> Vec<
     merged.get("AnimationResources").and_then(Node::as_arr).unwrap_or(&[]).iter().filter_map(|i| i.get("ModelProjectName").and_then(Node::as_str)).map(str::to_string).collect()
 }
 
-type Actor = (BM<String, Vec<u8>>, BM<String, String>, Vec<String>);
+pub(crate) type Actor = (BM<String, Vec<u8>>, BM<String, String>, Vec<String>);
 
-fn actor(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Result<Actor, String>> {
+pub(crate) fn actor(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Result<Actor, String>> {
     let pack_path: String = format!("Pack/Actor/{kind}.pack.zs");
     let Some(raw) = read_dec(lib, &pack_path, mi)? else {
         return Ok(Err(format!("no pack {pack_path}")));

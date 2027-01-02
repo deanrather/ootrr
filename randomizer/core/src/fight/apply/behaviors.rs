@@ -4246,6 +4246,8 @@ mod tests {
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
         assert_eq!(all.len(), 108);
+        assert_eq!(find("weapon_vfx").unwrap().params.len(), 6);
+        assert_eq!(category_of("weapon_vfx"), "Combat & Attacks");
         assert_eq!(find("timed_action").unwrap().params.len(), 5);
         assert_eq!(category_of("timed_action"), "Combat & Attacks");
         assert_eq!(find("no_reaction_actions").unwrap().params.len(), 3);

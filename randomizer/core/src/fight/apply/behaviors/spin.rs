@@ -57,7 +57,7 @@ fn read_f32_or(values: &[(String, J)], key: &str, default: f32) -> f32 {
     }
 }
 
-fn valid_ascii_cmd(s: &str) -> bool {
+pub(super) fn valid_ascii_cmd(s: &str) -> bool {
     !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_graphic())
 }
 

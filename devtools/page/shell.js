@@ -1,10 +1,10 @@
 (function () {
   "use strict";
   const TABS = ["map", "data", "logic", "actor_mod", "lighting", "ui_editor", "romfs", "settings"];
-  const SUBS = { romfs: ["files", "graph", "groups", "flags", "actors"], actor_mod: ["color", "scale", "behavior"] };
+  const SUBS = { romfs: ["files", "graph", "groups", "flags", "actors"], actor_mod: ["color", "scale", "behavior", "move_designer"] };
   const SUB_PANES = {
     romfs: { files: "panel-files", graph: "panel-graph", groups: "panel-groups", flags: "panel-flags", actors: "panel-romfs-actors" },
-    actor_mod: { color: "panel-recolor", scale: "sc-panel", behavior: "panel-behavior" }
+    actor_mod: { color: "panel-recolor", scale: "sc-panel", behavior: "panel-behavior", move_designer: "panel-move-designer" }
   };
   const SUB_BARS = { romfs: "romfs-subtabs", actor_mod: "actor-mod-subtabs" };
   const LEGACY_TABS = { graph: ["romfs", "graph"], flags: ["romfs", "flags"], recolor: ["actor_mod", "color"] };
@@ -159,6 +159,7 @@
     if (tab === "actor_mod" && sub === "color") return window.RecolorStudio && window.RecolorStudio.getHashParams ? window.RecolorStudio.getHashParams() : "";
     if (tab === "actor_mod" && sub === "scale") return window.ScaleStudio && window.ScaleStudio.getHashParams ? window.ScaleStudio.getHashParams() : "";
     if (tab === "actor_mod" && sub === "behavior") return window.FightStudio ? window.FightStudio.getHashParams() : "";
+    if (tab === "actor_mod" && sub === "move_designer") return window.MoveDesigner ? window.MoveDesigner.getHashParams() : "";
     return "";
   }
 
@@ -251,6 +252,7 @@
     if (tab === "actor_mod" && sub === "color" && window.RecolorStudio) window.RecolorStudio.open();
     if (tab === "actor_mod" && sub === "scale" && window.ScaleStudio) window.ScaleStudio.open();
     if (tab === "actor_mod" && sub === "behavior" && window.FightStudio) window.FightStudio.open();
+    if (tab === "actor_mod" && sub === "move_designer" && window.MoveDesigner) window.MoveDesigner.open();
   }
 
   function switchTab(tab, opts) {
@@ -344,7 +346,7 @@
     }
     switchTab(r.tab, { sub: r.sub, skipHash: true, skipOpen: true });
     if (currentTab !== r.tab) return;
-    const studio = r.sub === "files" ? window.FilesStudio : r.sub === "groups" ? window.GroupsStudio : r.sub === "flags" ? window.FlagsStudio : r.sub === "actors" ? window.ActorsStudio : r.sub === "color" ? window.RecolorStudio : r.sub === "scale" ? window.ScaleStudio : r.sub === "behavior" ? window.FightStudio : null;
+    const studio = r.sub === "files" ? window.FilesStudio : r.sub === "groups" ? window.GroupsStudio : r.sub === "flags" ? window.FlagsStudio : r.sub === "actors" ? window.ActorsStudio : r.sub === "color" ? window.RecolorStudio : r.sub === "scale" ? window.ScaleStudio : r.sub === "behavior" ? window.FightStudio : r.sub === "move_designer" ? window.MoveDesigner : null;
     if (studio && studio.applyHash) studio.applyHash(r.params);
     else if (studio) studio.open();
   }

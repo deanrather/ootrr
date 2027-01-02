@@ -290,9 +290,9 @@ function ftHashParams() {
   return p.toString();
 }
 
-function ftSync(push) {
+function ftSync(push, sub = "behavior") {
   if (typeof window === "undefined" || !window.DevTools || !window.DevTools.syncHash) return;
-  if (window.DevTools.currentTab() === "actor_mod" && window.DevTools.currentSub() === "behavior") window.DevTools.syncHash(!!push);
+  if (window.DevTools.currentTab() === "actor_mod" && window.DevTools.currentSub() === sub) window.DevTools.syncHash(!!push);
 }
 
 function ftFresh() {
@@ -314,9 +314,9 @@ function ftDirty() {
   return !!FT.recipe && (!!FT.want || FT.open.length > 0 || ftKey(FT.recipe) !== ftKey(FT.saved));
 }
 
-function ftShown() {
+function ftShown(ui = FT.ui, sub = "behavior") {
   const d = typeof window !== "undefined" && window.DevTools;
-  return !!FT.ui && !!d && d.currentTab() === "actor_mod" && d.currentSub() === "behavior";
+  return !!ui && !!d && d.currentTab() === "actor_mod" && d.currentSub() === sub;
 }
 
 function ftTyping(n) {
@@ -536,10 +536,10 @@ function ftIsNonCombat(x) {
   return !id.startsWith("Enemy_C_") && (id.includes("_Dictionary") || id.endsWith("_Haribote") || id.endsWith("_Dummy") || id.endsWith("_EffectLocater") || id.endsWith("_ClimaxOnly") || id.endsWith("_Leaf"));
 }
 
-function ftFilteredEnemies() {
-  const q = String(FT.enemyQuery || "").trim().toLowerCase();
+function ftFilteredEnemies(query = FT.enemyQuery, filter = FT.enemyFilter) {
+  const q = String(query || "").trim().toLowerCase();
   const words = q ? q.split(/\s+/).filter(Boolean) : [];
-  const f = FT.enemyFilter || "all";
+  const f = filter || "all";
   return FT.enemies.filter(x => {
     if (!FT.showNonCombat && ftIsNonCombat(x)) return false;
     const inPlace = !!(x.in_place || (x.enemy && x.enemy === x.base));
@@ -683,9 +683,9 @@ async function ftJumpToLiveEnemy() {
   ftDrawNotes();
 }
 
-function ftFillPickerList(listEl) {
+function ftFillPickerList(listEl, list = ftFilteredEnemies(), cur = FT.enemy, pick = ftSelectEnemy) {
   listEl.replaceChildren();
-  const groups = ftGroupedEnemies(ftFilteredEnemies());
+  const groups = ftGroupedEnemies(list);
   if (!groups.length) {
     const empty = ftEl("div", "ft-picker-row ft-picker-meta", FT.enemies.length ? "No enemies match this filter." : "Loading enemies…");
     listEl.append(empty);
@@ -695,14 +695,14 @@ function ftFillPickerList(listEl) {
     if (g.items.length === 1) {
       const x = g.items[0];
       const inPlace = !!(x.in_place || (x.enemy && x.enemy === x.base));
-      const row = ftEl("div", "ft-picker-row ft-single" + (x.enemy === FT.enemy ? " on" : ""));
+      const row = ftEl("div", "ft-picker-row ft-single" + (x.enemy === cur ? " on" : ""));
       row.title = x.enemy;
       row.dataset.enemy = x.enemy;
       row.append(
         ftEl("span", "", x.name || x.enemy),
         ftEl("span", "ft-picker-meta", (inPlace ? "Vanilla" : "Custom") + (x.has_recipe ? " *" : ""))
       );
-      row.addEventListener("click", () => ftSelectEnemy(x.enemy));
+      row.addEventListener("click", () => pick(x.enemy));
       listEl.append(row);
       continue;
     }
@@ -715,11 +715,11 @@ function ftFillPickerList(listEl) {
     const vars = ftEl("div", "ft-picker-vars");
     for (const x of g.items) {
       const lbl = ftVariantLabel(x, g.family) + (x.has_recipe ? " *" : "");
-      const btn = ftEl("button", "ft-var-btn" + (x.enemy === FT.enemy ? " on" : "") + (x.has_recipe ? " ft-edited" : ""), lbl);
+      const btn = ftEl("button", "ft-var-btn" + (x.enemy === cur ? " on" : "") + (x.has_recipe ? " ft-edited" : ""), lbl);
       btn.type = "button";
       btn.title = (x.name || x.enemy) + " (" + x.enemy + ")";
       btn.dataset.enemy = x.enemy;
-      btn.addEventListener("click", () => ftSelectEnemy(x.enemy));
+      btn.addEventListener("click", () => pick(x.enemy));
       vars.append(btn);
     }
     row.append(head, vars);
@@ -750,10 +750,10 @@ function ftHumanTitle(t) {
     .replace(/\bwalkbackwards\b/gi, "Walk Backwards");
 }
 
-function ftEnemyDisplayName() {
-  const rec = FT.enemies.find(x => x.enemy === FT.enemy);
+function ftEnemyDisplayName(id = FT.enemy) {
+  const rec = FT.enemies.find(x => x.enemy === id);
   if (rec && rec.name) return rec.name;
-  return (FT.view && FT.view.enemy_name) || FT.enemy || "";
+  return (id === FT.enemy && FT.view && FT.view.enemy_name) || id || "";
 }
 
 function ftEnemySubtitle() {
@@ -2408,7 +2408,7 @@ function ftEdit(f) {
   if (!FT.recipe) return Promise.resolve();
   const base = FT.want || { recipe: FT.recipe, open: FT.open };
   const s = f({ recipe: ftCopy(base.recipe), open: ftCopy(base.open), fills: ftCopy(base.fills) || [] });
-  if (FT.paused && JSON.stringify(s.recipe.changes) !== JSON.stringify(base.recipe.changes) && JSON.stringify(s.recipe) !== JSON.stringify(FT.saved)) {
+  if (FT.paused && !("paused" in s) && JSON.stringify(s.recipe.changes) !== JSON.stringify(base.recipe.changes) && JSON.stringify(s.recipe) !== JSON.stringify(FT.saved)) {
     FT.tell = "Switch to Normal for graph and base data edits. Enhanced edits behavior cards only.";
     ftRender();
     return Promise.resolve();
@@ -2475,7 +2475,7 @@ async function ftPump() {
   const w = FT.want;
   FT.busy = true;
   ftDrawBar();
-  const a = await ftPost("/api/behavior/check", w.recipe);
+  const a = await ftPost("/api/behavior/check", w.recipe, "paused" in w ? { paused: w.paused } : undefined);
   FT.busy = false;
   const r = a.refusal, fills = (w.fills || []).filter(x => w.recipe.changes.some(c => c.op === "add" && c.id === x.id));
   const f = r && r.kind === "open_exit" && r.exit ? fills.find(x => x.id === r.card) : null;
@@ -2488,6 +2488,7 @@ async function ftPump() {
     FT.want = null;
     if (a.status === 200 && a.view && !r) {
       ftPush();
+      if ("paused" in w) FT.paused = w.paused;
       FT.recipe = w.recipe;
       FT.view = a.view;
       FT.open = ftKeep(w.open, a.view);
@@ -2609,12 +2610,15 @@ async function ftTryPoll() {
   ftTryNext(false);
 }
 
+function ftTryMoving(t) {
+  return !!t && (t.state === "starting" || t.state === "changing");
+}
+
 function ftTryNext(now) {
   if (now && FT.tryTimer) clearTimeout(FT.tryTimer);
   if (now) FT.tryTimer = null;
   if (FT.tryGone || FT.tryTimer || typeof setTimeout !== "function") return;
-  const fast = FT.try && (FT.try.state === "starting" || FT.try.state === "changing");
-  FT.tryTimer = setTimeout(ftTryPoll, fast ? 1000 : 5000);
+  FT.tryTimer = setTimeout(ftTryPoll, ftTryMoving(FT.try) ? 1000 : 5000);
 }
 
 async function ftLoad() {
@@ -2720,8 +2724,7 @@ async function ftAnimPoll() {
   }
   if (typeof window !== "undefined" && window.RecolorStudio && !FT.live) return;
   if (FT.animGone || !ftShown() || typeof fetch !== "function") return;
-  const trying = FT.try && (FT.try.state === "starting" || FT.try.state === "changing");
-  if (trying) {
+  if (ftTryMoving(FT.try)) {
     if (typeof setTimeout === "function") FT.animTimer = setTimeout(ftAnimPoll, 1000);
     return;
   }
@@ -2934,7 +2937,64 @@ function ftApplyHash(params) {
   return ftOpen();
 }
 
+function ftUpsertCards(cur, next, cards) {
+  if (!cards || !cards.length) return ftCopy(next);
+  const out = ftCopy(cur), ids = new Set(cards.map(c => c.id));
+  for (const layer of ["changes", "enhanced"]) {
+    for (const c of next[layer] || []) {
+      if (ids.has(c.id)) ftPut(out[layer] = out[layer] || [], ftCopy(c), x => x.id === c.id && (x.op === "behavior" || x.op === "override"));
+    }
+  }
+  return out;
+}
+
+function ftLastFault() {
+  const m = FT.msg;
+  return m && m.bad ? (m.refusal ? ftRefusal(m.refusal) : m.error || m.lead) : "";
+}
+
+async function ftLoadRecipe(enemy, recipe, cards) {
+  if (!recipe || !enemy) return { ok: false, error: "There is no behavior to load." };
+  if (!ftBuild()) return { ok: false, error: "Enemy Behavior is not on this page." };
+  if (FT.loading) await FT.loading;
+  if (FT.busy || FT.want) return { ok: false, error: "Enemy Behavior is still checking a change. Send the card again in a moment." };
+  if (enemy !== FT.enemy && ftDirty()) return { ok: false, error: "Enemy Behavior has unsaved changes to " + ftEnemyDisplayName() + ". Save or revert them, then send the card again." };
+  if (enemy !== FT.enemy || !FT.loaded || !FT.recipe) {
+    ftResetForEnemy(enemy);
+    FT.loading = ftLoad().finally(() => { FT.loading = null; });
+    await FT.loading;
+  }
+  if (!FT.recipe) return { ok: false, error: FT.error || (FT.view && FT.view.refusal ? ftRefusal(FT.view.refusal) : "There is no behavior to load.") };
+  const next = ftUpsertCards(FT.recipe, recipe, cards);
+  const layered = ftKey(next.enhanced || []) !== ftKey(FT.recipe.enhanced || []);
+  const paused = layered ? FT.paused || [] : ftKey(next.changes) !== ftKey(FT.recipe.changes) ? undefined : FT.paused;
+  await ftEdit(s => ({ recipe: next, open: s.open, fills: [], paused }));
+  ftFresh();
+  const error = ftLastFault();
+  return error ? { ok: false, error } : { ok: true };
+}
+
+async function ftTryRead() {
+  try {
+    const r = await fetch("/api/behavior/try");
+    const j = r.ok ? await r.json() : null;
+    if (j && typeof j.state === "string") FT.try = j;
+    else if (r.status === 404) FT.try = null;
+  } catch {
+  }
+  return FT.try;
+}
+
+async function ftTryNow(restart) {
+  if (!await ftTryRead()) return { ok: false, error: "Try in game is not available here." };
+  const why = restart ? ftFault() : ftTryBlock();
+  if (why) return { ok: false, error: why };
+  await ftTry(!!restart);
+  const error = ftLastFault();
+  return error ? { ok: false, error } : { ok: true, try: FT.try };
+}
+
 if (typeof window !== "undefined") {
-  window.FightStudio = { open: ftOpen, applyHash: ftApplyHash, getHashParams: ftHashParams, setLive: ftSetLive };
+  window.FightStudio = { open: ftOpen, applyHash: ftApplyHash, getHashParams: ftHashParams, setLive: ftSetLive, loadRecipe: ftLoadRecipe, tryInGame: ftTryNow, tryState: ftTryRead };
   window.BehaviorStudio = window.FightStudio;
 }

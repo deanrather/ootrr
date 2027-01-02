@@ -825,10 +825,82 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use crate::ainb::Ainb;
+    use crate::difficulty::elink::{self, Link};
+    use crate::difficulty::fx;
     use crate::fight::manifest::{COOP_SEED_FILE, MANIFEST_FILE};
     use crate::json::{self as jn, Json as J};
+    use crate::sarc::{self, Entry};
+
+    pub(crate) fn visual_recipe(enemy: &str, offset: &str) -> String {
+        format!(
+            r#"{{"format": 2, "enemy": "{enemy}", "base": "Enemy_Dinolfos", "changes": [
+            {{"op": "behavior", "id": "visual_shot", "card": "projectile_attack", "values": {{"trigger": "RushAttack", "variation": "VisualShot", "bone": "Chin", "charge": 60, "charge_as_seq": ["Uproar:22", "BackStep:18"], "charge_fx": "{}", "charge_fx_pulse": 14}}}},
+            {{"op": "behavior", "id": "visual_blade", "card": "weapon_vfx", "values": {{"offsets_z": "{offset}", "commands": ["RushAttack:VisualShot"]}}}}
+            ]}}"#,
+            fx::KEY
+        )
+    }
+
+    pub(crate) fn assert_visuals(romfs: &P, root: &P, enemy: &str, blade: &str, offset: f32) {
+        let mut rf: Romfs = Romfs::open(romfs).unwrap();
+        let out: PB = root.join("romfs");
+        let raw: Vec<u8> = rf.zs.decompress(&fs::read(out.join(pk::pack_of(enemy))).unwrap()).unwrap();
+        let es: Vec<Entry> = sarc::parse(&raw).unwrap();
+        let a: Ainb = es
+            .iter()
+            .filter(|e| e.name.ends_with(".action.root.ainb"))
+            .map(|e| Ainb::parse(&e.data).unwrap())
+            .find(|a| a.cmd_root("RushAttack:VisualShot").is_some())
+            .unwrap();
+        let plays: Vec<&str> = a.find_els("ExecuteASPlay").into_iter().filter_map(|i| a.prop_str(i, "ASCommand")).collect();
+        assert!(plays.windows(2).any(|w| w == ["Uproar", "BackStep"]), "{enemy} lost charge_as_seq");
+        let emits = |key: &str| -> Vec<usize> { a.find_els(fx::EMIT).into_iter().filter(|&i| a.in_str(i, "XLinkKeyName") == Some(key)).collect() };
+        let pulse: bool = emits(fx::KEY).into_iter().filter_map(|i| a.parent_of(i).ok()).any(|(p, _)| {
+            a.prop_bool(p, "IsLoop") == Some(true) && a.params[p].group(2).iter().any(|k| a.prop_f32(k.a as usize, "BaseFrameTime") == Some(14.0))
+        });
+        assert!(pulse, "{enemy} lost charge_fx_pulse");
+        assert_eq!(emits(blade).len(), 1, "{enemy} lost weapon_vfx in its graph");
+
+        let link: Vec<u8> = rf.zs.decompress(&fs::read(out.join(elink::FILE)).unwrap()).unwrap();
+        let l: Link = Link::parse(&link).unwrap();
+        let u: usize = l.user("Enemy_Dinolfos").unwrap();
+        let c: usize = l.find_key(u, blade).unwrap();
+        assert_eq!(l.param_at(l.users[u].calls[c].param_pos()).unwrap().get(fx::POSITION_Z), l.direct_f32(offset), "{enemy}");
+        let table: Rst = Rst::parse(&rf.zs.decompress(&fs::read(out.join(rsizetable::TABLE_PATH)).unwrap()).unwrap()).unwrap();
+        let game: u32 = rsizetable::load(&mut rf).unwrap().get(elink::FILE).unwrap();
+        assert!(table.get(elink::FILE).unwrap() > game, "the grown effect file kept its old size entry");
+    }
+
+    #[test]
+    fn feat_build_enemies_writes_every_visual_card_field_for_a_vanilla_enemy_and_its_clone() {
+        let Some(romfs) = romfs_dir() else { return };
+        let extra: PB = temp_dir("visual-extra");
+        let clone: &str = "Enemy_C_FxDinolfos";
+        fs::write(extra.join("Enemy_Dinolfos.json"), visual_recipe("Enemy_Dinolfos", "0.5")).unwrap();
+        fs::write(extra.join("Enemy_C_FxDinolfos.json"), visual_recipe(clone, "0.9").replace("\"changes\"", "\"inherit_base_layers\": false, \"changes\"")).unwrap();
+        let load: PB = temp_dir("visual-out");
+        let built: BuiltEnemies = build_enemies(
+            &romfs,
+            &load,
+            "visual",
+            &BuildEnemiesOpts {
+                extra_behaviors: Some(extra.clone()),
+                strict_behaviors: true,
+                actors: vec![clone.to_string()],
+                only: vec!["Enemy_Dinolfos".to_string()],
+                ..BuildEnemiesOpts::default()
+            },
+        )
+        .unwrap();
+        assert_visuals(&romfs, &built.root, "Enemy_Dinolfos", "OotrrBladeFire0", 0.5);
+        assert_visuals(&romfs, &built.root, clone, "OotrrBladeFire0_Enemy_C_FxDinolfos", 0.9);
+
+        let _ = fs::remove_dir_all(&extra);
+        let _ = fs::remove_dir_all(&load);
+    }
 
     fn romfs_dir() -> Option<PB> {
         let p: PB = ootrr_game::test_romfs::path();

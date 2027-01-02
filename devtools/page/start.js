@@ -9,7 +9,7 @@ function applyLongshotGate(on, dataEdit) {
   if (window.EditorModes && typeof window.EditorModes.refresh === "function") {
     window.EditorModes.refresh();
   }
-  for (const studio of [window.RecolorStudio, window.ScaleStudio]) {
+  for (const studio of [window.RecolorStudio, window.ScaleStudio, window.MoveDesigner]) {
     if (studio && typeof studio.gateChanged === "function") studio.gateChanged();
   }
   if (typeof ftGateChanged === "function") ftGateChanged();

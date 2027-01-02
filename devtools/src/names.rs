@@ -102,7 +102,7 @@ fn rows<'a>(j: &'a Json, k: &str) -> &'a [Json] {
     j.get(k).and_then(Json::as_arr).unwrap_or(&[])
 }
 
-fn texts(j: &Json, k: &str) -> Vec<String> {
+pub(crate) fn texts(j: &Json, k: &str) -> Vec<String> {
     rows(j, k).iter().filter_map(Json::as_str).map(str::to_string).collect()
 }
 

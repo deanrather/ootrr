@@ -364,6 +364,7 @@ function rcShowLive(info) {
   rcRenderPidSelect();
   if (typeof window !== "undefined" && window.ScaleStudio && window.ScaleStudio.setLive) window.ScaleStudio.setLive(RC.liveInfo);
   if (typeof window !== "undefined" && window.FightStudio && window.FightStudio.setLive) window.FightStudio.setLive(RC.liveInfo);
+  if (typeof window !== "undefined" && window.MoveDesigner && window.MoveDesigner.setLive) window.MoveDesigner.setLive(RC.liveInfo);
 }
 
 function rcApplyGate() {
