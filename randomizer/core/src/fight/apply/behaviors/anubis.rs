@@ -408,7 +408,7 @@ fn prepare_thunder(a: &mut Ainb, seed: &str, slot: &[u8], spot: usize) -> Res<us
     Ok(n)
 }
 
-fn sleep_unfired_thunder(a: &mut Ainb, seed: &str, slot: &[u8]) -> Res<usize> {
+pub(super) fn sleep_unfired(a: &mut Ainb, seed: &str, slot: &[u8]) -> Res<usize> {
     let held: usize = a.add_node(&Spec::query(HAS_PREPARED, &format!("{seed} held")).out(1, "HasPreparedActor").spare_ptr("ActorNameHash", U32_PTR))?;
     let named: usize = gohma::sleep_beam(a, &format!("{seed} named"), slot)?;
     let rest: usize = a.add_node(&Spec::node(SLEEP_PREPARED, &format!("{seed} prepared")).prop(1, "ExecuteEveryFrame", flag(false)))?;
@@ -436,7 +436,7 @@ fn add_mirror(a: &mut Ainb, seed: &str, r: &Rite, m: &Mirror, next: usize) -> Re
     a.set_in_flags(VEC3, velocity, CONST)?;
     let finish: usize = a.twin(r.finish, &format!("{seed} finish"))?;
     let rest: usize = opening(a, seed, r, m.recovery)?;
-    let stop: usize = sleep_unfired_thunder(a, &format!("{seed} stop"), &slot)?;
+    let stop: usize = sleep_unfired(a, &format!("{seed} stop"), &slot)?;
     let state: usize = rite_state(a, seed, r, &[charge, shoot, finish, rest], &[stop])?;
 
     let gap: usize = toward(a, &format!("{seed} gap"), true, (link, LINK_POS), (r.center, CENTER_POS))?;

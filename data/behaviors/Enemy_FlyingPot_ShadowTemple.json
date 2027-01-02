@@ -1,0 +1,39 @@
+{
+  "format": 2,
+  "enemy": "Enemy_FlyingPot_ShadowTemple",
+  "base": "Enemy_FlyingPot_ShadowTemple",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "antics",
+      "card": "flying_pot_antics",
+      "values": {
+        "donor_actor": "Enemy_Octorok",
+        "donor_projectile": "Octorok_Bullet",
+        "feint_weight": 22,
+        "feint_hold_frames": 45.0,
+        "feint_as_rate": 0.15,
+        "feint_speed_mult": 1.35,
+        "homing_weight": 22,
+        "homing_pre_rattle": 36.0,
+        "homing_frames": 24.0,
+        "homing_speed": 8.0,
+        "high_arc_weight": 18,
+        "arc_rise_frames": 28.0,
+        "arc_rise_speed": 4.0,
+        "arc_hover_frames": 36.0,
+        "arc_dive_speed": 10.0,
+        "second_pass_weight": 18,
+        "pass_brake_frames": 40.0,
+        "reaim_hover_frames": 45.0,
+        "shard_weight": 20,
+        "shard_min_distance": 3.0,
+        "shard_telegraph_frames": 60.0,
+        "shard_recovery_frames": 35.0,
+        "shard_speed": 15.0,
+        "shard_damage": 2
+      }
+    }
+  ]
+}
