@@ -775,6 +775,7 @@ fn build_enemies_held(romfs: &P, load: &P, mod_name: &str, opts: &BuildEnemiesOp
         &mut gamedata_flags,
     )?;
     let _: usize = ce::hookshot_shock::write(&mut rf, &pk, &mut rst, only_set.as_ref(), &mut actors)?;
+    let _: usize = crate::fight::boulders::write(&mut rf, &pk, &mut rst, only_set.as_ref(), &mut actors)?;
 
     let _: usize = write_gamedata_flags(&mut rf, &pk, &mut rst, &gamedata_flags)?;
 

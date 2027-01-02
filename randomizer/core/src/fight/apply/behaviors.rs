@@ -43,7 +43,7 @@ mod weapon_vfx;
 #[cfg(test)]
 mod wolfos;
 
-pub(crate) use combat::can_apply_friendly_fire;
+pub(crate) use combat::{can_apply_friendly_fire, NEUTRAL_AFFILIATION};
 pub(crate) use shabom::DONORS as SHABOM_DONORS;
 pub use feints::{clear_on_enter, until};
 

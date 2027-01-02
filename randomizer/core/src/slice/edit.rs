@@ -1154,6 +1154,7 @@ pub fn build_data_held_with(
         extra += crate::enemy_health_bars::write(&mut rf, &pk, &mut rst, p.qol.enemy_health_bars)?;
     }
     extra += crate::custom_enemies::hookshot_shock::write(&mut rf, &pk, &mut rst, None, &mut manifest_actors)?;
+    extra += crate::fight::boulders::write(&mut rf, &pk, &mut rst, None, &mut manifest_actors)?;
     if let Some(t) = p.difficulty.sizes()? {
         extra += crate::difficulty::size_spawn::write(&mut rf, &pk, &mut rst, &seed.seed, t)?;
         extra += crate::difficulty::size_place::write(&mut rf, &pk, &mut rst, &sized_placed, t, p.difficulty.pin_life())?;
@@ -2586,7 +2587,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_a_seed_build_always_adds_the_hookshot_shock_and_size_clones_carry_it() {
+    fn feat_a_seed_build_always_adds_boulder_hits_and_the_hookshot_shock_and_size_clones_carry_it() {
         use crate::custom_enemies::hookshot_shock::{self as hs, is_shape, TARGETS};
         let Some(root) = real() else {
             return;
@@ -2615,6 +2616,13 @@ mod tests {
             assert!(clones > 0, "no size clone of a target was built");
             for p in hs::sources() {
                 assert!(b.root.join("romfs").join(&p).is_file(), "{p}");
+            }
+            for actor in crate::fight::boulders::ACTORS {
+                let path: String = crate::custom_enemies::pack::pack_of(actor);
+                let base: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.read_zs(&path).unwrap()).unwrap();
+                let want: Vec<crate::sarc::Entry> = crate::fight::boulders::patch(&base, actor).unwrap();
+                let got: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&std::fs::read(b.root.join("romfs").join(&path)).unwrap()).unwrap()).unwrap();
+                assert!(got.len() == want.len() && want.iter().all(|w| got.iter().any(|g| g.name == w.name && g.data == w.data)), "{actor} with enhanced enemies {on}");
             }
             let _ = std::fs::remove_dir_all(&load);
         }

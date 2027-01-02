@@ -51,6 +51,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::soul_model::sources());
     out.extend(crate::custom_enemies::sources());
     out.extend(crate::custom_enemies::donor_sources());
+    out.extend(crate::fight::boulders::sources());
     out.extend(crate::difficulty::size_data::sources());
     out.extend(crate::difficulty::size_spawn::sources());
     out.extend(gates::sources(gates::all()));
