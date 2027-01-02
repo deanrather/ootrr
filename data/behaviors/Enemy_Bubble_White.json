@@ -21,6 +21,7 @@
         "height": 2.5,
         "drop_speed": 3.5,
         "charge_fx": "攻撃（予兆）",
+        "anchor": "self",
         "damage": 4,
         "recovery": 60,
         "recover_as": "Wait",
