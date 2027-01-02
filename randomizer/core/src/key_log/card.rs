@@ -62,6 +62,7 @@ pub struct Card {
     pub intro: bool,
     pub done: Option<Rule>,
     pub unlock: Option<String>,
+    pub quiet_done: bool,
     pub tallies: Vec<Tally>,
     pub any: Vec<AnyOf>,
     pub least: Vec<AtLeast>,
@@ -253,9 +254,6 @@ impl Card {
         if self.intro && self.unlock.is_some() {
             return bad("opens the menu and cannot be hidden");
         }
-        if self.kind != Kind::Single && self.unlock.is_some() {
-            return bad("is not a single card and cannot be hidden");
-        }
         if let Some(what) = self.tallies.iter().find_map(fault).or_else(|| self.any.iter().find_map(AnyOf::fault)).or_else(|| self.least.iter().find_map(AtLeast::fault)) {
             return bad(what);
         }
@@ -308,7 +306,7 @@ mod tests {
 
     fn card(id: &str, kind: Kind) -> Card {
         let lines: Vec<Line> = if kind == Kind::Header { Vec::new() } else { vec![Line::Shown("Found: 1".to_string())] };
-        Card { id: format!("{OURS}{id}"), kind, title: "Title".to_string(), body: "Body.".to_string(), heading: "Heading".to_string(), lines, step: STEP, intro: false, done: None, unlock: None, tallies: Vec::new(), any: Vec::new(), least: Vec::new() }
+        Card { id: format!("{OURS}{id}"), kind, title: "Title".to_string(), body: "Body.".to_string(), heading: "Heading".to_string(), lines, step: STEP, intro: false, done: None, unlock: None, quiet_done: false, tallies: Vec::new(), any: Vec::new(), least: Vec::new() }
     }
 
     #[test]
@@ -420,8 +418,7 @@ mod tests {
     #[test]
     fn a_card_the_menu_cannot_show_is_refused_by_name() {
         type Break = fn(&mut Card);
-        let breaks: [(&str, Break); 16] = [
-            ("not a single card", |c| (c.kind, c.unlock) = (Kind::Child, Some("Key".to_string()))),
+        let breaks: [(&str, Break); 15] = [
             ("no number", |c| c.least = vec![AtLeast::new("OOTRR_Enough_Exp", "Count", 0)]),
             ("two different", |c| c.any = vec![AnyOf::new("OOTRR_Two_Exp", &["A"])]),
             ("no flag", |c| c.done = Some(Rule { wants: Vec::new() })),
@@ -449,6 +446,14 @@ mod tests {
         full.lines.extend([either("A"), either("B")]);
         assert_eq!(full.slots().len(), BOX_SLOTS);
         full.check().unwrap();
+    }
+
+    #[test]
+    fn feat_a_hidden_header_with_hidden_child_cards_is_allowed_and_each_starts_on_ready() {
+        let hidden = |id: &str, kind: Kind| -> Card { Card { unlock: Some(format!("Seen_{id}")), ..card(id, kind) } };
+        let v: Vec<Card> = vec![hidden("A", Kind::Header), hidden("B", Kind::Child), hidden("C", Kind::Child)];
+        check_all(&v).unwrap();
+        assert!(v.iter().all(|c| c.first_step() == READY));
     }
 
     #[test]
