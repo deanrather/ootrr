@@ -103,6 +103,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.insert(crate::entr::map_labels::PARAM.to_string());
     out.insert(crate::now_playing::TABLE.to_string());
     out.extend(crate::area_intros::SENSOR_MAPS.iter().map(|m| m.to_string()));
+    out.insert(crate::key_log::CHALLENGE_ACTOR_PACK.to_string());
     out.insert("Pack/ZsDic.pack.zs".to_string());
     out.into_iter().collect()
 }
