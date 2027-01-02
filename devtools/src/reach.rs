@@ -3,7 +3,7 @@ use std::collections::{HashMap as Map, VecDeque as Queue};
 use crate::air::Wall;
 use crate::body::{HIDDEN, MOVES, VOID};
 use crate::mat::{V3, len, sub};
-use crate::solid::{Hit, Solid, stops, unit};
+use crate::solid::{Hit, Solid, burns, stops, unit};
 use crate::water::Pool;
 
 pub const CELL: f64 = 0.5;
@@ -61,7 +61,7 @@ fn heights(s: &Solid, pool: Option<&Pool>, x: f64, z: f64) -> Col {
     let mut ys: Vec<(f64, bool)> = Vec::new();
     for h in all.iter().filter(|h| stops(h.flags) && h.flags & (HIDDEN | VOID) == 0 && h.normal[1] >= SLOPE) {
         let y: f64 = h.at[1];
-        if all.iter().any(|c| stops(c.flags) && c.flags & MOVES == 0 && c.at[1] > y + LAYER && c.at[1] < y + ROOM) {
+        if burns(&all, y) || all.iter().any(|c| stops(c.flags) && c.flags & MOVES == 0 && c.at[1] > y + LAYER && c.at[1] < y + ROOM) {
             continue;
         }
         match ys.last_mut() {
@@ -293,7 +293,7 @@ impl Reach {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::body::{Place, YES};
+    use crate::body::{LAVA, Place, YES};
     use crate::rules::made::{floor, quad};
 
     fn wall(s: &mut Solid, x: f32) {
@@ -343,6 +343,18 @@ mod tests {
         let r: Reach = Reach::boxed(&s, None, &[[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]], &[exit], CELL, f64::MAX);
         assert_eq!(r.seeds, 1);
         assert!(r.holds(&s, [3.0, 0.0, 0.0]) && !r.holds(&s, [5.0, 0.0, 0.0]) && !r.holds(&s, [9.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn bug_reach_walks_on_no_lava_nor_on_a_floor_sunk_in_it() {
+        let mut s: Solid = Solid::default();
+        quad(&mut s, [[-10.0, 2.0, -10.0], [-10.0, 2.0, 10.0], [0.0, 2.0, 10.0], [0.0, 2.0, -10.0]], YES, 1);
+        quad(&mut s, [[0.0, 0.0, -10.0], [0.0, 0.0, 10.0], [10.0, 0.0, 10.0], [10.0, 0.0, -10.0]], YES | LAVA, 2);
+        quad(&mut s, [[0.0, -1.0, -10.0], [0.0, -1.0, 10.0], [10.0, -1.0, 10.0], [10.0, -1.0, -10.0]], YES, 3);
+        quad(&mut s, [[4.0, 0.5, -2.0], [4.0, 0.5, 2.0], [6.0, 0.5, 2.0], [6.0, 0.5, -2.0]], YES, 4);
+        let r: Reach = Reach::of(&s, None, &[[-5.0, 2.0, 0.0], [5.0, 0.0, 0.0]], CELL);
+        assert!(r.seeds == 1 && r.holds(&s, [-2.0, 2.0, 3.0]));
+        assert!(!r.holds(&s, [3.0, 0.0, 0.0]) && !r.holds(&s, [3.0, -1.0, 0.0]) && !r.holds(&s, [5.0, 0.5, 0.0]));
     }
 
     #[test]

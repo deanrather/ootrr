@@ -1,6 +1,6 @@
 use ootrr_core::json::Json;
 
-use crate::body::{Ground, VOID};
+use crate::body::{Ground, LAVA, VOID};
 use crate::shape::Tri;
 use crate::surf::Labels;
 
@@ -69,7 +69,7 @@ pub fn pack(g: &Ground, l: &Labels) -> Vec<u8> {
     for k in &order {
         for p in &g.tris[*k as usize] {
             let q: [u64; 3] = [0, 1, 2].map(|i| ((p[i] as f64 - lo[i]) / step[i]).round_ties_even() as u64);
-            at.push((q[0] | q[1] << 16 | q[2] << 32 | ((g.flags[*k as usize] & !VOID) as u64) << 48, at.len() as u32));
+            at.push((q[0] | q[1] << 16 | q[2] << 32 | ((g.flags[*k as usize] & !(VOID | LAVA)) as u64) << 48, at.len() as u32));
         }
     }
     at.sort_unstable();
@@ -135,7 +135,7 @@ mod tests {
         let a: Tri = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 0.0, 10.0]];
         let b: Tri = [[10.0, 0.0, 0.0], [10.0, 0.0, 10.0], [0.0, 0.0, 10.0]];
         let far: Tri = [[-100.0, 5.0, 0.0], [-90.0, 5.0, 0.0], [-100.0, 5.0, 9.0]];
-        let g: Ground = Ground { tris: vec![a, far, b], flags: vec![1, 5, 1 | VOID], ..Ground::default() };
+        let g: Ground = Ground { tris: vec![a, far, b], flags: vec![1, 5, 1 | VOID | LAVA], ..Ground::default() };
         let out: Vec<u8> = pack(&g, &Labels::default());
         let (h, rest): (Json, &[u8]) = parts(&out);
         assert!(h.get("surfs").is_none());

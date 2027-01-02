@@ -277,6 +277,10 @@ pub fn check(site: &Site, d: &ed::Data, row: &Row, zones: &[Zone]) -> (Verdict, 
         return (v, Some(found));
     }
     offer_faults(site, p, s, &mut v);
+    if let Some(code) = sound::footing(site, p.pos, stand, &found) {
+        v.codes.push(code);
+        v.notes.push(format!("{code}: the ground under it at {:.2?}", found.foot.unwrap_or(p.pos)));
+    }
     let under: Option<f64> = found.foot.and_then(|f| sound::depth_at(site, f));
     let depth: Option<f64> = if stand == Stand::Floor { under } else { found.depth };
     let water: bool = found.top.is_some();

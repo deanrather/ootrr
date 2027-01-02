@@ -235,6 +235,9 @@ pub fn settle(site: &Site, k: &Kind, water: bool, at: V3, floor: f64, child: boo
     if let Some(f) = found.faults.first() {
         return Err(f.code);
     }
+    if let Some(code) = sound::footing(site, place, stand, &found) {
+        return Err(code);
+    }
     if found.moves {
         return Err(MOVING);
     }
@@ -340,6 +343,23 @@ mod tests {
         assert!(clung.stand == Stand::Wall && (clung.at[0] - 9.98).abs() < 1e-6 && clung.at[1] >= WALL_LOW, "{:?}", clung.at);
         assert!((clung.yaw.unwrap() + std::f64::consts::FRAC_PI_2).abs() < 1e-6);
         assert_eq!(settle(&site, kind("Enemy_Skullwalltula"), false, [0.0, 0.0, 0.0], 0.0, false).unwrap_err(), NO_WALL);
+    }
+
+    #[test]
+    fn bug_a_wall_kind_hangs_on_no_wall_across_a_pit() {
+        let hung = |deep: f32, flags: u16| -> Result<Settled, &'static str> {
+            let mut s: Solid = Solid::default();
+            quad(&mut s, [[-10.0, 0.0, -10.0], [-10.0, 0.0, 10.0], [0.0, 0.0, 10.0], [0.0, 0.0, -10.0]], YES, 1);
+            quad(&mut s, [[0.0, deep, -10.0], [0.0, deep, 10.0], [3.0, deep, 10.0], [3.0, deep, -10.0]], flags, 2);
+            quad(&mut s, [[3.0, -9.0, -10.0], [3.0, -9.0, 10.0], [3.0, 6.0, 10.0], [3.0, 6.0, -10.0]], YES, 3);
+            let r: Reach = Reach::of(&s, None, &[[-5.0, 0.0, 0.0]], CELL);
+            settle(&Site { solid: &s, pool: None, reach: &r }, kind("Enemy_Skullwalltula"), false, [-0.3, 0.0, 0.0], 0.0, false)
+        };
+        assert!(hung(0.0, YES).is_ok(), "{:?}", hung(0.0, YES));
+        assert_eq!(hung(-4.0, YES).unwrap_err(), sound::OVER_DROP);
+        assert_eq!(hung(-0.2, YES | crate::body::LAVA).unwrap_err(), sound::OVER_LAVA);
+        assert_eq!(hung(0.0, YES | VOID).unwrap_err(), sound::VOID_FLOOR);
+        assert_eq!(hung(0.0, YES | HIDDEN).unwrap_err(), sound::NO_WALK);
     }
 
     #[test]

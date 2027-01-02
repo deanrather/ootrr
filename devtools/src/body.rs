@@ -33,7 +33,9 @@ pub const TERRAIN: u16 = 8;
 pub const CLIMB: u16 = 16;
 pub const HIDDEN: u16 = 32;
 pub const VOID: u16 = 64;
+pub const LAVA: u16 = 128;
 const VOID_TAG: u64 = 1 << 4;
+const LAVAS: [&str; 2] = ["MinusObj_EldinHardLavaPlane_", "_LavaFall_"];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Place {
@@ -275,7 +277,8 @@ impl World<'_> {
         let before: usize = out.tris.len();
         out.of.push((before, hash));
         let hidden: bool = act.map(|a| self.actors.air_wall(self.fs, &a.actor)).transpose()?.unwrap_or(false);
-        let marks: u16 = if moves { MOVES } else { 0 } | if hidden { HIDDEN } else { 0 };
+        let lava: bool = act.is_some_and(|a| LAVAS.iter().any(|n| a.actor.contains(n)));
+        let marks: u16 = if moves { MOVES } else { 0 } | if hidden { HIDDEN } else { 0 } | if lava { LAVA } else { 0 };
         let put: Put = Put { b: t.b, kinds, solid: &solid, voids: &voids, mats: &mats, marks };
         put.shape(shape_at(t.b, e)?, &m, at, 0, out)?;
         if moved && out.tris.len() == before {

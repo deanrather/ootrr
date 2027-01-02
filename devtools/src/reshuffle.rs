@@ -910,6 +910,85 @@ mod tests {
         }
     }
 
+    fn codes_at(g: &pa::Ground, map: &str, kind: &str, at: &str, offer: &str) -> Vec<&'static str> {
+        let line: String = format!("x\t{map}\t\tchild\t{kind}\t{at}\t0\t0\t{offer},1,3");
+        let p: ed::Placement = ed::extra_rows(&line, "test").unwrap().pop().unwrap();
+        pa::check(&g.site(), ed::data().unwrap(), &pa::Row { p, fill: Some(0) }, &[]).0.codes
+    }
+
+    fn lava_under(g: &pa::Ground, p: [f32; 3]) -> bool {
+        let p: [f64; 3] = p.map(|v| v as f64);
+        g.land.solid.floors(p[0], p[2]).iter().rfind(|h| h.at[1] <= p[1] + 0.05).is_some_and(|h| h.flags & crate::body::LAVA != 0)
+    }
+
+    #[test]
+    fn bug_wall_enemy_never_hangs_over_lava_or_pit_in_dmc() {
+        let Some(mut g) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let map: &str = "DeathMountainCrater_Child";
+        let land: pa::Ground = pa::ground_of(&mut g.lib, &g.names, map).unwrap();
+        let codes: Vec<&str> = codes_at(&land, map, "Enemy_Skullwalltula", "-23.9\t108.6\t-28.3", "wall");
+        assert!(codes.contains(&crate::sound::OVER_LAVA), "{codes:?}");
+        let k: &ed::Kind = ed::data().unwrap().kind("Enemy_Skullwalltula").unwrap();
+        let mut hung: usize = 0;
+        for n in land.reach.spots(&land.land.solid, &[]) {
+            let Ok(s) = settle::settle(&land.site(), k, false, n.at, n.at[1], true) else {
+                continue;
+            };
+            hung += 1;
+            assert!(s.at[1] - s.floor <= 3.0, "{:?} hangs {} over its floor", s.at, s.at[1] - s.floor);
+            assert!(!lava_under(&land, s.found.on.map(|v| v as f32)), "{:?} hangs over lava", s.at);
+        }
+        println!("{map}: {hung} cells offer a wall");
+        assert!(hung > 50, "{hung}");
+        for p in added_at(&mut g, map) {
+            assert!(!lava_under(&land, p), "{p:?} is over lava");
+        }
+    }
+
+    #[test]
+    fn bug_dmc_child_reshuffle_places_no_enemy_under_map_or_on_lava() {
+        let Some(mut g) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let map: &str = "DeathMountainCrater_Child";
+        let land: pa::Ground = pa::ground_of(&mut g.lib, &g.names, map).unwrap();
+        for n in land.reach.spots(&land.land.solid, &[]) {
+            let p: [f32; 3] = n.at.map(|v| v as f32);
+            assert!(!lava_under(&land, p), "Link walks on lava at {p:?}");
+            assert!(!(p[2] > 34.0 && p[1] > 90.0 && p[1] < 115.0), "{p:?} is behind the crater wall, under the map");
+        }
+        for p in added_at(&mut g, map) {
+            assert!(!lava_under(&land, p), "{p:?} is over lava");
+            assert!(p[1] > 107.0 || p[1] < 90.0, "{p:?} is at the height of the lava");
+            let up: Option<crate::solid::Hit> = land.land.solid.ray_but([p[0] as f64, p[1] as f64 + 1.0, p[2] as f64], [0.0, 1.0, 0.0], 200.0, crate::body::MOVES | crate::body::HIDDEN);
+            assert!(up.is_none_or(|h| h.normal[1] <= 0.05), "{p:?} is under the map");
+        }
+    }
+
+    #[test]
+    fn bug_water_surface_enemy_stays_inside_pit_wall_in_botw() {
+        let Some(mut g) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let map: &str = "BottomOfTheWell";
+        let land: pa::Ground = pa::ground_of(&mut g.lib, &g.names, map).unwrap();
+        let k: &ed::Kind = ed::data().unwrap().kind("Enemy_Octorok").unwrap();
+        assert!(settle::settle(&land.site(), k, true, [-19.5, 85.3, -37.5], 85.3, true).is_err());
+        let codes: Vec<&str> = codes_at(&land, map, "Enemy_Octorok", "-19.5\t85.3\t-37.5", "water_surface");
+        assert!(codes.contains(&crate::sound::NO_FLOOR) && codes.contains(&crate::sound::BEHIND), "{codes:?}");
+        assert!(settle::settle(&land.site(), k, true, [-26.0, 85.3, -37.5], 85.3, true).is_ok(), "the pool inside the wall still takes one");
+        let out: Out = planned(&mut g, &[], map, map);
+        for r in ops(&out.batch, "add").iter().map(|o| o.get("record").unwrap()) {
+            let p: [f32; 3] = xyz(r);
+            assert!(!(p[0] > -20.5 && p[0] < -18.5 && (p[2] + 37.5).abs() < 1.0 && (p[1] - 85.3).abs() < 1.0), "{} at {p:?} is outside the pit", text(r, "kind"));
+        }
+    }
+
     #[test]
     fn bug_no_enemy_stands_past_the_graveyard_exit_or_on_the_lost_woods_canopy() {
         let Some(mut g) = game() else {

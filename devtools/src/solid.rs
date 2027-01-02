@@ -1,6 +1,6 @@
 use std::collections::{HashMap as Map, HashSet as Set};
 
-use crate::body::{Ground, MOVES, UNKNOWN, VOID, YES};
+use crate::body::{Ground, LAVA, MOVES, UNKNOWN, VOID, YES};
 use crate::mat::{V3, add, cross, dot, len, mul, sub};
 use crate::pit::Pit;
 use crate::shape::{Tri, Tri64};
@@ -9,6 +9,8 @@ const CELL: f64 = 8.0;
 const ON_EDGE: f64 = 1e-6;
 const FLAT: f64 = 0.05;
 const SEAM: f64 = 1e-4;
+const LAVA_UP: f64 = 0.75;
+const LAVA_DEEP: f64 = 1.5;
 const MOST_CELLS: f64 = 4096.0;
 const LOST_MAP: &str = "the collision of this map can't be read";
 const LOST_TILE: &str = "the collision of this tile can't be read";
@@ -56,6 +58,10 @@ pub struct Touch {
 
 pub fn stops(flags: u16) -> bool {
     flags & (YES | UNKNOWN) != 0
+}
+
+pub fn burns(line: &[Hit], y: f64) -> bool {
+    line.iter().any(|h| h.flags & LAVA != 0 && h.normal[1] > FLAT && y > h.at[1] - LAVA_DEEP && y < h.at[1] + LAVA_UP)
 }
 
 pub fn unit(v: V3) -> V3 {

@@ -2,7 +2,7 @@ use crate::body::{HIDDEN, MOVES, VOID};
 use crate::mat::{V3, add, dot, mul};
 use crate::reach::{LOOK, Reach, SWIM_SINK};
 use crate::rules::{STEP, around, slope_of};
-use crate::solid::{Hit, Solid, Touch, Tube, stops};
+use crate::solid::{Hit, Solid, Touch, Tube, burns, stops};
 use crate::water::Pool;
 
 pub const RAYS: usize = 16;
@@ -25,6 +25,8 @@ pub const HANG_UP: f64 = 2.0;
 pub const HANG_DOWN: f64 = 1.0;
 pub const WALL_OFF: f64 = 0.3;
 pub const WALL_NEAR: f64 = 0.7;
+pub const WALL_DROP: f64 = 3.0;
+pub const WALL_BESIDE: f64 = 2.5;
 
 pub const SUNK: f64 = 0.5;
 
@@ -42,6 +44,8 @@ pub const BEHIND: &str = "behind_a_wall";
 pub const CUT_OFF: &str = "cut_off_from_play";
 pub const NO_WALK: &str = "not_walkable_from_play";
 pub const IN_WALL: &str = "body_in_collision";
+pub const OVER_LAVA: &str = "over_lava";
+pub const OVER_DROP: &str = "wall_over_a_drop";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stand {
@@ -154,6 +158,22 @@ pub fn clear_at(s: &Solid, on: V3, tall: f64, floor: bool) -> f64 {
 pub fn head_of(s: &Solid, foot: V3) -> f64 {
     let from: V3 = [foot[0], foot[1] + STEP, foot[2]];
     s.ray_but(from, [0.0, 1.0, 0.0], ROOF, MOVES).map_or(ROOF, |h| h.far + STEP)
+}
+
+pub fn footing(site: &Site, at: V3, stand: Stand, f: &Found) -> Option<&'static str> {
+    let foot: V3 = f.foot?;
+    let line: Vec<Hit> = site.solid.line(foot[0], foot[2]);
+    if burns(&line, foot[1]) {
+        Some(OVER_LAVA)
+    } else if stand != Stand::Wall {
+        None
+    } else if line.iter().any(|h| h.at[1] == foot[1] && h.flags & VOID != 0) {
+        Some(VOID_FLOOR)
+    } else if at[1] - foot[1] > WALL_DROP {
+        Some(OVER_DROP)
+    } else {
+        (!f.walked && !site.reach.sees(site.solid, f.on, WALL_BESIDE)).then_some(NO_WALK)
+    }
 }
 
 pub fn judge(site: &Site, at: V3, stand: Stand, drop: f64, body: Option<(f64, f64)>) -> Found {
