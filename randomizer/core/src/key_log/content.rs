@@ -113,7 +113,6 @@ mod tests {
             want.push(("Big Poes", Kind::Single));
             want.extend(p.shuffle_frog_songs.then_some(("Frogs", Kind::Single)));
             want.extend((!p.free_scarecrow).then_some(("Scarecrow", Kind::Single)));
-            want.extend((!p.skip_epona_race).then_some(("Epona", Kind::Single)));
             want.extend(p.triforce.map(|_| ("Triforce Pieces", Kind::Single)));
             want.extend((p.trials > 0).then_some(("Ganon's Trials", Kind::Single)));
             want.extend((p.cows || p.cows_other).then_some(("Cows", Kind::Single)));
@@ -194,7 +193,7 @@ mod tests {
             ("time_door", Plan { time_door: crate::door_gate::Opts { open: !time_door.open, ..time_door }, ..b() }),
             ("master_sword", Plan { master_sword: !master_sword, ..b() }),
             ("rewards", Plan { rewards: !rewards, ..b() }),
-            ("skip_epona_race", Plan { skip_epona_race: !skip_epona_race, ..b() }),
+            ("skip_epona_race", Plan { rewards: true, skip_epona_race: !skip_epona_race, ..b() }),
             ("cows", Plan { cows: !cows, ..b() }),
             ("cows_other", Plan { cows_other: !cows_other, ..b() }),
             ("adult_trade_shuffle", Plan { adult_trade_shuffle: !adult_trade_shuffle, ..b() }),

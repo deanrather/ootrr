@@ -2,7 +2,7 @@ use std::collections::BTreeSet as BS;
 
 use super::card::{OP_EXP, OURS};
 use super::tally::{is_exp, EXP_END};
-use crate::bool_exp::{tok, OP_BOOL, OP_NOT, OP_OR};
+use crate::bool_exp::{tok, OP_AND, OP_BOOL, OP_NOT, OP_OR};
 use crate::byml::Node;
 use crate::flags::hash_name;
 
@@ -11,11 +11,16 @@ pub struct AnyOf {
     pub name: String,
     pub flags: Vec<String>,
     pub unset: Vec<String>,
+    pub and: bool,
 }
 
 impl AnyOf {
     pub fn new(name: &str, flags: &[&str]) -> AnyOf {
-        AnyOf { name: name.to_string(), flags: flags.iter().map(|f| f.to_string()).collect(), unset: Vec::new() }
+        AnyOf { name: name.to_string(), flags: flags.iter().map(|f| f.to_string()).collect(), unset: Vec::new(), and: false }
+    }
+
+    pub fn all(name: &str, flags: &[&str]) -> AnyOf {
+        AnyOf { and: true, ..AnyOf::new(name, flags) }
     }
 
     pub fn reads(&self) -> Vec<String> {
@@ -30,7 +35,7 @@ impl AnyOf {
                 out.push(tok(OP_NOT, None));
             }
             if i > 0 {
-                out.push(tok(OP_OR, None));
+                out.push(tok(if self.and { OP_AND } else { OP_OR }, None));
             }
         }
         (self.name.clone(), out)

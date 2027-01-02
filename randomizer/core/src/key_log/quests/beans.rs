@@ -35,7 +35,7 @@ pub fn quests(_: &Plan) -> Res<Vec<Quest>> {
         Task::count("Bugged", &bugged, of)?,
     ];
     let least: Vec<AtLeast> = [("Bought", BOUGHT.to_string()), ("Planted", flag_name(&planted)), ("Bugged", flag_name(&bugged))].iter().map(|(what, int)| AtLeast::new(&format!("{ID}_{what}_Exp"), int, 1)).collect();
-    let begun: AnyOf = AnyOf { name: unlock_exp(ID), flags: least.iter().map(|a| a.name.clone()).chain(SOIL.iter().map(|s| format!("Gimmick_MagicBeanSoil_{s}"))).collect(), unset: Vec::new() };
+    let begun: AnyOf = AnyOf { name: unlock_exp(ID), flags: least.iter().map(|a| a.name.clone()).chain(SOIL.iter().map(|s| format!("Gimmick_MagicBeanSoil_{s}"))).collect(), unset: Vec::new(), and: false };
     Ok(vec![Quest {
         id: ID.to_string(),
         name: "Beans".to_string(),

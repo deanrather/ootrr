@@ -11,11 +11,11 @@ const HAS_OCARINA: &str = "OOTRR_HasOcarina_Exp";
 const OCARINAS: [&str; 2] = ["IsGet.Item_Ocarina_Fairy", "IsGet.Item_Ocarina_Time"];
 const PLAY: [(&str, &str); 2] = [("Find an Ocarina", HAS_OCARINA), ("Learn the Song of Time", "IsGet.Item_Melody_TimeSong")];
 const STONES: [(&str, &str); 3] = [
-    ("Find the Kokiri's Emerald", "IsGet.Item_Stone_Forest"),
-    ("Find the Goron's Ruby", "IsGet.Item_Stone_Fire"),
-    ("Find the Zora's Sapphire", "IsGet.Item_Stone_Water"),
+    ("Collect the Kokiri's Emerald", "IsGet.Item_Stone_Forest"),
+    ("Collect the Goron's Ruby", "IsGet.Item_Stone_Fire"),
+    ("Collect the Zora's Sapphire", "IsGet.Item_Stone_Water"),
 ];
-const BOSSES: [(&str, &str); 2] = [("Clear Dodongo's Cavern", DODONGO), ("Clear Jabu-Jabu's Belly", BARINADE)];
+const BOSSES: [(&str, &str); 2] = [("Collect the Goron's Ruby", DODONGO), ("Collect the Zora's Sapphire", BARINADE)];
 const SWORD: [(&str, &str); 1] = [("Find the missing blade", "IsGet.Weapon_Sword_Master")];
 const STONES_BODY: &str = "The Door of Time stands sealed within the Temple of Time.\nAn ocarina, a sacred song, and three stones hold the key.";
 const SONG_BODY: &str = "The Door of Time stands sealed within the Temple of Time.\nAn ocarina and a sacred song hold the key.";
@@ -88,11 +88,11 @@ mod tests {
     const TRIALS_DOOR: &str = "The Door of Time stands sealed within the Temple of Time.\nTrials across Hyrule hold the key to opening it.";
     const OCARINA: (&str, &str) = ("Find an Ocarina", "OOTRR_HasOcarina_Exp");
     const SONG: (&str, &str) = ("Learn the Song of Time", "IsGet.Item_Melody_TimeSong");
-    const EMERALD: (&str, &str) = ("Find the Kokiri's Emerald", "IsGet.Item_Stone_Forest");
-    const RUBY: (&str, &str) = ("Find the Goron's Ruby", "IsGet.Item_Stone_Fire");
-    const SAPPHIRE: (&str, &str) = ("Find the Zora's Sapphire", "IsGet.Item_Stone_Water");
-    const DODONGO_TASK: (&str, &str) = ("Clear Dodongo's Cavern", "OOTRR_DefeatedDodongo_Exp");
-    const BARINADE_TASK: (&str, &str) = ("Clear Jabu-Jabu's Belly", "OOTRR_DefeatedBarinade_Exp");
+    const EMERALD: (&str, &str) = ("Collect the Kokiri's Emerald", "IsGet.Item_Stone_Forest");
+    const RUBY: (&str, &str) = ("Collect the Goron's Ruby", "IsGet.Item_Stone_Fire");
+    const SAPPHIRE: (&str, &str) = ("Collect the Zora's Sapphire", "IsGet.Item_Stone_Water");
+    const DODONGO_TASK: (&str, &str) = ("Collect the Goron's Ruby", "OOTRR_DefeatedDodongo_Exp");
+    const BARINADE_TASK: (&str, &str) = ("Collect the Zora's Sapphire", "OOTRR_DefeatedBarinade_Exp");
 
     fn plan(door: &str, song: bool, sword: bool) -> Plan {
         let mut s: Settings = Settings::default();
