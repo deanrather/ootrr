@@ -25,10 +25,11 @@ const WHICH: &str = "EventQueryGossipStoneCheckInstanceName";
 const SOLD: &str = "Shop_SoldNum.";
 const STONE: &str = "Gossip Stone";
 const OUTSIDE: &str = "the area outside ";
+const TRAIL: &str = "Death Mountain Trail";
 
 const AREAS: [(&str, &str); 18] = [
     ("DEATH_MOUNTAIN_CRATER", "Death Mountain Crater"),
-    ("DEATH_MOUNTAIN_TRAIL", "Death Mountain Trail"),
+    ("DEATH_MOUNTAIN_TRAIL", TRAIL),
     ("DESERT_COLOSSUS", "the Desert Colossus"),
     ("DODONGO_CAVERN", "Dodongo's Cavern"),
     ("GERUDO_VALLEY", "Gerudo Valley"),
@@ -173,15 +174,20 @@ fn title(area: &str) -> String {
     area.strip_prefix("the ").unwrap_or(area).to_string()
 }
 
+fn within(place: &str) -> String {
+    let word: &str = if place == TRAIL { "on" } else { "in" };
+    format!(" {word} {place}")
+}
+
 fn body(place: Option<&str>, text: &str) -> String {
-    let at: String = place.map(|a| format!(" in {a}")).unwrap_or_default();
+    let at: String = place.map(within).unwrap_or_default();
     format!("A {STONE}{at} whispered:\n{}", wrap(&format!("\"{text}\"")).join("\n"))
 }
 
 fn heading(t: &Told) -> String {
     let at: String = match t.place.strip_prefix(OUTSIDE) {
         Some(x) => format!(" outside {x}"),
-        None => format!(" in {}", t.place),
+        None => within(&t.place),
     };
     let item: String = if t.item.contains("Link") { "a hidden soul".to_string() } else { t.item.clone() };
     let short: String = item.replace("Progressive ", "");
@@ -444,6 +450,17 @@ pub mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn feat_a_hint_is_on_death_mountain_trail_and_in_every_other_area() {
+        for (key, a) in AREAS {
+            let word: &str = if key == "DEATH_MOUNTAIN_TRAIL" { "on" } else { "in" };
+            assert!(body(Some(a), "x").starts_with(&format!("A Gossip Stone {word} {a} whispered:\n")), "{a}");
+        }
+        let find = |place: &str| -> String { heading(&Told::wanted("Bow", place.to_string(), None)) };
+        assert!(find("Death Mountain Trail").ends_with(" on Death Mountain Trail"));
+        assert!(find("Death Mountain Crater").ends_with(" in Death Mountain Crater"));
     }
 
     #[test]
