@@ -185,7 +185,7 @@ fn altar_label(have: u32) -> String {
     format!("{ALTAR_LABEL}{have:02}")
 }
 
-fn message(file: &str, label: &str) -> String {
+pub fn message(file: &str, label: &str) -> String {
     format!("{}:{label}", file.trim_end_matches(".msbt"))
 }
 
@@ -197,7 +197,7 @@ fn flow_mut<'a>(b: &'a mut Bf, name: &str) -> Res<&'a mut Flow> {
     Ok(f)
 }
 
-fn said(e: &Event) -> Option<&str> {
+pub fn said(e: &Event) -> Option<&str> {
     match (&e.kind, e.kind.params()?.get(MESSAGE)?) {
         (Ev::Action { .. }, Val::Str(s)) => Some(s),
         _ => None,

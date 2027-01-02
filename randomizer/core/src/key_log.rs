@@ -11,6 +11,7 @@ use crate::flags::{hash_name, FlagList};
 use crate::hints::mix::Spots;
 use crate::hints::Said;
 use crate::msbt::{self, Msbt};
+use crate::npc_hints::Tale;
 use crate::romfs::Romfs;
 use crate::rsizetable::{self, Rst};
 use crate::sarc;
@@ -34,7 +35,7 @@ pub use at_least::AtLeast;
 pub use card::Card;
 pub use content::{cards, Plan, PLACES};
 pub use quest::{Objective, Quest, Task};
-pub use rumors::patch_owl;
+pub use rumors::{npc_files, patch_owl, Line};
 pub use tally::{tag as tally_tag, Tally};
 
 use card::{done_exp, Kind as Ck, Rule, ANY_FLAG, DONE, OURS, READY, START, STEP};
@@ -78,9 +79,11 @@ const IDLE_ACTION: &str = "OneshotDoNothing";
 const EXECUTE: &str = "Execute";
 const CHILD: usize = 2;
 
+#[derive(Default)]
 pub struct Log {
     pub cards: Vec<Card>,
     pub stones: BM<u32, String>,
+    pub npcs: Vec<Line>,
 }
 
 pub fn start_ops() -> crate::start_state::Ops {
@@ -92,7 +95,11 @@ pub fn log(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -> Res<Lo
     let mut all: Vec<Card> = quest_list(seed, p, &w, &pl)?;
     all.extend(owl_list(d, seed, p)?);
     card::check_all(&all)?;
-    Ok(Log { cards: all, stones: BM::new() })
+    Ok(Log { cards: all, ..Log::default() })
+}
+
+pub fn has_hints(p: &crate::slice::support::Plan) -> bool {
+    p.hints || p.npc.any() || p.souls.ganon()
 }
 
 fn owl_list(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -> Res<Vec<Card>> {
@@ -103,11 +110,15 @@ pub fn log_with_hints(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan
     let (w, pl): (World, Placement) = crate::slice::starts::rebuild(d, seed)?;
     let mut all: Vec<Card> = quest_list(seed, p, &w, &pl)?;
     let heroes: BM<String, Spots> = if said.iter().any(|(_, s)| matches!(s, Said::Hero(_))) { crate::hints::hero_spots(d, seed) } else { BM::new() };
-    let hints: rumors::Made = rumors::cards(said, &rumors::Source::new(d, flags, &w, &pl, heroes)?)?;
+    let src: rumors::Source = rumors::Source::new(d, flags, &w, &pl, heroes)?;
+    let hints: rumors::Made = rumors::cards(said, &src)?;
+    let tales: Vec<Tale> = crate::npc_hints::tales(d, &crate::frost::plain(seed), &p.npc, p.souls.ganon());
+    let (told, npcs): (Vec<Card>, Vec<Line>) = rumors::npc_cards(&tales, &src)?;
     all.extend(hints.cards);
+    all.extend(told);
     all.extend(owl_list(d, seed, p)?);
     card::check_all(&all)?;
-    Ok(Log { cards: all, stones: hints.stones })
+    Ok(Log { cards: all, stones: hints.stones, npcs })
 }
 
 fn quest_list(seed: &SeedFile, p: &crate::slice::support::Plan, w: &World, pl: &Placement) -> Res<Vec<Card>> {
@@ -727,6 +738,13 @@ pub fn stage_flows(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, 
         crate::story_skip::stage_late(rf, late, work, rumors::STONE_FLOW, |b| rumors::patch(b, &log.cards, &log.stones))?;
     }
     crate::story_skip::stage_late(rf, late, work, crate::start_state::FLOW, hook_opening)?;
+    Ok(())
+}
+
+pub fn stage_npcs(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, log: &Log) -> Res<()> {
+    for flow in log.npcs.iter().map(|l| l.flow).collect::<BS<&str>>() {
+        crate::story_skip::stage_late(rf, late, work, flow, |b| rumors::patch_npc(b, flow, &log.cards, &log.npcs))?;
+    }
     Ok(())
 }
 
@@ -1513,7 +1531,7 @@ mod tests {
         for (mode, missing) in [(Foes::Enemies, "Ootrr_EnemySoul_Anubis"), (Foes::Regional, "Ootrr_EnemySoul_Region_Kokiri")] {
             let all: Vec<Card> = cards(&Plan { enemy_souls: mode, ..Plan::default() }).unwrap();
             let v: Vec<Card> = all.into_iter().filter(|c| c.id.starts_with("OOTRR_Foes")).collect();
-            let log: Log = Log { cards: v.clone(), stones: BM::new() };
+            let log: Log = Log { cards: v.clone(), ..Log::default() };
             let e: String = stage(&mut rf, &mut Vec::new(), &log).unwrap_err().to_string();
             assert!(e.contains(missing), "{mode:?}: {e}");
             let mut more: Vec<Out> = Vec::new();
@@ -1643,7 +1661,7 @@ mod tests {
         let was: Ainb = Ainb::parse(&sarc::get(&old, CHALLENGE_ACTOR_EVENT).unwrap().data).unwrap();
         assert_eq!(runs(&was, SHOW_EVENT), [SHOW_ACTION]);
         let mut more: Vec<Out> = Vec::new();
-        stage(&mut rf, &mut more, &Log { cards: quest_cards(), stones: BM::new() }).unwrap();
+        stage(&mut rf, &mut more, &Log { cards: quest_cards(), ..Log::default() }).unwrap();
         let o: &Out = more.iter().find(|o| o.path == CHALLENGE_ACTOR_PACK).unwrap();
         let raw: Vec<u8> = rf.zs.decompress(&o.z).unwrap();
         assert_eq!((o.old, o.new), (raw.len(), raw.len()), "the pack does not grow");
@@ -1870,7 +1888,7 @@ mod tests {
         let Some(mut rf) = real() else { return };
         let time_door: crate::door_gate::Opts = crate::door_gate::Opts { open: true, ..Default::default() };
         let v: Vec<Card> = cards(&Plan { triforce: Some((HUNT.goal, HUNT.ganon)), trials: 6, time_door, ..Plan::default() }).unwrap();
-        let log: Log = Log { cards: v, stones: BM::new() };
+        let log: Log = Log { cards: v, ..Log::default() };
         let mut bare: Vec<Out> = Vec::new();
         assert!(stage(&mut rf, &mut bare, &log).unwrap_err().to_string().contains(crate::triforce::COUNTER));
         let mut more: Vec<Out> = Vec::new();
@@ -2289,7 +2307,7 @@ mod tests {
         })
         .unwrap();
         crate::entr::blue_warp::stage(&mut rf, &crate::entr::data::load().unwrap(), &crate::entr::layout::Layout::vanilla(), &crate::entr::blue_warp::SAME, &mut late, work).unwrap();
-        stage_flows(&mut rf, &mut late, work, &Log { cards: quest_cards(), stones: BM::new() }).unwrap();
+        stage_flows(&mut rf, &mut late, work, &Log { cards: quest_cards(), ..Log::default() }).unwrap();
         let mut built = |p: &str| -> Bf { Bf::parse(&rf.zs.decompress(&late.iter().find(|o| o.path == p).unwrap().z).unwrap()).unwrap() };
         let ending: Bf = built(ENDING_FILE);
         let warp: Bf = built(&format!("Event/EventFlow/{}.bfevfl.zs", BOSS_WARP.0));
@@ -2423,7 +2441,7 @@ mod tests {
         counted[0].tallies = vec![medals(None)];
         let goal_cards: Vec<Card> = cards(&Plan { lacs: Some(Goal::Rewards(7)), bridge: Some(Goal::Medallions(4)), ..Plan::default() }).unwrap();
         for (cards, get, extra) in [(goal_cards, true, true), (plain, false, false), (counted, true, false), (souls(Mode::Off), true, true), (quest_cards(), true, true)] {
-            let log: Log = Log { cards, stones: BM::new() };
+            let log: Log = Log { cards, ..Log::default() };
             let mut late: Vec<Out> = Vec::new();
             stage_flows(&mut rf, &mut late, std::path::Path::new("no staged folder"), &log).unwrap();
             let has = |p: &str| -> bool { late.iter().any(|o| o.path == p) };
@@ -2467,7 +2485,7 @@ mod tests {
             .collect();
         let l: FlagList = list();
         let m: rumors::Made = rumors::cards(&said, &source(d, &l, &[], &[])).unwrap();
-        Log { cards: [everything(), m.cards].concat(), stones: m.stones }
+        Log { cards: [everything(), m.cards].concat(), stones: m.stones, ..Log::default() }
     }
 
     fn stone_flow(rf: &mut Romfs) -> Bf {
@@ -2662,7 +2680,7 @@ mod tests {
         let flows: std::collections::HashMap<String, Flow> = crate::flow_extra::analyzed::flows_of(&mut rf, &files).unwrap();
         assert!(crate::flow_extra::analyzed::stage(&mut rf, &|_: &str| None, flows).unwrap().is_none(), "a stone calls a flow its row does not load");
         let mut plain: Vec<Out> = Vec::new();
-        stage_flows(&mut rf, &mut plain, work, &Log { cards: everything(), stones: BM::new() }).unwrap();
+        stage_flows(&mut rf, &mut plain, work, &Log { cards: everything(), ..Log::default() }).unwrap();
         assert!(!plain.iter().any(|o| o.path == crate::hints::FLOW));
     }
 
@@ -2724,7 +2742,7 @@ mod tests {
             })
             .collect();
         let m: rumors::Made = rumors::cards(&said, &with(source(&d, &l, &[], &[]), heroes("Kokiri Forest", &[(CHESTS[0], "Bow"), (CHESTS[1], "Boomerang")]))).unwrap();
-        let log: Log = Log { cards: [everything(), m.cards, rumors::owl_cards(&links()).unwrap()].concat(), stones: m.stones };
+        let log: Log = Log { cards: [everything(), m.cards, rumors::owl_cards(&links()).unwrap()].concat(), stones: m.stones, ..Log::default() };
         card::check_all(&log.cards).unwrap();
         let mut y: Byml = Byml::parse(&staged_list(&rf.read_zs(LIST).unwrap())).unwrap();
         add_flags(&mut y, &log.cards).unwrap();
@@ -2812,6 +2830,133 @@ mod tests {
         assert!(!old.events.iter().any(|e| e.name.starts_with(PREFIX)), "without owl cards his flow gains no quest step");
     }
 
+    fn npc_log(d: &Data) -> Log {
+        use rumors::tests::{list, npc_opts, npc_seed, source};
+        let l: FlagList = list();
+        let tales: Vec<Tale> = crate::npc_hints::tales(d, &npc_seed(), &npc_opts(), true);
+        let (told, npcs): (Vec<Card>, Vec<Line>) = rumors::npc_cards(&tales, &source(d, &l, &[], &[])).unwrap();
+        Log { cards: [everything(), told].concat(), npcs, ..Log::default() }
+    }
+
+    fn npc_late(rf: &mut Romfs, d: &Data, log: &Log, green: bool) -> Vec<(String, Vec<u8>)> {
+        use rumors::tests::{npc_opts, npc_seed};
+        let work: &std::path::Path = std::path::Path::new("no staged folder");
+        let mut late: Vec<Out> = Vec::new();
+        if green {
+            crate::hints::got::stage(rf, &mut late, work, d, &npc_seed(), &npc_opts()).unwrap();
+        }
+        stage_npcs(rf, &mut late, work, log).unwrap();
+        assert!(stage_npcs(rf, &mut late, work, log).is_err(), "a second patch is refused");
+        late.into_iter().filter(|o| o.path.starts_with("Event/")).map(|o| (o.path, o.z)).collect()
+    }
+
+    #[test]
+    fn feat_every_character_line_red_or_green_notes_its_hint_waits_a_frame_and_updates_in_its_own_flow() {
+        use crate::hints::got::{message, said, LABEL, TALKS};
+        let Some(mut rf) = real() else { return };
+        let d: Data = Data::load().unwrap();
+        let log: Log = npc_log(&d);
+        for green in [false, true] {
+            let files: Vec<(String, Vec<u8>)> = npc_late(&mut rf, &d, &log, green);
+            let flows: std::collections::HashMap<String, Flow> = crate::flow_extra::analyzed::flows_of(&mut rf, &files).unwrap();
+            assert_eq!(flows.len(), 8);
+            for (name, f) in &flows {
+                let old: Bf = game_flow(&mut rf, name);
+                let was: &Flow = flow_of(&old, name);
+                let act = |at: u16| -> (&str, &str, u16, &Cont) {
+                    let Kind::Action { next, actor, act, params: Some(p) } = &f.events[usize::from(at)].kind else { panic!("{name} {at} is no action") };
+                    let a: &crate::bfevfl::Actor = &f.actors[usize::from(*actor)];
+                    (&a.name, &a.actions[usize::from(*act)], *next, p)
+                };
+                let update: usize = f.entries.iter().position(|e| e.name == rumors::NPC_UPDATE).unwrap();
+                for l in log.npcs.iter().filter(|l| l.flow == name) {
+                    let red: String = message(l.file, &l.label);
+                    let ends: BS<u16> = was.events.iter().filter(|e| said(e) == Some(red.as_str())).flat_map(|e| e.kind.nexts()).collect();
+                    let after = |m: &str| -> Vec<u16> { (0..f.events.len()).filter(|&i| said(&f.events[i]) == Some(m)).map(|i| act(i as u16).2).collect() };
+                    let (reds, greens): (Vec<u16>, Vec<u16>) = (after(&red), after(&message(l.file, &format!("{LABEL}{}", l.label))));
+                    let colored: bool = green && TALKS.iter().any(|t| t.file == l.file);
+                    assert!(!reds.is_empty() && greens.len() == if colored { reds.len() } else { 0 }, "{red}");
+                    for at in reds.into_iter().chain(greens) {
+                        let (who, set, wait, p): (&str, &str, u16, &Cont) = act(at);
+                        assert_eq!((who, set, p.get("GameDataName")), (GAME_DATA, "EventTriggerSetGameDataBool", Some(&Val::Str(l.seen.clone()))), "{red}");
+                        assert!(matches!(p.get("Value"), Some(Val::Bool(v)) if *v != 0), "{red}");
+                        let (who, set, call, p): (&str, &str, u16, &Cont) = act(wait);
+                        assert_eq!((who, set, p.get("Frames")), ("EventSystemActor", "EventWait", Some(&Val::Int(1))), "{red}");
+                        let Kind::Sub { next, flow, entry, .. } = &f.events[usize::from(call)].kind else { panic!("{red}: no update after the wait") };
+                        assert_eq!((flow.as_str(), entry.as_str()), ("", rumors::NPC_UPDATE));
+                        let old_end = |x: u16| -> bool { ends.contains(&x) || (green && x != NONE && f.events[usize::from(x)].name.starts_with("OOTRRGot")) };
+                        assert!(old_end(*next), "{red}: the talk goes on somewhere else");
+                        assert!(f.entries.iter().all(|e| e.subs.contains(&call) == f.reach([e.main]).contains(&call)), "{red}");
+                    }
+                }
+                let mut steps: BM<String, String> = first_steps(&log.cards);
+                let asks: Vec<Ask> = play(f, &f.entries[update].name, &unlock_names(&log.cards), &mut steps).0;
+                let seen: BS<&str> = log.npcs.iter().filter(|l| l.flow == name).map(|l| l.seen.as_str()).collect();
+                let mine: Vec<Ask> = seen.iter().map(|s| (s.replace("Seen", ""), STEP.to_string(), 1)).collect();
+                assert_eq!(asks, mine, "{name}: only its own card, with no pop-up");
+                let of = |n: &str| -> &crate::bfevfl::Actor { f.actors.iter().find(|a| a.name == n).unwrap() };
+                if !was.actors.iter().any(|a| a.name == CHALLENGE) {
+                    assert_eq!(of(CHALLENGE).params, of(GAME_DATA).params, "{name}");
+                }
+            }
+            assert!(crate::flow_extra::analyzed::stage(&mut rf, &|_: &str| None, flows).unwrap().is_none(), "green {green}: a character calls a flow its row does not load");
+        }
+    }
+
+    #[test]
+    fn feat_a_character_card_shows_once_told_and_goes_with_its_own_spot() {
+        use crate::flow_sim::state::State;
+        let Some(mut rf) = real() else { return };
+        let d: Data = Data::load().unwrap();
+        let log: Log = npc_log(&d);
+        let told: Vec<&Card> = log.cards.iter().filter(|c| c.id.starts_with("OOTRR_NpcHint_")).collect();
+        assert_eq!(told.len(), 6);
+        let souls: Vec<u8> = crate::enemy_souls::flags::add_flags_mode(&staged_list(&rf.read_zs(LIST).unwrap()), crate::enemy_souls::Mode::Enemies, &[]).unwrap();
+        let mut y: Byml = Byml::parse(&souls).unwrap();
+        add_flags(&mut y, &log.cards).unwrap();
+        check_flags(&y, &log.cards).unwrap();
+        let (mut boot, mut get): (Bf, Bf) = (game_flow(&mut rf, BOOT_FLOW), game_flow(&mut rf, GET_FLOW));
+        add_update(&mut boot, &log.cards).unwrap();
+        add_get_check(&mut get, &log.cards).unwrap();
+        let files: Vec<(String, Vec<u8>)> = npc_late(&mut rf, &d, &log, true);
+        let mut flows: Vec<(String, Flow)> = crate::flow_extra::analyzed::flows_of(&mut rf, &files).unwrap().into_iter().collect();
+        flows.extend([(&boot, BOOT_FLOW), (&get, GET_FLOW)].map(|(b, n)| (n.to_string(), flow_of(b, n).clone())));
+        let g: Play = Play { y, flows, ids: told.iter().map(|c| c.id.clone()).collect() };
+        for (c, n) in told.iter().zip(1..) {
+            let seen: String = format!("OOTRR_NpcHintSeen_{n:02}");
+            assert!(rows(&g.y, "Bool").contains(&crate::ap::saved::row(&seen)), "{seen}");
+            let got: &str = &c.any[0].unset[0];
+            for flow in log.npcs.iter().filter(|l| l.seen == seen).map(|l| l.flow).collect::<BS<&str>>() {
+                assert!(g.shown(&g.run(flow, rumors::NPC_UPDATE, 0, &State::new())).is_empty(), "{flow}: not told yet");
+                let st: State = g.run(flow, rumors::NPC_UPDATE, 0, &with_flag(&State::new(), &seen));
+                assert_eq!(g.shown(&st), [c.id.as_str()], "{flow}");
+                let early: State = with_flag(&with_flag(&State::new(), got), &seen);
+                assert!(g.shown(&g.run(flow, rumors::NPC_UPDATE, 0, &early)).is_empty(), "{flow}: found before it is told");
+                for (flow, entry) in [(GET_FLOW, GET_CHECK), (BOOT_FLOW, UPDATE)] {
+                    assert_eq!(g.shown(&g.run(flow, entry, 0, &st)), [c.id.as_str()], "{entry}");
+                    assert!(g.shown(&g.run(flow, entry, 0, &with_flag(&st, got))).is_empty(), "{entry}: {} is found", c.title);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn feat_only_told_characters_change_their_flow() {
+        let Some(mut rf) = real() else { return };
+        let d: Data = Data::load().unwrap();
+        let mut late: Vec<Out> = Vec::new();
+        let work: &std::path::Path = std::path::Path::new("no staged folder");
+        stage_npcs(&mut rf, &mut late, work, &Log { cards: everything(), ..Log::default() }).unwrap();
+        assert!(late.is_empty());
+        let all: Log = npc_log(&d);
+        let npcs: Vec<Line> = all.npcs.iter().filter(|l| l.flow == "Npc_Kokiri_Mido_Child").cloned().collect();
+        stage_npcs(&mut rf, &mut late, work, &Log { npcs, ..all }).unwrap();
+        assert_eq!(late.iter().map(|o| o.path.as_str()).collect::<Vec<&str>>(), ["Event/EventFlow/Npc_Kokiri_Mido_Child.bfevfl.zs"]);
+        let mut b: Bf = game_flow(&mut rf, "Npc_Kokiri_Mido_Child");
+        let odd: Line = Line { flow: "Npc_Kokiri_Mido_Child", file: crate::npc_hints::MIDO_FILE, label: "Talk_9999".to_string(), seen: "OOTRR_NpcHintSeen_01".to_string() };
+        assert!(rumors::patch_npc(&mut b, odd.flow, &[], std::slice::from_ref(&odd)).is_err(), "a line the game never says stops the build");
+    }
+
     #[test]
     fn feat_a_generated_seed_lists_its_own_stone_hints_after_every_quest() {
         use crate::settings::{Settings, Value};
@@ -2840,6 +2985,7 @@ mod tests {
             assert_eq!(with.cards[..quests.len()], *quests);
             let (hints, last): (&[Card], &[Card]) = with.cards[quests.len()..].split_at(with.cards.len() - plain.cards.len());
             assert_eq!(last, owls);
+            assert!(with.npcs.is_empty() && !with.cards.iter().any(|c| c.id.starts_with("OOTRR_NpcHint_")), "no character hint is on");
             let stones: usize = said.iter().filter(|(_, s)| !matches!(s, Said::Joke(_)) && !matches!(s, Said::Item(t) if t.kind == crate::hints::HintKind::Junk)).count();
             assert!(hints.len() > 5 && hints.iter().all(rumors::is_hint), "{} cards", hints.len());
             assert!(with.stones.len() <= stones, "{} of {stones} stones", with.stones.len());

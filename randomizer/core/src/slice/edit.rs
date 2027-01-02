@@ -605,7 +605,7 @@ pub fn build_data_held_with(
     let mut traps: Vec<u64> = ts.iter().filter(|t| t.old_actor == crate::slice::trap_chests::ACTOR).map(|t| t.hash).collect();
     traps.extend(crate::slice::silver::trap_hashes(&d, seed));
     let stones: Vec<(String, crate::hints::Said)> = crate::hints::chosen(&mut rf, &d, seed, p.hints)?;
-    let log: crate::key_log::Log = if p.hints {
+    let log: crate::key_log::Log = if crate::key_log::has_hints(&p) {
         let flags: crate::flags::FlagList = crate::flags_build::load(&mut rf)?;
         crate::key_log::log_with_hints(&d, seed, &p, &stones, &flags)?
     } else {
@@ -976,6 +976,7 @@ pub fn build_data_held_with(
     crate::autosave::stage_late_pouch(&mut rf, &mut late, &work)?;
     difficulty_notes.extend(crate::autosave::stage_minibosses(&mut rf, &mut late, &work)?);
     crate::hints::got::stage(&mut rf, &mut late, &work, &d, seed, &p.npc)?;
+    crate::key_log::stage_npcs(&mut rf, &mut late, &work, &log)?;
     let giant: bool = diff_opts.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT || g.spot_kinds.iter().any(|k| k == crate::difficulty::gates::LEEVER_GIANT));
     let custom_placed: crate::custom_enemies::Placed = crate::custom_enemies::scan_placed(&mut rf, &late, giant, swapped_leevers)?;
     let sized_placed: Vec<(String, crate::difficulty::size_data::Tier)> = match p.difficulty.sizes()? {

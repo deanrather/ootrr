@@ -8,7 +8,7 @@
 use std::collections::BTreeSet as BS;
 
 use crate::error::{Error, Res};
-use crate::hints::area_in;
+use crate::hints::{area_in, Hint, Told};
 use crate::msbt::{self, Msbt};
 use crate::sarc;
 use crate::settings::seed::SeedFile;
@@ -596,6 +596,45 @@ pub fn ganon_soul_edits(d: &Data, seed: &SeedFile) -> Vec<Edit> {
         out.push(Edit { kind: Kind::BeardedMan, file: BEARDED_ADULT_FILE, label: l.to_string(), op: Op::Append(adult_append.clone()), page_prefix: "" });
     }
     out
+}
+
+pub struct Giver {
+    pub kind: Kind,
+    pub name: &'static str,
+    pub raw: &'static str,
+    pub item: &'static str,
+}
+
+pub const GIVERS: [Giver; 6] = [
+    Giver { kind: Kind::BeardedMan, name: "Bearded Man", raw: "Ganondorf Soul", item: "Ganondorf's soul" },
+    Giver { kind: Kind::KakarikoSon, name: "Kakariko Son", raw: "Dead Hand Soul", item: "the Dead Hand Soul" },
+    Giver { kind: Kind::Malon, name: "Malon", raw: "Weird Egg", item: "the weird egg" },
+    Giver { kind: Kind::Mido, name: "Mido", raw: "Kokiri Sword", item: "the Kokiri Sword" },
+    Giver { kind: Kind::Saria, name: "Saria", raw: "Magic Meter", item: "magic power" },
+    Giver { kind: Kind::Sheik, name: "Sheik", raw: "Light Arrows", item: "the Light Arrows" },
+];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tale {
+    pub giver: &'static str,
+    pub told: Told,
+    pub text: String,
+    pub lines: Vec<(&'static str, String)>,
+}
+
+pub fn tales(d: &Data, seed: &SeedFile, o: &Opts, ganon_soul: bool) -> Vec<Tale> {
+    let mut es: Vec<Edit> = edits(d, seed, o);
+    if ganon_soul {
+        es.extend(ganon_soul_edits(d, seed));
+    }
+    let tale = |g: &Giver| -> Option<Tale> {
+        let mine: Vec<&Edit> = es.iter().filter(|e| e.kind == g.kind).collect();
+        let (Op::Set(text) | Op::Append(text)): &Op = &mine.first()?.op;
+        let loc: String = where_is(d, seed, g.raw)?;
+        let hint: Hint = Hint { item: g.item.to_string(), place: place(d, seed, &loc)?, family: None };
+        Some(Tale { giver: g.name, told: Told::wanted(g.raw, hint, Some(&loc)), text: text.clone(), lines: mine.iter().map(|e| (e.file, e.label.clone())).collect() })
+    };
+    GIVERS.iter().filter_map(tale).collect()
 }
 
 /// Number of visible characters, codes excluded.

@@ -41,6 +41,7 @@ pub fn list(d: &Data) -> Vec<String> {
         out.insert(s.to_string());
     }
     out.extend(hints::got::files());
+    out.extend(crate::key_log::npc_files());
     out.extend(fast::FILES.iter().map(|s| s.to_string()));
     out.extend(fast::reveal::files());
     out.insert(intro_skip::FILE.to_string());
