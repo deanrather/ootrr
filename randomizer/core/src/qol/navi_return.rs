@@ -8,10 +8,18 @@
 
 use crate::bfevfl::idx;
 use crate::ainb::Ainb;
-use crate::bfevfl::{Actor, Bf, Case, Cont, Flow, Kind, Val};
+use crate::bfevfl::{Actor, Bf, Case, Cont, Event, Flow, Kind, Val};
 use crate::bfevfl::flow::NONE;
+use crate::byml::{Byml as By, Node as Nd};
+use crate::cow_clone::rows::{chart, FLOWCHART as CHART};
+use crate::difficulty::flows::TRUE;
+use crate::door_fix::retarget;
 use crate::error::{Error, Res};
+use crate::flow_extra::analyzed::KIDS;
+use crate::flow_locations::path_of;
+use crate::key_log::BOOT_FLOW;
 use crate::msbt::{self, Msbt};
+use crate::progressive::{add_children, add_rows, ANALYZED_TABLE as ANALYZED, SETTING_TABLE as SETTINGS};
 use crate::qol::{edit_plain, edit_zs, Have};
 use crate::romfs::Romfs;
 use crate::sarc;
@@ -123,6 +131,24 @@ impl Default for Homes {
 pub const TIMER_ACTOR: &str = "ChallengeSystemActor";
 pub const TIMER: &str = "EventQueryMiniGameTimerIsCounting";
 const SYSTEM: &str = "GameSystemActor";
+const EVENTS: &str = "EventSystemActor";
+
+pub(crate) const DEPART: &str = "OOTRR_NaviWarp";
+pub(crate) const ARRIVE: &str = "OOTRR_NaviWarpArrive";
+const LAND: &str = "OOTRR_NaviWarpArrive_Ed";
+const DEPART_FROM: &str = "Dm_SY_Ocarina_move";
+const LAND_FROM: &str = "Dm_SY_Ocarina_move_Ed";
+const ARRIVE_FROM: &str = "OcarinaWarp_Arrive";
+const BOOT_FROM: &str = "ShieldHylianNaviHintBootEvent";
+const ROWS: [(&str, &str); 3] = [(DEPART_FROM, DEPART), (LAND_FROM, LAND), (ARRIVE_FROM, ARRIVE)];
+const EFFECTS: &str = "Effect/EffectFileInfo.Product.110.Nin_Ounce_NVN2.byml.zs";
+const MELODY: &str = "EventQueryMelodyTypeForNormal";
+const SERENADE: u32 = 8;
+const MELODY_HANDLE: &str = "EventTriggerWarpInFadeOcarinaMelodyHandle";
+const EPONA: &str = "CareEponaBranch";
+const SARIA: &str = "Npc_Kokiri_Saria_Child_SacredForestMeadow";
+const SCENE_WAIT: (i32, i32) = (120, 1);
+const VANISH_WAIT: (i32, i32) = (135, 16);
 
 pub(crate) fn system_actor(f: &mut Flow, name: &str) -> Res<()> {
     if f.actors.iter().any(|a| a.name == name && a.sub.is_empty()) {
@@ -207,14 +233,13 @@ pub fn talk(label: &str) -> Cont {
     ])
 }
 
-/// A map change to start point `start` of map `banc`, with the fade the game's own trips use.
 pub fn warp(banc: &str, start: &str) -> Cont {
     cont(vec![
-        ("FadePattern", Val::Int(1)),
+        ("FadePattern", Val::Int(2)),
         ("IsWaitEnd", Val::Bool(1)),
         ("NextPosition", Val::Floats(vec![0.0, 0.0, 0.0])),
         ("NextStartRot", Val::Floats(vec![0.0, 0.0, 0.0])),
-        ("BootEventName", Val::Str(String::new())),
+        ("BootEventName", Val::Str(ARRIVE.to_string())),
         ("IsStartOnEvent", Val::Bool(0)),
         ("NextBanc", Val::Str(banc.to_string())),
         ("NextStartPos", Val::Str(start.to_string())),
@@ -239,13 +264,29 @@ struct Slots {
     hide: (u16, u16),
 }
 
-/// The question, the answer switch and the map change, returning the question.
+fn push_scene(f: &mut Flow, scene: &str, fade: i32, next: u16) -> Res<u16> {
+    let s: (u16, u16) = slot(f, EVENTS, "EventTransition")?;
+    let c: Cont = cont(vec![
+        ("IsWaitEnd", Val::Bool(TRUE)),
+        ("SpecialEventActionType", Val::Int(1)),
+        ("EventName", Val::Str(scene.to_string())),
+        ("FadeInTypeEventEnd", Val::Int(fade)),
+    ]);
+    f.push_as(PREFIX, Kind::Action { next, actor: s.0, act: s.1, params: Some(c) })
+}
+
+pub(crate) fn push_departure(f: &mut Flow, next: u16) -> Res<u16> {
+    system_actor(f, EVENTS)?;
+    push_scene(f, DEPART, 2, next)
+}
+
 fn offer(f: &mut Flow, s: &Slots, label: &str, to: (&str, &str), stay: u16) -> Res<u16> {
     let go: u16 = f.push_as(PREFIX, Kind::Action { next: NONE, actor: s.warp.0, act: s.warp.1, params: Some(warp(to.0, to.1)) })?;
     let hide: u16 = f.push_as(PREFIX, Kind::Action { next: go, actor: s.hide.0, act: s.hide.1, params: None })?;
     let stop: u16 = f.push_as(PREFIX, Kind::Action { next: hide, actor: s.stop.0, act: s.stop.1, params: None })?;
     let leave: u16 = f.push_as(PREFIX, Kind::Action { next: stop, actor: s.leave.0, act: s.leave.1, params: None })?;
-    let pick: u16 = f.push_as(PREFIX, Kind::Switch { actor: s.choice.0, query: s.choice.1, cases: two(leave, stay), params: None })?;
+    let depart: u16 = push_departure(f, leave)?;
+    let pick: u16 = f.push_as(PREFIX, Kind::Switch { actor: s.choice.0, query: s.choice.1, cases: two(depart, stay), params: None })?;
     f.push_as(PREFIX, Kind::Action { next: pick, actor: s.talk.0, act: s.talk.1, params: Some(talk(label)) })
 }
 
@@ -299,6 +340,252 @@ pub(crate) fn stage_warp_safety(rf: &mut Romfs, late: &mut Vec<Out>, work: &std:
         })?;
     }
     Ok(())
+}
+
+fn effect_of(name: &str) -> String {
+    format!("Effect/{name}.Nin_Ounce_NVN2.vsetb.byml.zs")
+}
+
+fn flow_path(name: &str) -> String {
+    path_of(&format!("{name}.bfevfl"))
+}
+
+pub(crate) fn sources() -> [String; 6] {
+    [flow_path(DEPART_FROM), flow_path(LAND_FROM), flow_path(BOOT_FROM), effect_of(DEPART_FROM), effect_of(LAND_FROM), EFFECTS.to_string()]
+}
+
+fn both_ages(f: &mut Flow, act: &str, was: (&str, Val), edit: impl Fn(&mut Cont)) -> Res<()> {
+    let hit = |e: &Event| -> bool {
+        matches!(&e.kind, Kind::Action { actor, act: a, params: Some(c), .. }
+            if f.actors.get(usize::from(*actor)).and_then(|x| x.actions.get(usize::from(*a))).is_some_and(|x| x == act) && c.get(was.0) == Some(&was.1))
+    };
+    let at: Vec<usize> = (0..f.events.len()).filter(|&i| hit(&f.events[i])).collect();
+    if at.len() != 2 {
+        return Err(Error::Msg(format!("navi return: expected {act} once for each age in {}, found {}", f.name, at.len())));
+    }
+    for i in at {
+        if let Some(c) = f.events[i].kind.params_mut() {
+            edit(c);
+        }
+    }
+    Ok(())
+}
+
+fn put(c: &mut Cont, k: &str, v: Val) {
+    if let Some(x) = c.items.iter_mut().find(|x| x.0 == k) {
+        x.1 = v;
+    }
+}
+
+fn call_of(f: &Flow, i: usize) -> Option<(&str, &str)> {
+    let (a, name): (&Actor, &String) = match &f.events.get(i)?.kind {
+        Kind::Action { actor, act, .. } => {
+            let a: &Actor = f.actors.get(usize::from(*actor))?;
+            (a, a.actions.get(usize::from(*act))?)
+        }
+        Kind::Switch { actor, query, .. } => {
+            let a: &Actor = f.actors.get(usize::from(*actor))?;
+            (a, a.queries.get(usize::from(*query))?)
+        }
+        _ => return None,
+    };
+    Some((a.name.as_str(), name.as_str()))
+}
+
+fn only(f: &Flow, what: &str, hit: impl Fn(usize) -> bool) -> Res<usize> {
+    let at: Vec<usize> = (0..f.events.len()).filter(|&i| hit(i)).collect();
+    match at.as_slice() {
+        [i] => Ok(*i),
+        _ => Err(Error::Msg(format!("navi return: expected one {what} in {}, found {}", f.name, at.len()))),
+    }
+}
+
+fn skip(f: &mut Flow, i: usize) -> Res<()> {
+    let (Kind::Action { next, .. } | Kind::Sub { next, .. }) = f.events[i].kind else {
+        return Err(Error::Msg(format!("navi return: event {i} of {} cannot be skipped", f.name)));
+    };
+    retarget(f, idx(i)?, next);
+    Ok(())
+}
+
+fn fix_melody(f: &mut Flow, n: usize) -> Res<()> {
+    let at: Vec<usize> = (0..f.events.len()).filter(|&i| call_of(f, i).is_some_and(|c| c.1 == MELODY)).collect();
+    if at.len() != n {
+        return Err(Error::Msg(format!("navi return: expected {n} song checks in {}, found {}", f.name, at.len())));
+    }
+    for i in at {
+        let to: Option<u16> = match &f.events[i].kind {
+            Kind::Switch { cases, .. } => cases.iter().find(|c| c.val == SERENADE).map(|c| c.ev),
+            _ => None,
+        };
+        retarget(f, idx(i)?, to.ok_or(Error::Format("navi return: a song check has no Serenade of Water case"))?);
+    }
+    Ok(())
+}
+
+fn prune(f: &mut Flow) -> Res<()> {
+    let live: Vec<u16> = f.reach(f.entries.iter().map(|e| e.main).collect::<Vec<u16>>()).into_iter().collect();
+    let at = |i: u16| -> u16 { live.binary_search(&i).ok().and_then(|n| idx(n).ok()).unwrap_or(NONE) };
+    let mut used: Vec<u16> = Vec::new();
+    let mut events: Vec<Event> = Vec::new();
+    for i in &live {
+        let mut e: Event = f.events[usize::from(*i)].clone();
+        match &mut e.kind {
+            Kind::Action { next, .. } | Kind::Sub { next, .. } | Kind::Join { next } => *next = at(*next),
+            Kind::Switch { cases, .. } | Kind::SubSwitch { cases, .. } => cases.iter_mut().for_each(|c| c.ev = at(c.ev)),
+            Kind::Fork { join, forks } => {
+                *join = at(*join);
+                forks.iter_mut().for_each(|x| *x = at(*x));
+            }
+            Kind::Label { .. } => {}
+        }
+        if let Kind::Action { actor, .. } | Kind::Switch { actor, .. } = &mut e.kind {
+            let k: usize = used.iter().position(|a| a == actor).unwrap_or(used.len());
+            if k == used.len() {
+                used.push(*actor);
+            }
+            *actor = idx(k)?;
+        }
+        events.push(e);
+    }
+    for e in f.entries.iter_mut() {
+        e.main = at(e.main);
+        e.subs = e.subs.iter().map(|s| at(*s)).filter(|s| *s != NONE).collect();
+    }
+    f.actors = used.iter().map(|a| f.actors[usize::from(*a)].clone()).collect();
+    f.events = events;
+    Ok(())
+}
+
+fn copy_flow(raw: &[u8], from: &str, to: &str, edit: impl FnOnce(&mut Flow) -> Res<()>) -> Res<Vec<u8>> {
+    let mut b: Bf = Bf::parse(raw)?;
+    b.name = to.to_string();
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == from).ok_or_else(|| Error::Msg(format!("navi return: the {from} flow is missing")))?;
+    edit(f)?;
+    f.name = to.to_string();
+    prune(f)?;
+    b.write_checked()
+}
+
+fn departure_flow(raw: &[u8]) -> Res<Vec<u8>> {
+    copy_flow(raw, DEPART_FROM, DEPART, |f| {
+        fix_melody(f, 2)?;
+        for (was, now) in [SCENE_WAIT, VANISH_WAIT] {
+            both_ages(f, "EventWait", ("Frames", Val::Int(was)), |c| put(c, "Frames", Val::Int(now)))?;
+        }
+        Ok(())
+    })
+}
+
+fn landing_flow(raw: &[u8]) -> Res<Vec<u8>> {
+    copy_flow(raw, LAND_FROM, LAND, |f| {
+        fix_melody(f, 6)?;
+        let handle: usize = only(f, MELODY_HANDLE, |i| call_of(f, i).is_some_and(|c| c.1 == MELODY_HANDLE))?;
+        skip(f, handle)?;
+        let epona: usize = only(f, EPONA, |i| matches!(&f.events[i].kind, Kind::Sub { entry, .. } if entry == EPONA))?;
+        skip(f, epona)?;
+        f.entries.retain(|e| e.name != EPONA);
+        let saria: u16 = idx(only(f, SARIA, |i| call_of(f, i).is_some_and(|c| c.0 == SARIA))?)?;
+        for e in f.events.iter_mut() {
+            if let Kind::Fork { forks, .. } = &mut e.kind {
+                forks.retain(|x| *x != saria);
+            }
+        }
+        Ok(())
+    })
+}
+
+fn arrival_flow(raw: &[u8]) -> Res<Vec<u8>> {
+    copy_flow(raw, BOOT_FROM, ARRIVE, |f| {
+        f.events.clear();
+        f.actors.iter_mut().for_each(|a| a.queries.clear());
+        let boot: u16 = push_scene(f, BOOT_FLOW, 0, NONE)?;
+        let land: u16 = push_scene(f, LAND, 0, boot)?;
+        let join: (u16, u16) = slot(f, "Player_Event", "EventTriggerParticipateEvent")?;
+        let main: u16 = f.push_as(PREFIX, Kind::Action { next: land, actor: join.0, act: join.1, params: None })?;
+        let [e] = f.entries.as_mut_slice() else {
+            return Err(Error::Format("navi return: the boot event has more than one entry"));
+        };
+        e.name = ARRIVE_FROM.to_string();
+        e.main = main;
+        Ok(())
+    })
+}
+
+fn table(raw: &[u8], edit: impl FnOnce(&mut By) -> Res<()>) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    edit(&mut y)?;
+    y.write()
+}
+
+fn row_mut<'a>(y: &'a mut By, id: &str) -> Res<&'a mut Nd> {
+    y.root
+        .as_arr_mut()
+        .and_then(|a| a.iter_mut().find(|r| r.get("__RowId").and_then(Nd::as_str) == Some(id)))
+        .ok_or_else(|| Error::Msg(format!("navi return: the event table has no {id} row")))
+}
+
+fn setting_rows(y: &mut By) -> Res<()> {
+    for (from, to) in ROWS {
+        add_rows(y, from, &[(to.to_string(), None)])?;
+        row_mut(y, to)?.set(CHART, Nd::Str(chart(to)));
+    }
+    Ok(())
+}
+
+fn analyzed_rows(y: &mut By) -> Res<()> {
+    for (from, to) in ROWS {
+        add_rows(y, from, &[(to.to_string(), None)])?;
+    }
+    row_mut(y, ARRIVE)?.set(KIDS, Nd::Arr([LAND, BOOT_FLOW].map(|k| Nd::Str(k.to_string())).to_vec()));
+    let r: &mut Nd = row_mut(y, ENTRY)?;
+    if r.get(KIDS).is_none() {
+        r.set(KIDS, Nd::Arr(Vec::new()));
+    }
+    add_children(y, &[(ENTRY.to_string(), DEPART.to_string())]);
+    Ok(())
+}
+
+fn effect_rows(y: &mut By) -> Res<()> {
+    for name in [DEPART, LAND] {
+        let gone: Error = Error::Format("navi return: the effect list differs");
+        let Some(d) = y.root.get_mut("BinaryDict") else {
+            return Err(gone);
+        };
+        d.set(name, Nd::Str(name.to_string()));
+        let Some(l) = y.root.get_mut("EsetbList").and_then(Nd::as_arr_mut) else {
+            return Err(gone);
+        };
+        if l.iter().any(|n| n.as_str() == Some(name)) {
+            continue;
+        }
+        let low: String = name.to_lowercase();
+        let at: usize = l.iter().position(|n| n.as_str().is_some_and(|s| s.to_lowercase() > low)).unwrap_or(l.len());
+        l.insert(at, Nd::Str(name.to_string()));
+    }
+    Ok(())
+}
+
+fn stage_scenes(rf: &mut Romfs, have: Have) -> Res<[Out; 6]> {
+    let [depart, land, boot, depart_fx, land_fx, list]: [String; 6] = sources();
+    let game = |_: &str| -> Option<Vec<u8>> { None };
+    let same = |raw: &[u8]| -> Res<Vec<u8>> { Ok(raw.to_vec()) };
+    Ok([
+        Out { path: flow_path(DEPART), old: 0, ..edit_zs(rf, &game, &depart, departure_flow)? },
+        Out { path: flow_path(LAND), old: 0, ..edit_zs(rf, &game, &land, landing_flow)? },
+        Out { path: flow_path(ARRIVE), old: 0, ..edit_zs(rf, &game, &boot, arrival_flow)? },
+        Out { path: effect_of(DEPART), old: 0, ..edit_zs(rf, &game, &depart_fx, same)? },
+        Out { path: effect_of(LAND), old: 0, ..edit_zs(rf, &game, &land_fx, same)? },
+        edit_zs(rf, have, &list, |raw| table(raw, effect_rows))?,
+    ])
+}
+
+pub(crate) fn patch_settings(raw: &[u8]) -> Res<Vec<u8>> {
+    table(raw, setting_rows)
+}
+
+pub(crate) fn patch_analyzed(raw: &[u8]) -> Res<Vec<u8>> {
+    table(raw, analyzed_rows)
 }
 
 pub fn patch_flow(b: &mut Bf, mode: Mode) -> Res<usize> {
@@ -546,6 +833,7 @@ pub fn stage_to(rf: &mut Romfs, mode: Mode, homes: &Homes, have: Have) -> Res<Ve
     for l in crate::hints::languages(rf)? {
         outs.push(edit_zs(rf, have, &l, |raw| apply_text_to(raw, mode, homes))?);
     }
+    outs.extend(stage_scenes(rf, have)?);
     Ok(outs)
 }
 
@@ -616,8 +904,9 @@ mod tests {
                     seen.push(format!("{}.{a}", f.actors[*actor as usize].name));
                     if a == "EventReserveBancChange" {
                         let n: usize = seen.len();
-                        assert_eq!(&seen[n - 4..], ["GameSystemActor.EventTriggerLeaveGameSafetySection", "ChallengeSystemActor.EventTriggerMiniGameTimerStop", "ChallengeSystemActor.EventTriggerUnshowTimerUI", "GameSystemActor.EventReserveBancChange"]);
+                        assert_eq!(&seen[n - 5..], ["EventSystemActor.EventTransition", "GameSystemActor.EventTriggerLeaveGameSafetySection", "ChallengeSystemActor.EventTriggerMiniGameTimerStop", "ChallengeSystemActor.EventTriggerUnshowTimerUI", "GameSystemActor.EventReserveBancChange"]);
                         let c: &Cont = params.as_ref().unwrap();
+                        assert_eq!(c.get("FadePattern"), Some(&Val::Int(2)));
                         let s = |k: &str| match c.get(k) {
                             Some(Val::Str(x)) => x.clone(),
                             _ => panic!("no {k}"),
@@ -799,7 +1088,388 @@ mod tests {
         }
         let mut b: Bf = sample();
         let n: usize = patch_flow(&mut b, Mode::Dungeons).unwrap();
-        assert_eq!(n, DUNGEONS.len() + 12 * 6 + 1);
+        assert_eq!(n, DUNGEONS.len() + 12 * 7 + 1);
+    }
+
+    #[test]
+    fn feat_every_yes_plays_the_departure_and_waits_for_it_before_the_trip() {
+        for (mode, trips) in [(Mode::Dungeons, 12), (Mode::Everywhere, 14)] {
+            let mut b: Bf = sample();
+            patch_flow(&mut b, mode).unwrap();
+            let f: &Flow = &b.flows[0];
+            assert_eq!(f.actors.iter().filter(|a| a.name == EVENTS).count(), 1);
+            let plays: Vec<usize> = (0..f.events.len()).filter(|&i| f.events[i].kind.params().and_then(|c| c.get("EventName")) == Some(&Val::Str(DEPART.to_string()))).collect();
+            assert_eq!(plays.len(), trips);
+            for i in plays {
+                let c: &Cont = f.events[i].kind.params().unwrap();
+                assert_eq!(c.get("IsWaitEnd"), Some(&Val::Bool(TRUE)));
+                assert_eq!(c.get("SpecialEventActionType"), Some(&Val::Int(1)));
+                assert_eq!(c.get("FadeInTypeEventEnd"), Some(&Val::Int(2)));
+                let yes: usize = f.events.iter().filter(|e| matches!(&e.kind, Kind::Switch { cases, .. } if cases.iter().any(|c| c.val == 0 && usize::from(c.ev) == i) && !cases.iter().any(|c| c.val == 1 && usize::from(c.ev) == i))).count();
+                assert_eq!(yes, 1);
+            }
+        }
+    }
+
+    fn text<'a>(rf: &mut Romfs, outs: &'a [Out], path: &str) -> (&'a Out, Vec<u8>) {
+        let hits: Vec<&Out> = outs.iter().filter(|o| o.path == path).collect();
+        assert_eq!(hits.len(), 1, "{path}");
+        (hits[0], rf.zs.decompress(&hits[0].z).unwrap())
+    }
+
+    fn event_row(y: &By, id: &str) -> Nd {
+        let a: Vec<&Nd> = y.root.as_arr().unwrap().iter().filter(|r| r.get("__RowId").and_then(Nd::as_str) == Some(id)).collect();
+        assert_eq!(a.len(), 1, "{id}");
+        a[0].clone()
+    }
+
+    fn sorted(y: &By) -> bool {
+        let ids: Vec<&str> = y.root.as_arr().unwrap().iter().map(|r| r.get("__RowId").and_then(Nd::as_str).unwrap()).collect();
+        ids.windows(2).all(|w| w[0] < w[1])
+    }
+
+    fn made(raw: &[u8], edit: fn(&[u8]) -> Res<Vec<u8>>, name: &str) -> Flow {
+        let out: Vec<u8> = edit(raw).unwrap();
+        assert!(edit(&out).is_err(), "{name}");
+        let mut b: Bf = Bf::parse(&out).unwrap();
+        assert_eq!(b.write().unwrap(), out, "{name}");
+        assert_eq!((b.name.as_str(), b.flows.len(), b.flows[0].name.as_str()), (name, 1, name));
+        let f: Flow = b.flows.remove(0);
+        assert_eq!(f.reach(f.entries.iter().map(|e| e.main).collect::<Vec<u16>>()).len(), f.events.len(), "{name}");
+        let calls: Vec<(&str, &str)> = f.events.iter().filter_map(|e| match &e.kind {
+            Kind::Sub { flow, entry, .. } => Some((flow.as_str(), entry.as_str())),
+            _ => None,
+        }).collect();
+        assert!(calls.iter().all(|(flow, entry)| flow.is_empty() && f.entries.iter().any(|e| e.name == *entry)), "{name}: {calls:?}");
+        for e in &f.entries {
+            assert!(e.subs.iter().all(|s| matches!(f.events[usize::from(*s)].kind, Kind::Sub { .. })), "{name} {}", e.name);
+        }
+        for bad in [MELODY, MELODY_HANDLE, "EventWarpToTargetPosAndRot", "EventQueryIsDistanceBetweenActorsClose"] {
+            assert!(!f.actors.iter().any(|a| a.actions.iter().chain(&a.queries).any(|x| x == bad)), "{name} {bad}");
+        }
+        f
+    }
+
+    fn uses<'a>(f: &'a Flow, name: &str) -> Vec<&'a Cont> {
+        (0..f.events.len()).filter(|&i| call_of(f, i).is_some_and(|c| c.1 == name)).filter_map(|i| f.events[i].kind.params()).collect()
+    }
+
+    fn every<'a>(f: &'a Flow, act: &str, key: &str) -> Vec<&'a Val> {
+        uses(f, act).into_iter().filter_map(|c| c.get(key)).collect()
+    }
+
+    fn keys(f: &Flow, key: &str) -> Vec<String> {
+        let mut out: Vec<String> = every(f, "EventTriggerEmitXLink", key).into_iter().filter_map(|v| match v {
+            Val::Str(s) if !s.is_empty() => Some(s.clone()),
+            _ => None,
+        }).collect();
+        out.sort();
+        out
+    }
+
+    fn start(f: &Flow, entry: &str) -> u16 {
+        f.entries.iter().find(|e| e.name == entry).unwrap().main
+    }
+
+    fn open_route(f: &Flow, at: u16, now: i32, blocked: bool, out: &mut Vec<(String, i32)>) -> i32 {
+        if at == NONE {
+            return now;
+        }
+        let i: usize = usize::from(at);
+        match &f.events[i].kind {
+            Kind::Action { next, params, .. } => {
+                let (_, act): (&str, &str) = call_of(f, i).unwrap();
+                let key: String = match params.as_ref().and_then(|c| c.get("ELinkKey")) {
+                    Some(Val::Str(s)) if !s.is_empty() => s.clone(),
+                    _ => act.to_string(),
+                };
+                out.push((key, now));
+                let wait: i32 = match params.as_ref().and_then(|c| c.get("Frames")) {
+                    Some(Val::Int(n)) if act == "EventWait" => *n,
+                    _ => 0,
+                };
+                open_route(f, *next, now + wait, blocked, out)
+            }
+            Kind::Switch { cases, .. } => {
+                let val: u32 = if call_of(f, i).unwrap().1 == "EventQueryCameraCheckOcclusionToTarget" { u32::from(!blocked) } else { 0 };
+                open_route(f, cases.iter().find(|c| c.val == val).unwrap().ev, now, blocked, out)
+            }
+            Kind::Fork { join, forks } => {
+                let end: i32 = forks.iter().map(|x| open_route(f, *x, now, blocked, out)).max().unwrap();
+                let Kind::Join { next } = &f.events[usize::from(*join)].kind else {
+                    panic!("{join} is not a join");
+                };
+                open_route(f, *next, end, blocked, out)
+            }
+            Kind::Sub { next, entry, .. } => {
+                let end: i32 = open_route(f, start(f, entry), now, blocked, out);
+                open_route(f, *next, end, blocked, out)
+            }
+            k => panic!("unexpected event {k:?}"),
+        }
+    }
+
+    #[test]
+    fn feat_link_leaves_in_the_serenade_swirl_without_the_two_seconds_of_song() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let game: Flow = flow_of(&mut rf, DEPART_FROM);
+        let f: Flow = made(&rf.read_zs(&sources()[0]).unwrap(), departure_flow, DEPART);
+        assert_eq!(f.entries.iter().map(|e| &e.name).collect::<Vec<&String>>(), game.entries.iter().map(|e| &e.name).collect::<Vec<&String>>());
+        assert_eq!(keys(&f, "ELinkKey"), ["Dm_SY_Ocarina_move_Child_Particle_Start_Water_00", "Dm_SY_Ocarina_move_Child_Particle_Water_00", "Dm_SY_Ocarina_move_Particle_Start_Water_00", "Dm_SY_Ocarina_move_Particle_Water_00"]);
+        assert_eq!(keys(&f, "SLinkKey"), ["Dm_SY_Ocarina_move", "Dm_SY_Ocarina_move", "Dm_SY_Ocarina_move_Particle", "Dm_SY_Ocarina_move_Particle"]);
+        for act in ["EventMoveToTargetPosCamera", "EventQueryCameraCheckOcclusionToTarget", "EventPlayerWarpVanish", "EventEventFadeOut", "EventNaviFollowPlayer", "EventWarpToTargetActor"] {
+            let sorted = |f: &Flow| -> Vec<String> {
+                let mut v: Vec<String> = uses(f, act).iter().map(|c| format!("{c:?}")).collect();
+                v.sort();
+                v
+            };
+            assert_eq!(sorted(&f), sorted(&game), "{act}");
+        }
+        assert_eq!(uses(&f, "EventQueryCameraCheckOcclusionToTarget").len(), 4);
+        for (entry, swirl) in [("ChildStart", "Dm_SY_Ocarina_move_Child_Particle_Water_00"), ("AdultStart", "Dm_SY_Ocarina_move_Particle_Water_00")] {
+            for (blocked, fade) in [(false, 126), (true, 101)] {
+                let mut seen: Vec<(String, i32)> = Vec::new();
+                open_route(&f, start(&f, entry), 0, blocked, &mut seen);
+                let at = |n: &str| -> i32 { seen.iter().find(|x| x.0 == n).unwrap().1 };
+                assert_eq!([at(swirl), at("EventMoveToTargetPosCamera"), at("EventPlayerWarpVanish"), at("EventEventFadeOut")], [1, 1, 16, fade], "{entry} {blocked}");
+            }
+        }
+    }
+
+    #[test]
+    fn feat_link_lands_in_the_serenade_swirl_with_the_game_timing_and_no_epona_or_saria() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let game: Flow = flow_of(&mut rf, LAND_FROM);
+        let f: Flow = made(&rf.read_zs(&sources()[1]).unwrap(), landing_flow, LAND);
+        assert_eq!(f.entries.iter().map(|e| e.name.as_str()).collect::<Vec<&str>>(), ["ocarina_move_end", "ParticleEffects", "PlayerEffects"]);
+        assert_eq!(keys(&f, "ELinkKey"), ["Dm_SY_Ocarina_move_Ed_Child_Particle_End_Water_00", "Dm_SY_Ocarina_move_Ed_Child_Particle_Water_00", "Dm_SY_Ocarina_move_Ed_Particle_End_Water_00", "Dm_SY_Ocarina_move_Ed_Particle_Water_00"]);
+        for gone in [SARIA, "LastRiddenAnimal_ForEvent"] {
+            assert!(game.actors.iter().any(|a| a.name == gone), "{gone}");
+            assert!(!f.actors.iter().any(|a| a.name == gone), "{gone}");
+        }
+        assert!(every(&f, "EventTriggerSoundStartSceneBgm", "BgmName").is_empty());
+        for (act, key) in [("EventWait", "Frames"), ("EventMoveToTargetPosCamera", "MoveTime"), ("EventPlayerWarpVanish", "Frame"), ("EventPlayerPlayASForFlowchart", "ASCommand"), ("EventEventFadeIn", "Length")] {
+            assert!(!every(&game, act, key).is_empty(), "{act}");
+            assert_eq!(every(&f, act, key).len(), every(&game, act, key).len(), "{act}");
+            assert!(every(&game, act, key).iter().all(|v| every(&f, act, key).contains(v)), "{act}");
+        }
+        assert_eq!(f.events.iter().filter(|e| matches!(e.kind, Kind::Fork { .. })).count(), game.events.iter().filter(|e| matches!(e.kind, Kind::Fork { .. })).count());
+    }
+
+    #[test]
+    fn feat_the_boot_event_plays_the_landing_and_then_the_usual_boot_event() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let f: Flow = made(&rf.read_zs(&sources()[2]).unwrap(), arrival_flow, ARRIVE);
+        let mut i: u16 = start(&f, ARRIVE_FROM);
+        let mut seen: Vec<(String, Option<Val>, Option<Val>)> = Vec::new();
+        while i != NONE {
+            let Kind::Action { next, params, .. } = &f.events[usize::from(i)].kind else {
+                panic!("{i} is not an action");
+            };
+            let get = |k: &str| -> Option<Val> { params.as_ref().and_then(|c| c.get(k)).cloned() };
+            let (who, act): (&str, &str) = call_of(&f, usize::from(i)).unwrap();
+            seen.push((format!("{who}.{act}"), get("EventName"), get("IsWaitEnd")));
+            i = *next;
+        }
+        let go = |n: &str| -> (String, Option<Val>, Option<Val>) { ("EventSystemActor.EventTransition".to_string(), Some(Val::Str(n.to_string())), Some(Val::Bool(TRUE))) };
+        assert_eq!(seen, [("Player_Event.EventTriggerParticipateEvent".to_string(), None, None), go(LAND), go(BOOT_FLOW)]);
+        let theirs: Flow = flow_of(&mut rf, "Dm_SY_Ocarina");
+        let vanilla: &Cont = uses(&theirs, "EventTransition").into_iter().find(|c| c.get("EventName") == Some(&Val::Str(LAND_FROM.to_string()))).unwrap();
+        for (k, v) in vanilla.items.iter().filter(|x| x.0 != "EventName") {
+            assert!(every(&f, "EventTransition", k).iter().all(|x| *x == v), "{k}");
+        }
+    }
+
+    #[test]
+    fn feat_every_navi_trip_boots_into_the_landing_with_the_white_fade() {
+        let c: Cont = warp("KokiriForest_Child", "EntrancePos");
+        assert_eq!([c.get("BootEventName"), c.get("FadePattern"), c.get("IsItemWarp")], [Some(&Val::Str(ARRIVE.to_string())), Some(&Val::Int(2)), Some(&Val::Bool(0))]);
+        for (mode, trips) in [(Mode::Dungeons, 12), (Mode::Everywhere, 14)] {
+            let mut b: Bf = sample();
+            patch_flow(&mut b, mode).unwrap();
+            let boots: Vec<&Val> = every(&b.flows[0], "EventReserveBancChange", "BootEventName");
+            assert_eq!(boots, vec![&Val::Str(ARRIVE.to_string()); trips]);
+        }
+    }
+
+    #[test]
+    fn bug_the_option_built_by_itself_has_no_event_rows_for_the_animation() {
+        rows_are_staged(Mode::Dungeons, false);
+        rows_are_staged(Mode::Everywhere, false);
+        let Some(root) = dump() else {
+            return;
+        };
+        let load: std::path::PathBuf = std::env::temp_dir().join("ootrr_navi_warp_alone");
+        let o: crate::qol::Opts = crate::qol::Opts { navi: Mode::Everywhere, ..crate::qol::Opts::default() };
+        crate::qol::build(&root, &load, "OOTRR Navi Alone Test", &o).unwrap();
+        let out: std::path::PathBuf = crate::teleport_merge::mod_root(&load, "OOTRR Navi Alone Test").join("romfs");
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        for t in [SETTINGS, ANALYZED] {
+            let y: By = By::parse(&rf.zs.decompress(&std::fs::read(out.join(t)).unwrap()).unwrap()).unwrap();
+            for (_, to) in ROWS {
+                event_row(&y, to);
+            }
+        }
+        assert!(crate::flow_extra::analyzed::worked(&mut rf, &out).unwrap().is_none());
+    }
+
+    #[test]
+    fn feat_the_animation_is_registered_on_top_of_the_faster_chest_rows() {
+        rows_are_staged(Mode::Everywhere, true);
+    }
+
+    fn rows_are_staged(navi: Mode, big_chests: bool) {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let late: Vec<Out> = crate::qol::stage(&mut rf, &crate::qol::Opts { navi, big_chests, ..crate::qol::Opts::default() }, &none).unwrap();
+        let chests: Vec<Out> = crate::qol::chest_anim::stage(&mut rf, &none).unwrap();
+        crate::staging::once("late", late.iter().map(|o| o.path.as_str())).unwrap();
+        for t in [SETTINGS, ANALYZED] {
+            let now: By = By::parse(&text(&mut rf, &late, t).1).unwrap();
+            let game: By = rf.read_byml(t).unwrap();
+            assert_eq!(text(&mut rf, &late, t).0.old, rf.read_zs(t).unwrap().len(), "{t}");
+            let before: By = if big_chests { By::parse(&text(&mut rf, &chests, t).1).unwrap() } else { game.clone() };
+            assert!(sorted(&now), "{t}");
+            assert_eq!(before.root != game.root, big_chests, "{t}");
+            let ours: [&str; 4] = [DEPART, LAND, ARRIVE, ENTRY];
+            let rest: Vec<&Nd> = now.root.as_arr().unwrap().iter().filter(|r| !ours.contains(&r.get("__RowId").and_then(Nd::as_str).unwrap())).collect();
+            let kept: Vec<&Nd> = before.root.as_arr().unwrap().iter().filter(|r| r.get("__RowId").and_then(Nd::as_str) != Some(ENTRY)).collect();
+            assert_eq!(rest, kept, "{t}");
+            let kids = |v: &[&str]| -> Nd { Nd::Arr(v.iter().map(|k| Nd::Str(k.to_string())).collect()) };
+            for (from, to) in ROWS {
+                let mut want: Nd = event_row(&game, from);
+                assert!(want.get("MovieFileName").is_none(), "{from}");
+                want.set("__RowId", Nd::Str(to.to_string()));
+                if t == SETTINGS {
+                    want.set("FlowchartFileName", Nd::Str(format!("Work/Event/EventFlow/{to}.evfc")));
+                } else if to == ARRIVE {
+                    want.set(KIDS, kids(&[LAND, "DefaultBootEvent"]));
+                }
+                assert_eq!(event_row(&now, to), want, "{t}");
+            }
+            if t == SETTINGS {
+                assert_eq!(event_row(&now, ENTRY), event_row(&game, ENTRY));
+                for (_, to) in ROWS {
+                    let row: Nd = event_row(&now, to);
+                    let b: Bf = Bf::parse(&text(&mut rf, &late, &flow_path(to)).1).unwrap();
+                    assert!(b.flows[0].entries.iter().any(|e| Some(e.name.as_str()) == row.get("EntryPointName").and_then(Nd::as_str)), "{to}");
+                }
+            } else {
+                assert_eq!(event_row(&now, ENTRY).get(KIDS), Some(&kids(&[DEPART])));
+            }
+        }
+    }
+
+    #[test]
+    fn feat_the_swirl_sounds_belong_to_link_so_the_copied_scenes_need_no_sound_of_their_own() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let outs: Vec<Out> = stage(&mut rf, Mode::Everywhere, &none).unwrap();
+        let raw: Vec<u8> = rf.read_zs(crate::slink::SLINK).unwrap();
+        let link: crate::slink::Link = crate::slink::Link::read(&raw).unwrap();
+        for (name, from) in [(DEPART, DEPART_FROM), (LAND, LAND_FROM)] {
+            assert!(link.calls_of(&format!("Event_{from}")).is_empty(), "{from}");
+            let b: Bf = Bf::parse(&text(&mut rf, &outs, &flow_path(name)).1).unwrap();
+            let f: &Flow = &b.flows[0];
+            for i in 0..f.events.len() {
+                let Some(Val::Str(k)) = f.events[i].kind.params().and_then(|c| c.get("SLinkKey")) else { continue };
+                if k.is_empty() {
+                    continue;
+                }
+                assert_eq!(call_of(f, i), Some(("Player_Event", "EventTriggerEmitXLink")), "{k}");
+                assert!(link.calls_of("Player").iter().any(|c| c.key == *k), "Link has no sound {k}");
+            }
+        }
+        assert!(!outs.iter().any(|o| o.path.starts_with("Sound/") || o.path.starts_with("SLink2/")));
+    }
+
+    #[test]
+    fn feat_both_swirl_effects_are_copied_listed_and_given_room_in_the_size_table() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let outs: Vec<Out> = stage(&mut rf, Mode::Dungeons, &none).unwrap();
+        let list: Vec<u8> = text(&mut rf, &outs, EFFECTS).1;
+        assert_eq!(table(&list, effect_rows).unwrap(), list);
+        let y: By = By::parse(&list).unwrap();
+        let game: By = rf.read_byml(EFFECTS).unwrap();
+        let names = |y: &By| -> Vec<Nd> { y.root.get("EsetbList").and_then(Nd::as_arr).unwrap().to_vec() };
+        let (now, was): (Vec<Nd>, Vec<Nd>) = (names(&y), names(&game));
+        for (name, from) in [(DEPART, DEPART_FROM), (LAND, LAND_FROM)] {
+            let (_, copy): (&Out, Vec<u8>) = text(&mut rf, &outs, &effect_of(name));
+            assert_eq!(copy, rf.read_zs(&effect_of(from)).unwrap(), "{name}");
+            assert_eq!(y.root.get("BinaryDict").unwrap().get(name), Some(&Nd::Str(name.to_string())));
+            let at: usize = now.iter().position(|n| n.as_str() == Some(name)).unwrap();
+            assert!(now[at - 1].as_str().unwrap().to_lowercase() < name.to_lowercase() && name.to_lowercase() < now[at + 1].as_str().unwrap().to_lowercase());
+        }
+        assert_eq!(now.len(), was.len() + 2);
+        assert_eq!(now.into_iter().filter(|n| ![Some(DEPART), Some(LAND)].contains(&n.as_str())).collect::<Vec<Nd>>(), was);
+        let mut t: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let news: [String; 5] = [flow_path(DEPART), flow_path(LAND), flow_path(ARRIVE), effect_of(DEPART), effect_of(LAND)];
+        for (new, old) in news.iter().zip(sources()) {
+            let (o, b): (&Out, Vec<u8>) = text(&mut rf, &outs, new);
+            assert_eq!((o.old, t.get(new)), (0, None));
+            crate::staging::grow_out(&mut rf, &mut t, o).unwrap();
+            let spare: usize = t.get(&old).unwrap() as usize - rf.read_zs(&old).unwrap().len();
+            assert!(t.get(new).unwrap() as usize >= b.len() + spare, "{new}");
+        }
+    }
+
+    #[test]
+    fn feat_no_animation_file_or_row_is_staged_with_return_with_navi_off() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let work: std::path::PathBuf = std::env::temp_dir().join("ootrr_navi_warp_no_work");
+        let mut late: Vec<Out> = crate::qol::stage(&mut rf, &crate::qol::Opts::default(), &none).unwrap();
+        assert!(late.is_empty());
+        stage_warp_safety(&mut rf, &mut late, &work).unwrap();
+        let paths: Vec<String> = late.iter().map(|o| o.path.clone()).collect();
+        assert_eq!(paths, WARP_SAFETY.map(|(f, _)| path_of(&format!("{f}.bfevfl"))).to_vec());
+    }
+
+    #[test]
+    fn feat_a_whole_build_with_faster_chests_loads_the_animation_from_navis_question() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set(crate::qol::chest_anim::SETTING, crate::settings::Value::Bool(true)).unwrap();
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "navi warp", &crate::slice::generate::GenOpts::default()).unwrap();
+        let load: std::path::PathBuf = std::env::temp_dir().join("ootrr_navi_warp_mods");
+        let out: std::path::PathBuf = crate::slice::edit::build(&g.seed_file, &root, &load, "OOTRR Navi Warp Test").unwrap().root.join("romfs");
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        for p in [flow_path(DEPART), flow_path(LAND), flow_path(ARRIVE), effect_of(DEPART), effect_of(LAND), EFFECTS.to_string()] {
+            assert!(out.join(&p).is_file(), "{p}");
+        }
+        for t in [SETTINGS, ANALYZED] {
+            let y: By = By::parse(&rf.zs.decompress(&std::fs::read(out.join(t)).unwrap()).unwrap()).unwrap();
+            assert!(sorted(&y), "{t}");
+            for (_, to) in ROWS {
+                event_row(&y, to);
+            }
+        }
+        assert!(crate::flow_extra::analyzed::worked(&mut rf, &out).unwrap().is_none());
     }
 
     #[test]
@@ -937,7 +1607,9 @@ mod tests {
         let mut again: crate::byml::Byml = y.clone();
         let edits: Vec<crate::start_defaults::Edit> = EARLY.iter().map(|n| crate::start_defaults::Edit::Bool(n.to_string(), true)).collect();
         assert_eq!(crate::start_defaults::apply(&mut again, &edits).unwrap(), 0);
-        for o in &outs[3..] {
+        let texts: Vec<&Out> = outs.iter().filter(|o| o.path.starts_with("Mals/")).collect();
+        assert_eq!(texts.len(), crate::hints::languages(&rf).unwrap().len());
+        for o in texts {
             let es: Vec<sarc::Entry> = sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
             let m: Msbt = msbt::parse(&sarc::get(&es, MSG).unwrap().data).unwrap();
             for l in [ASK_DUNGEON, ASK_CHILD, ASK_ADULT, YES, NO] {

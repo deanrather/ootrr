@@ -26,6 +26,7 @@ use std::path::Path as P;
 
 use crate::error::{Error, Res};
 use crate::flow_locations::dict_id;
+use crate::progressive::{ANALYZED_TABLE, SETTING_TABLE};
 use crate::romfs::Romfs;
 use crate::settings::Settings;
 use crate::staging::{self, Out};
@@ -309,6 +310,10 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
     outs.extend(bunny::stage(rf, o.bunny, have)?);
     if o.big_chests {
         outs.extend(chest_anim::stage(rf, have)?);
+    }
+    if o.navi != navi_return::Mode::Off {
+        stack(rf, &mut outs, have, SETTING_TABLE, navi_return::patch_settings)?;
+        stack(rf, &mut outs, have, ANALYZED_TABLE, navi_return::patch_analyzed)?;
     }
     if o.blocks {
         outs.extend(blocks::stage(rf, have)?);

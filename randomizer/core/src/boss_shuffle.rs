@@ -668,7 +668,8 @@ pub fn patch_navi(b: &mut Bf, p: &Pairing) -> Res<()> {
         let go: u16 = f.push_as(PREFIX, Kind::Action { next: NONE, actor: k.go.0, act: k.go.1, params: Some(nr::warp(banc, start)) })?;
         let leave: u16 = f.push_as(PREFIX, Kind::Action { next: go, actor: k.leave.0, act: k.leave.1, params: None })?;
         let clear: u16 = f.push_as(PREFIX, Kind::Action { next: leave, actor: k.set_int.0, act: k.set_int.1, params: Some(int(0)) })?;
-        let pick: u16 = f.push_as(PREFIX, Kind::Switch { actor: choice.0, query: choice.1, cases: vec![Case { val: 0, ev: clear }, Case { val: 1, ev: stay }], params: None })?;
+        let depart: u16 = nr::push_departure(f, clear)?;
+        let pick: u16 = f.push_as(PREFIX, Kind::Switch { actor: choice.0, query: choice.1, cases: vec![Case { val: 0, ev: depart }, Case { val: 1, ev: stay }], params: None })?;
         let ask: u16 = f.push_as(PREFIX, Kind::Action { next: pick, actor: talk.0, act: talk.1, params: Some(nr::talk(nr::ASK_DUNGEON)) })?;
         let in_room: u16 = is_map(f, &k, BOSSES[t].map, ask, head)?;
         head = is_from(f, &k, d as i32 + 1, in_room, head)?;
@@ -1154,11 +1155,12 @@ mod tests {
         assert!(bad.is_empty(), "{bad:#?}");
     }
 
-    fn navi_trip(f: &Flow, map: &str, from: i32) -> Option<(String, String)> {
+    fn navi_steps(f: &Flow, map: &str, from: i32) -> Vec<u16> {
         let mut i: u16 = f.entries.iter().find(|e| e.name == crate::qol::navi_return::ENTRY).unwrap().main;
+        let mut out: Vec<u16> = Vec::new();
         for _ in 0..500 {
             if i == NONE {
-                return None;
+                return out;
             }
             let at: u16 = i;
             let get = |k: &str| -> Option<Val> { f.events[usize::from(at)].kind.params().and_then(|c| c.get(k)).cloned() };
@@ -1172,18 +1174,47 @@ mod tests {
                         ("ChallengeSystemActor", "EventQueryMiniGameTimerIsCounting") => 1,
                         q => panic!("NaviHint asks {q:?}"),
                     };
-                    i = cases.iter().find(|c| c.val == val)?.ev;
+                    i = cases.iter().find(|c| c.val == val).map_or(NONE, |c| c.ev);
                 }
                 Kind::Action { next, .. } => {
-                    if act_name(f, i).is_some_and(|x| x.1 == "EventReserveBancChange") {
-                        return Some((text_of(f, i, "NextBanc")?, text_of(f, i, "NextStartPos")?));
-                    }
+                    out.push(i);
                     i = *next;
                 }
                 k => panic!("NaviHint runs {k:?}"),
             }
         }
         panic!("the NaviHint walk does not end");
+    }
+
+    fn navi_trip(f: &Flow, map: &str, from: i32) -> Option<(String, String)> {
+        let i: u16 = navi_steps(f, map, from).into_iter().find(|i| act_name(f, *i).is_some_and(|x| x.1 == "EventReserveBancChange"))?;
+        Some((text_of(f, i, "NextBanc")?, text_of(f, i, "NextStartPos")?))
+    }
+
+    #[test]
+    fn feat_navi_plays_the_departure_out_of_a_moved_boss_room_and_the_landing_after_the_trip() {
+        let Some(st) = stacked() else { return };
+        let mut rf: Romfs = Romfs::open(&ootrr_game::test_romfs::path()).unwrap();
+        let bf: Bf = Bf::parse(&built(&mut rf, &st.moved, crate::qol::navi_return::FILE)).unwrap();
+        let f: &Flow = bf.flows.iter().find(|f| f.name == crate::qol::navi_return::FLOW).unwrap();
+        let moved: Vec<usize> = (0..8).filter(|d| st.p.to[*d] != *d).collect();
+        assert!(!moved.is_empty());
+        for d in moved {
+            let v: Vec<u16> = navi_steps(f, BOSSES[st.p.to[d]].map, d as i32 + 1);
+            let names: Vec<(&str, &str)> = v.iter().map(|i| act_name(f, *i).unwrap()).collect();
+            let want: [(&str, &str); 5] = [
+                ("Npc_Navi", "EventTalk"),
+                ("EventSystemActor", "EventTransition"),
+                ("GameDataActor", "EventTriggerSetGameDataInt"),
+                ("GameSystemActor", "EventTriggerLeaveGameSafetySection"),
+                ("GameSystemActor", "EventReserveBancChange"),
+            ];
+            assert_eq!(names, want, "{}", BOSSES[d].dungeon);
+            let get = |i: u16, k: &str| -> Option<Val> { f.events[usize::from(i)].kind.params().and_then(|c| c.get(k)).cloned() };
+            assert_eq!(text_of(f, v[1], "EventName").as_deref(), Some(crate::qol::navi_return::DEPART));
+            assert_eq!((text_of(f, v[2], "GameDataName").as_deref(), get(v[2], "Value")), (Some(FROM), Some(Val::Int(0))));
+            assert_eq!((text_of(f, v[4], "BootEventName").as_deref(), get(v[4], "FadePattern")), (Some(crate::qol::navi_return::ARRIVE), Some(Val::Int(2))));
+        }
     }
 
     #[test]
