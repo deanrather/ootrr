@@ -192,6 +192,18 @@ pub const OWN_KEYS: [(&str, &str); 4] = [OWN_STRICT[0], FIRE_LOOP, WATER_NORTH, 
 pub const NO_BAG: (&str, &str) = (crate::bombchu_bag::SETTING, "off");
 
 impl Plan {
+    pub fn play_every(&mut self) {
+        if self.qol.every {
+            return;
+        }
+        self.qol.play_every();
+        self.notes.retain(|n| n != crate::qol::skip::NOTE_STORY);
+        for n in self.notes.iter_mut().filter(|n| *n == crate::story_skip::NOTE) {
+            *n = crate::story_skip::note(true);
+        }
+        self.notes.push(crate::qol::skip::NOTE_EVERY.to_string());
+    }
+
     pub fn keys_roam(&self) -> bool {
         self.keys.small.roams() || self.rings.dungeons()
     }
@@ -542,6 +554,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
             noted.join(", ")
         ));
     }
+    let story_note: String = crate::story_skip::note(qol.every);
     for (on, text) in [
         (hearts, "Boss Heart Containers are shuffled. Each becomes a chest."),
         (songs != Songs::Off, "Songs are shuffled. The song lessons are edited."),
@@ -566,7 +579,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         (gates.forest == Forest::Open, "The Deku Tree quest starts at the step Mido normally sets when he steps aside (Meet_DekuTree Step03), so the Kokiri Shop shows its later stock."),
         (gates.forest == Forest::Open, crate::open_world::kokiri::NOTE),
         (gates.forest == Forest::Open, crate::story_skip::NOTE_DEKU),
-        (story, crate::story_skip::NOTE),
+        (story, story_note.as_str()),
         (endings, crate::story_skip::NOTE_ENDINGS),
         (hints, "Gossip stones give hints. Their text is replaced in every language."),
         (rewards.extra, "Kak 20 Gold Skulltula Reward, DMT Biggoron and GC Medigoron are shuffled with structural event edits."),

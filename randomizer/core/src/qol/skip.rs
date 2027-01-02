@@ -14,7 +14,7 @@ pub const COMPONENT: &str = "SkipSetting";
 const TARGET: &str = "DisableSkip.engine__event__SkipSetting.bgyml";
 
 pub const NOTE_STORY: &str = "The opening movie and the first credits movie can be skipped by the player. The title screen demos stay locked.";
-pub const NOTE_EVERY: &str = "Every movie can be skipped: press X and then +. Scripted cutscenes show Skip wherever skipping is safe: press X. No talk is cut.";
+pub const NOTE_EVERY: &str = "Every movie can be skipped: press X and then +. Scripted cutscenes show Skip wherever skipping is safe: press X. Sheik says one line before the Nocturne check.";
 pub const NOTE_ALL: &str = "Every cutscene lock is removed, including the six title screen demos. The first bean sale's planting talk, the Kokiri Shop shield lesson and the speeches after the Silver Scale, Weird Egg, Pocket Egg and milk gifts are cut.";
 pub const SHIELD_TALK: &str = "KokiriForest_Meet_DekuTree_BoughtDekuShield";
 

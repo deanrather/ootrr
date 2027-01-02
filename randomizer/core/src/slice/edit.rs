@@ -180,18 +180,22 @@ pub fn build_for(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Hos
 }
 
 pub fn build_for_with(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, hook: Option<&mut Hook>) -> Res<Built> {
-    let root: PB = Pack::root_for(load, TITLE_ID, mod_name, host)?;
-    crate::modpack::finish(&root, build_for_held(seed, romfs, load, mod_name, host, hook))
+    build_for_every(seed, romfs, load, mod_name, host, hook, false)
 }
 
-fn build_for_held(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, hook: Option<&mut Hook>) -> Res<Built> {
+pub fn build_for_every(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, hook: Option<&mut Hook>, every: bool) -> Res<Built> {
+    let root: PB = Pack::root_for(load, TITLE_ID, mod_name, host)?;
+    crate::modpack::finish(&root, build_for_held(seed, romfs, load, mod_name, host, hook, every))
+}
+
+fn build_for_held(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, hook: Option<&mut Hook>, every: bool) -> Res<Built> {
     // The race hash is the checksum of the seed as it was generated, before the build's own passes.
     let race: Option<SeedFile> = crate::race::is_race(seed).then(|| seed.clone());
     crate::open_world::trade_shuffle::refuse_old(&seed.settings_string)?;
     let _rings: crate::key_rings::Scope = crate::key_rings::enter(seed);
     let (seed, cold): (SeedFile, Vec<crate::frost::Trap>) = crate::frost::prepare(&crate::key_rings::prepare(&crate::giver_test::counted(seed)))?;
     let seed: SeedFile = crate::key_rings::prepare(&seed);
-    let b: Built = crate::slice::seed_packs::build_held(&seed, romfs, load, mod_name, host, hook)?;
+    let b: Built = crate::slice::seed_packs::build_held(&seed, romfs, load, mod_name, host, hook, every)?;
     let b: Built = crate::slice::silver_box::after(&seed, romfs, b)?;
     let b: Built = crate::slice::silver_gems::after(&seed, romfs, b)?;
     let b: Built = crate::shelf::seed::after(&seed, romfs, load, mod_name, host, b)?;
@@ -247,18 +251,21 @@ pub fn build_plan(s: &crate::settings::Settings, seed: &SeedFile) -> Res<(crate:
 #[allow(clippy::too_many_arguments)]
 pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, hook: Option<&mut Hook>) -> Res<Built> {
     let root: PB = Pack::root_for(load, TITLE_ID, mod_name, host)?;
-    crate::modpack::finish(&root, build_data_held(d, seed, romfs, load, mod_name, host, extra, hook))
+    crate::modpack::finish(&root, build_data_held(d, seed, romfs, load, mod_name, host, extra, hook, false))
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, mut hook: Option<&mut Hook>) -> Res<Built> {
+pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, mut hook: Option<&mut Hook>, every: bool) -> Res<Built> {
     let loaded = seed.settings()?;
     let p = plan(&loaded.settings)?;
     let d: Data = crate::slice::treasure::with(d, p.treasure);
     if crate::ganon_trials::unsettled(&loaded.settings) {
         return Err(E::Msg(crate::ganon_trials::UNSETTLED.to_string()));
     }
-    let (p, spawn): (crate::slice::support::Plan, Option<crate::spawn::Roll>) = build_plan(&loaded.settings, seed)?;
+    let (mut p, spawn): (crate::slice::support::Plan, Option<crate::spawn::Roll>) = build_plan(&loaded.settings, seed)?;
+    if every {
+        p.play_every();
+    }
     if p.age == crate::start_age::Age::Unsettled {
         return Err(E::Msg(format!("this seed's {} is still random, generate the seed again to settle it", crate::start_age::SETTING)));
     }
@@ -719,7 +726,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         }
     };
     if p.story {
-        late.extend(crate::story_skip::worked(&mut rf, &pk)?);
+        late.extend(crate::story_skip::worked(&mut rf, &pk, p.qol.every)?);
         crate::story_skip::stage_arrows_give(&mut rf, &mut late, &give_for(crate::lacs_key::LOC))?;
         crate::story_skip::stage_saria_give(&mut rf, &mut late, &give_for(crate::slice::flow_rules::SARIA))?;
         crate::field_palette::stage(&mut rf, &mut late, &work)?;
@@ -731,7 +738,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         }
         // Song lessons: the six played from other flows are dropped for the item get, and the
         // grant Sheik's six cut scenes jump to becomes the item get.
-        for t in &crate::story_skip::SONG_TRIGGERS {
+        for t in crate::story_skip::triggers(p.qol.every) {
             let writes: Vec<crate::story_skip::Write> = crate::story_skip::scene_writes(&mut rf, t.give)?;
             let mut gives: Vec<crate::story_skip::SceneGive> = t.also.iter().map(|l| give_for(l)).collect();
             gives.push(give_for(t.loc));
@@ -902,7 +909,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     crate::ageless::stage(&mut rf, &mut late, &work, &p.ageless, p.master_sword)?;
     // After the ageless edit: it reads which age can use what.
     crate::qol::item_button::stage(&mut rf, &mut late, &work)?;
-    if p.qol.skip == crate::qol::Skip::Every {
+    if p.qol.every {
         crate::cutscene_skips::stage(&mut rf, &mut late, &work)?;
     }
     let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT || g.spot_kinds.iter().any(|k| k == crate::difficulty::gates::LEEVER_GIANT));
@@ -1029,7 +1036,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         if p.story {
             scenes.extend([crate::lacs_key::LOC, crate::slice::flow_rules::SARIA, crate::story_skip::RAURU_LOC]);
             scenes.extend(crate::story_skip::FAIRIES.iter().map(|f| f.0));
-            for t in &crate::story_skip::SONG_TRIGGERS {
+            for t in crate::story_skip::triggers(p.qol.every) {
                 scenes.insert(t.loc);
                 scenes.extend(t.also.iter().copied());
             }

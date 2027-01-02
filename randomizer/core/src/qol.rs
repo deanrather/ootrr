@@ -46,6 +46,7 @@ pub enum Skip {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Opts {
     pub skip: Skip,
+    pub every: bool,
     pub anju: bool,
     pub poe: bool,
     pub navi: navi_return::Mode,
@@ -72,6 +73,13 @@ pub type Have<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 impl Opts {
     pub fn cuts(&self) -> bool {
         self.skip == Skip::All
+    }
+
+    pub fn play_every(&mut self) {
+        self.every = true;
+        if !self.cuts() {
+            self.skip = Skip::Every;
+        }
     }
 
     pub fn any(&self) -> bool {
@@ -235,7 +243,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             bunny::Mode::Off
         }
     };
-    Opts { skip, anju, poe, navi, homes: navi_return::Homes::default(), bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, dampe_day, gear_cycle, low_health }
+    Opts { skip, every: skip == Skip::Every, anju, poe, navi, homes: navi_return::Homes::default(), bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, dampe_day, gear_cycle, low_health }
 }
 
 pub fn settings() -> Vec<crate::settings::Setting> {

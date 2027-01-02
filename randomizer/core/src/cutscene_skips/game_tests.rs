@@ -5,7 +5,7 @@ use super::emit::patch;
 use super::facts::{self, action, CLEAN, END, LENT, START};
 use super::plan::{windows, Window};
 use super::scenes::{How, Row, Why, ROWS, TWINS};
-use super::{files, live, sources, stage, stage_flag};
+use super::{files, live, sources, stage};
 use crate::bfevfl::{Bf, Flow, Kind};
 use crate::qol::{self, Skip};
 use crate::romfs::Romfs;
@@ -13,6 +13,7 @@ use crate::staging::Out;
 
 const DIR: &str = "Event/EventFlow";
 const EXT: &str = ".bfevfl.zs";
+const SHADOW: &str = "Dm_MelodyGet_Shadow";
 
 fn game() -> Option<Romfs> {
     let p: std::path::PathBuf = ootrr_game::test_romfs::path();
@@ -241,17 +242,75 @@ fn feat_only_the_live_scenes_and_the_movie_lock_are_written() {
     let scenes: BS<String> = outs.iter().map(|o| o.path.clone()).collect();
     let want: BS<String> = sources().into_iter().collect();
     assert_eq!(scenes.symmetric_difference(&want).collect::<Vec<_>>(), Vec::<&String>::new());
-    for (setting, lock) in [("off", true), ("all", false)] {
-        let mut by_flag: Vec<Out> = Vec::new();
-        stage_flag(&mut rf, &empty, &mut by_flag, setting).unwrap();
-        assert_eq!(by_flag.iter().any(|o| o.path == qol::skip::FILE), lock, "{setting}");
-        for o in &outs {
-            assert!(by_flag.iter().any(|b| b.path == o.path && b.z == o.z), "{setting}: {}", o.path);
+    for mode in [Skip::All, Skip::Every] {
+        let lock: Vec<Out> = qol::skip::stage(&rf, mode, &|_| None).unwrap();
+        assert_eq!(lock.iter().map(|o| o.path.as_str()).collect::<Vec<_>>(), [qol::skip::FILE]);
+    }
+}
+
+#[test]
+fn feat_the_nocturne_scene_says_one_line_and_gives_the_check_outside_the_skips() {
+    let Some(mut rf) = game() else {
+        return;
+    };
+    let none: &dyn Fn(&str) -> Option<Vec<u8>> = &|_| None;
+    let path: String = format!("{DIR}/{SHADOW}{EXT}");
+    let staged: Vec<Out> = crate::story_skip::stage_sheik(&mut rf, none, true).unwrap();
+    let out: &Out = staged.iter().find(|o| o.path == path).unwrap();
+    let mut b: Bf = Bf::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+    let before: Vec<Window> = windows(&b.flows[0]);
+    assert_eq!(before.iter().map(|w| w.talks).collect::<Vec<u32>>(), [1, 0]);
+    assert_eq!(patch(&mut b, How::Windows).unwrap(), 2);
+    assert_eq!(check(&b.flows[0]).unwrap(), 2);
+    let f: &Flow = &b.flows[0];
+    for skip in [false, true] {
+        let seen: Vec<String> = played(f, "EntryPoint0", skip);
+        let at = |what: &str| -> Vec<usize> { seen.iter().enumerate().filter(|(_, s)| s.contains(what)).map(|(i, _)| i).collect() };
+        let (talks, gives): (Vec<usize>, Vec<usize>) = (at("EventTalk "), at("GetPouchContentByActorName"));
+        assert_eq!(gives.len(), 1, "{skip}: {seen:#?}");
+        assert!(talks.len() == 1 && seen[talks[0]].contains("Dm_MelodyGet_Shadow_0018") && talks[0] < gives[0], "{skip}: {seen:#?}");
+        assert!(at("Dm_SY_Ocarina").is_empty(), "{skip}: {seen:#?}");
+        let (starts, ends): (Vec<usize>, Vec<usize>) = (at(START), at(END));
+        assert_eq!((starts.len(), ends.len()), (2, 2), "{skip}: {seen:#?}");
+        assert!(ends[0] < gives[0] && gives[0] < starts[1], "{skip}: {seen:#?}");
+    }
+    let (subs, main): (&Vec<u16>, u16) = f.entries.iter().find(|e| e.name == "C13").map(|e| (&e.subs, e.main)).unwrap();
+    assert!(subs.contains(&main));
+}
+
+fn played(f: &Flow, entry: &str, skip: bool) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut todo: Vec<u16> = vec![f.entries.iter().find(|e| e.name == entry).unwrap().main];
+    while let Some(i) = todo.pop() {
+        assert!(out.len() < 2000, "{} runs for ever", f.name);
+        let Some(e) = f.events.get(usize::from(i)) else {
+            continue;
+        };
+        match &e.kind {
+            Kind::Action { next, params, .. } => {
+                out.push(format!("{} {params:?}", action(f, &e.kind)));
+                todo.push(*next);
+            }
+            Kind::Switch { cases, .. } => {
+                let want: u32 = u32::from(!skip);
+                let other: Option<&crate::bfevfl::Case> = cases.first().filter(|_| facts::query(f, &e.kind) != facts::SKIPPED);
+                todo.extend(cases.iter().find(|c| c.val == want).or(other).map(|c| c.ev));
+            }
+            Kind::Fork { join, forks } => {
+                todo.push(*join);
+                todo.extend(forks.iter().rev());
+            }
+            Kind::Join { next } => todo.push(*next),
+            Kind::Sub { next, flow, entry, .. } => {
+                todo.push(*next);
+                if flow.is_empty() || *flow == f.name {
+                    todo.push(f.entries.iter().find(|x| x.name == *entry).unwrap().main);
+                } else {
+                    out.push(format!("sub {flow}:{entry}"));
+                }
+            }
+            _ => panic!("{} holds an unknown event", f.name),
         }
     }
-    let mut twice: Vec<Out> = Vec::new();
-    stage_flag(&mut rf, &empty, &mut twice, "every").unwrap();
-    assert!(twice.is_empty());
-    let every: Vec<Out> = qol::skip::stage(&rf, Skip::Every, &|_| None).unwrap();
-    assert_eq!(every.iter().map(|o| o.path.as_str()).collect::<Vec<_>>(), [qol::skip::FILE]);
+    out
 }

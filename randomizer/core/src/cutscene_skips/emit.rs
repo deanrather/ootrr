@@ -163,7 +163,7 @@ fn close(f: &mut Flow, h: &Hole) -> Res<()> {
     for s in &h.steps {
         steps.push(step(f, *s)?);
     }
-    let land: u16 = chain(f, TAG, steps, then)?;
+    let land: u16 = if steps.is_empty() { then } else { chain(f, TAG, steps, then)? };
     let (actor, query): (u16, u16) = query_slot(f, SYSTEM, SKIPPED)?;
     let cases: Vec<Case> = [Case { val: 0, ev: land }, Case { val: 1, ev: then }].into_iter().filter(|c| c.ev != NONE).collect();
     let asked: u16 = f.push(format!("{TAG}{}", f.events.len()), Kind::Switch { actor, query, cases, params: None })?;

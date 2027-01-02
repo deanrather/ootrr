@@ -171,7 +171,11 @@ fn fishing_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     Ok(())
 }
 fn prize_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    crate::prize_text::stage_text(rf, c.d, c.p.rewards.prize_text, c.p.rewards.prize_reveal, c.p.qol.any_fish, &c.p.npc, c.seed, more)
+    crate::prize_text::stage_text(rf, c.d, c.p.rewards.prize_text, c.p.rewards.prize_reveal, c.p.qol.any_fish, &c.p.npc, c.seed, more)?;
+    if c.p.story && c.p.qol.every {
+        crate::story_skip::stage_line(rf, more)?;
+    }
+    Ok(())
 }
 fn potion_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::flow_extra::potion_line::stage_text(rf, c.work, more)

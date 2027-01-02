@@ -303,30 +303,19 @@ pub fn build(a: &[String]) -> Res<()> {
     } else {
         None
     };
-    let skips: Option<String> = if every_skip {
-        Some(seed.settings()?.settings.text(ootrr_core::qol::SKIP)?.to_string())
-    } else {
-        None
-    };
-    let mut hook = |rf: &mut ootrr_core::romfs::Romfs, work: &P, outs: &mut Vec<ootrr_core::staging::Out>| -> Res<()> {
+    let mut flair_hook = |rf: &mut ootrr_core::romfs::Romfs, work: &P, outs: &mut Vec<ootrr_core::staging::Out>| -> Res<()> {
         if let Some((r, d)) = flair_scores {
             ootrr_core::flair::stage(rf, work, outs, r, d, &layout)?;
         }
-        if let Some(s) = &skips {
-            ootrr_core::cutscene_skips::stage_flag(rf, work, outs, s)?;
-        }
         Ok(())
     };
-    let b: Built = if flair_scores.is_some() || skips.is_some() {
-        slice::build_for_with(&seed, romfs, P::new(load), name, host, Some(&mut hook))?
+    let b: Built = if flair_scores.is_some() {
+        slice::build_for_every(&seed, romfs, P::new(load), name, host, Some(&mut flair_hook), every_skip)?
     } else {
-        slice::build_for(&seed, romfs, P::new(load), name, host)?
+        slice::build_for_every(&seed, romfs, P::new(load), name, host, None, every_skip)?
     };
     let c: &BuildCounts = &b.counts;
     print!("{}", b.report);
-    if skips.is_some() {
-        println!("{}", ootrr_core::qol::skip::NOTE_EVERY);
-    }
     if cos.title {
         for n in ootrr_core::title_logo::apply_with(&b.root, P::new(romfs), hash.as_deref())? {
             println!("{n}");

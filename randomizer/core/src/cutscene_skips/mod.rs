@@ -14,9 +14,8 @@ use std::path::Path as P;
 use crate::bfevfl::Flow;
 use crate::error::{Error, Res};
 use crate::flow_extra::analyzed::{flows_in, flows_of};
-use crate::qol::{self, Skip};
 use crate::romfs::Romfs;
-use crate::staging::{with_staged, Out};
+use crate::staging::Out;
 use scenes::{How, Row, ROWS, TWINS};
 
 pub const FLAG: &str = "--every-cutscene-skip";
@@ -57,14 +56,4 @@ pub(crate) fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, work: &P) -> Res<()> {
         }
     }
     Ok(())
-}
-
-pub fn stage_flag(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, setting: &str) -> Res<()> {
-    if setting == "every" {
-        return Ok(());
-    }
-    if setting != "all" {
-        outs.extend(with_staged(work, |have| qol::skip::stage(rf, Skip::Every, have))?);
-    }
-    stage(rf, outs, work)
 }

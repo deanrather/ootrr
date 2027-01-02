@@ -2345,11 +2345,11 @@ pub fn stage_requiem(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path
     })
 }
 
-pub fn stage_sheik(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
+pub fn stage_sheik(rf: &mut Romfs, have: Have, every: bool) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for c in &SHEIK_CUTS {
         // The location patcher has staged these (their grant holds the song check).
-        outs.push(edit_zs(rf, have, &sheik_file(c.scene), |raw| rebuild(raw, |b| patch_sheik(b, c)))?);
+        outs.push(edit_zs(rf, have, &sheik_file(c.scene), |raw| rebuild(raw, |b| if every && c.scene == NOCTURNE { patch_nocturne(b) } else { patch_sheik(b, c) }))?);
     }
     Ok(outs)
 }
@@ -2412,6 +2412,90 @@ pub fn patch_burning(b: &mut Bf) -> Res<()> {
     Ok(())
 }
 
+const NOTE_SWAPS: [(&str, &str); 2] = [
+    (
+        "The burning village and Sheik's flashback before the Nocturne are cut: the village loads the way the game does, without either scene, into the Nocturne scene, and the scene no longer takes out the Master Sword.",
+        "The burning village and Sheik's flashback before the Nocturne play as in the game.",
+    ),
+    ("Sheik's song scenes go", "Sheik's other song scenes go"),
+];
+
+pub fn note(every: bool) -> String {
+    let swaps: &[(&str, &str)] = if every { &NOTE_SWAPS } else { &[] };
+    swaps.iter().fold(NOTE.to_string(), |n, (was, now)| n.replace(was, now))
+}
+
+const NOCTURNE: &str = "Dm_MelodyGet_Shadow";
+const NOCTURNE_LOC: &str = "Sheik in Kakariko";
+const NOCTURNE_GIVE: (&str, &str, &str) = ("C13", "Event27", "Event21");
+const NOCTURNE_TALK: &str = "Event187";
+const NOCTURNE_FILE: &str = "EventFlowMsg/Dm_MelodyGet_Shadow.msbt";
+const NOCTURNE_KEY: &str = "Dm_MelodyGet_Shadow_0018";
+const NOCTURNE_LINE: &str = "Take this. It will help you on your quest.";
+const NOCTURNE_TURNS: [(&str, Option<&str>, Option<&str>); 8] = [
+    ("Event45", Some("Event173"), None),
+    ("Event119", Some("Event120"), Some("Event130")),
+    ("Event241", Some("Event164"), Some(NOCTURNE_TALK)),
+    (NOCTURNE_TALK, Some("Event234"), None),
+    ("Event131", Some("Event132"), Some("Event135")),
+    ("Event136", Some("Event128"), Some("Event205")),
+    ("Event223", None, Some("Event132")),
+    ("Event190", Some("Event34"), Some("Event242")),
+];
+const VILLAGE_START: (&str, &str) = ("Event406", "Player_Event.EventTriggerParticipateEvent");
+const VILLAGE_SCENE: &str = "Event68";
+const VILLAGE_DARK: &str = "Event178";
+
+fn patch_nocturne(b: &mut Bf) -> Res<()> {
+    let f: &mut Flow = flow_mut(b, NOCTURNE)?;
+    guard(f, SHEIK_PREFIX)?;
+    let named = |f: &Flow, n: Option<&str>| -> Res<u16> { n.map_or(Ok(NONE), |n| idx(find(f, n)?)) };
+    let talk: usize = find(f, NOCTURNE_TALK)?;
+    if !text(&f.events[talk], "MessageId").is_some_and(|m| m.ends_with(NOCTURNE_KEY)) {
+        return Err(Error::Msg(format!("story skip: {NOCTURNE_TALK} in {NOCTURNE} no longer says {NOCTURNE_KEY}, the game files differ")));
+    }
+    for (from, was, to) in NOCTURNE_TURNS {
+        let at: usize = find(f, from)?;
+        if next_of(&f.events[at].kind) != Some(named(f, was)?) {
+            return Err(Error::Msg(format!("story skip: {from} in {NOCTURNE} no longer leads to {was:?}, the game files differ")));
+        }
+        let to: u16 = named(f, to)?;
+        set_next(&mut f.events[at].kind, to)?;
+    }
+    let (entry, was, grant): (&str, &str, &str) = NOCTURNE_GIVE;
+    let (was, grant): (u16, u16) = (named(f, Some(was))?, named(f, Some(grant))?);
+    let e: &mut crate::bfevfl::Entry = f.entries.iter_mut().find(|e| e.name == entry && e.main == was).ok_or(Error::Format("story skip: the Nocturne is no longer given in C13, the game files differ"))?;
+    e.main = grant;
+    f.events[talk].name = format!("{SHEIK_PREFIX}{talk}");
+    Ok(())
+}
+
+fn patch_village(b: &mut Bf) -> Res<()> {
+    let f: &mut Flow = flow_mut(b, "Dm_SY_BancChangeArrive")?;
+    guard(f, BURN_PREFIX)?;
+    let start: usize = find_action(f, VILLAGE_START)?;
+    let scene: u16 = idx(find(f, VILLAGE_SCENE)?)?;
+    if next_of(&f.events[start].kind) != Some(scene) || plays(f, NOCTURNE) != [usize::from(scene)] {
+        return Err(Error::Format("story skip: the burned village no longer starts with the Nocturne scene, the game files differ"));
+    }
+    let kinds: Vec<Kind> = vec![copy_kind(f, VILLAGE_DARK)?, loading_wait(f)?];
+    let first: u16 = chain(f, BURN_PREFIX, kinds, scene)?;
+    set_next(&mut f.events[start].kind, first)
+}
+
+pub fn stage_line(rf: &mut Romfs, more: &mut Vec<Out>) -> Res<()> {
+    let line: crate::prize_text::plan::Edit = crate::prize_text::plan::Edit { file: NOCTURNE_FILE, key: NOCTURNE_KEY, body: NOCTURNE_LINE.to_string(), asks: Vec::new(), short: Vec::new(), flows: &[], keep_hint: false };
+    for l in crate::hints::languages(rf)? {
+        crate::dungeon_grant::merge(rf, more, &l, |raw: &[u8]| crate::prize_text::apply_archive(raw, std::slice::from_ref(&line)))?;
+    }
+    Ok(())
+}
+
+pub fn triggers(every: bool) -> impl Iterator<Item = &'static SongTrigger> {
+    let all: &'static [SongTrigger] = &SONG_TRIGGERS;
+    all.iter().filter(move |t| !every || t.loc != NOCTURNE_LOC)
+}
+
 // ---------------------------------------------------------------- staging
 
 fn source(rf: &mut Romfs, have: Have, path: &str) -> Res<Vec<u8>> {
@@ -2430,7 +2514,8 @@ pub fn placed(rf: &mut Romfs, have: Have, file: &str, index: usize, event: &str,
 
 /// Rewrites the bridge and the draw. `have` returns a file already staged by an earlier step (the door fix,
 /// the location patcher), so those edits are kept and Rauru's gift follows the shuffled item.
-pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
+pub fn stage(rf: &mut Romfs, have: Have, every: bool) -> Res<Vec<Out>> {
+    let village: fn(&mut Bf) -> Res<()> = if every { patch_village } else { patch_burning };
     let medal: String = placed(rf, have, RAURU_FILE, RAURU_INDEX, RAURU_EVENT, RAURU_PARAM)?;
     let l: crate::flags::FlagList = crate::flags_build::load(rf)?;
     let got: String = format!("IsGet.{medal}");
@@ -2448,7 +2533,7 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
         edit_zs(rf, have, ARRIVE_FILE, |raw| {
             rebuild(raw, |b| {
                 patch_woods_owls(b)?;
-                patch_burning(b)
+                village(b)
             })
         })?,
         edit_zs(rf, have, DOOR_FILE, |raw| {
@@ -2460,13 +2545,13 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
         stage_arrows(rf, have)?,
     ]
     .into_iter()
-    .chain(stage_sheik(rf, have)?)
+    .chain(stage_sheik(rf, have, every)?)
     .collect())
 }
 
-pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack) -> Res<Vec<Out>> {
+pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, every: bool) -> Res<Vec<Out>> {
     let root: std::path::PathBuf = pk.work.join("romfs");
-    crate::staging::with_staged(&root, |have| stage(rf, have))
+    crate::staging::with_staged(&root, |have| stage(rf, have, every))
 }
 
 #[cfg(test)]
@@ -2783,7 +2868,77 @@ mod tests {
             _ => true,
         }));
         Bf::parse(&b.write().unwrap()).unwrap();
-        assert_eq!(stage(&mut rf, &none).unwrap().len(), 7 + SHEIK_CUTS.len());
+        let plain: Vec<Out> = stage(&mut rf, &none, false).unwrap();
+        let every: Vec<Out> = stage(&mut rf, &none, true).unwrap();
+        assert_eq!((plain.len(), every.len()), (7 + SHEIK_CUTS.len(), 7 + SHEIK_CUTS.len()));
+        let changed: Vec<&str> = plain.iter().zip(&every).filter(|(a, b)| a.z != b.z).map(|(a, _)| a.path.as_str()).collect();
+        assert_eq!(changed, [ARRIVE_FILE, "Event/EventFlow/Dm_MelodyGet_Shadow.bfevfl.zs"]);
+    }
+
+    #[test]
+    fn feat_every_cutscene_plays_the_burning_village_as_the_game_does() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let old: Bf = Bf::parse(&rf.read_zs(ARRIVE_FILE).unwrap()).unwrap();
+        let mut b: Bf = old.clone();
+        patch_village(&mut b).unwrap();
+        assert!(patch_village(&mut b).is_err());
+        let (was, f): (&Flow, &Flow) = (&old.flows[0], &b.flows[0]);
+        for (entry, scene) in [("KakarikoVillage_Arrive", "Dm_Kakariko_0030"), ("KakarikoVillage_FlashbackScenes", "Dm_Kakariko_0040")] {
+            let main: u16 = f.entries.iter().find(|e| e.name == entry).unwrap().main;
+            assert_eq!(walk(f, main, 60), walk(was, main, 60), "{entry}");
+            assert_eq!(plays(f, scene), plays(was, scene), "{scene}");
+            assert_eq!(plays(f, scene).len(), 1, "{scene}");
+        }
+        let start: u16 = f.entries.iter().find(|e| e.name == BURN_BOOT).unwrap().main;
+        let (now, before): (Vec<String>, Vec<String>) = (walk(f, start, 40), walk(was, start, 40));
+        assert_eq!(now[0], before[0]);
+        assert!(now[1].contains("EventEventFadeOut") && now[2].contains("EventWaitCloseLoadingFade"), "{now:?}");
+        assert!(now[3].contains(NOCTURNE), "{now:?}");
+        assert_eq!(now[3..], before[1..]);
+        let changed: Vec<&str> = was.events.iter().zip(&f.events).filter(|(x, y)| format!("{:?}", x.kind) != format!("{:?}", y.kind)).map(|(x, _)| x.name.as_str()).collect();
+        assert_eq!(changed, [VILLAGE_START.0]);
+        Bf::parse(&b.write().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn feat_every_cutscene_gives_sheik_one_line_in_every_language() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut outs: Vec<Out> = Vec::new();
+        stage_line(&mut rf, &mut outs).unwrap();
+        assert_eq!(outs.iter().map(|o| o.path.clone()).collect::<Vec<String>>(), crate::hints::languages(&rf).unwrap());
+        for o in &outs {
+            let raw: Vec<u8> = rf.zs.decompress(&o.z).unwrap();
+            let files: Vec<crate::sarc::Entry> = crate::sarc::parse(&raw).unwrap();
+            let m: crate::msbt::Msbt = crate::msbt::parse(&crate::sarc::get(&files, NOCTURNE_FILE).unwrap().data).unwrap();
+            let line: String = crate::msbt::to_markup(&m.text(NOCTURNE_KEY).unwrap());
+            assert_eq!(line.rsplit('}').next(), Some(NOCTURNE_LINE), "{}: {line}", o.path);
+        }
+    }
+
+    #[test]
+    fn feat_the_flag_plays_every_cutscene_and_keeps_the_talk_cuts_of_all() {
+        use crate::qol::{skip, Skip, SKIP};
+        for (v, want) in [("off", Skip::Every), ("story", Skip::Every), ("all", Skip::All), ("every", Skip::Every)] {
+            let mut s: crate::settings::Settings = crate::settings::Settings::default();
+            s.set(SKIP, crate::settings::Value::s(v)).unwrap();
+            let mut p: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap();
+            assert_eq!(p.qol.every, v == "every", "{v}");
+            assert_eq!(p.notes.contains(&NOTE.to_string()), v != "every", "{v}");
+            p.play_every();
+            p.play_every();
+            assert_eq!((p.qol.every, p.qol.skip, p.qol.cuts()), (true, want, v == "all"), "{v}");
+            let count = |t: &str| -> usize { p.notes.iter().filter(|n| *n == t).count() };
+            assert_eq!((count(skip::NOTE_EVERY), count(skip::NOTE_STORY), count(NOTE), count(&note(true))), (1, 0, 0, 1), "{v}");
+        }
+        assert!(NOTE_SWAPS.iter().all(|(was, _)| NOTE.contains(was)));
+        assert_eq!(triggers(false).count(), SONG_TRIGGERS.len());
+        assert_eq!(triggers(true).count(), SONG_TRIGGERS.len() - 1);
     }
 
     #[test]
