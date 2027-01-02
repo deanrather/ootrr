@@ -14,6 +14,7 @@ pub mod night_skulls;
 pub mod scarecrow;
 pub mod skull_kid_session;
 pub mod tower_escape;
+pub mod truth_jar;
 pub mod bunny;
 pub mod navi_return;
 pub mod owl;
@@ -289,6 +290,8 @@ pub fn files() -> Vec<String> {
     out.extend(owl::files());
     out.push(dampe_day::FILE.to_string());
     out.push(dampe_day::MODULE.to_string());
+    out.push(mask_effects::BASE_FILE.to_string());
+    out.extend(truth_jar::sources());
     out
 }
 
@@ -340,6 +343,7 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
             stack(rf, &mut outs, have, file, mask_effects::warrior_pack)?;
         }
         stack(rf, &mut outs, have, crate::chest_slot::LIST, mask_effects::data_list)?;
+        truth_jar::stage(rf, &mut outs, have)?;
         stack(rf, &mut outs, have, mask_effects::BASE_FILE, |raw| mask_effects::scheduler_pack(raw, o.god))?;
         stack(rf, &mut outs, have, mask_effects::BASE_FILE, |raw| bunny::patch_pack_gated(raw, bunny::Mode::Speed, true))?;
         stack(rf, &mut outs, have, mask_effects::BASE_FILE, mask_effects::drift_pack)?;

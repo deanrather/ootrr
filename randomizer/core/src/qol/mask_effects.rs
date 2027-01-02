@@ -6,24 +6,25 @@ use crate::difficulty::battle_bgm::THEME;
 use crate::difficulty::enhance_enemies::{add_int_flags, get_int};
 use crate::difficulty::flows::{BOSS_FLAG, MINIBOSS_BGM};
 use crate::difficulty::regen::{counter, ADD, HEAL as SET_LIFE, IDLE};
-use crate::difficulty::spawn::{ADD_S32, LESS_S32, PARALLEL, PICK_S32, ROOT as SCHEDULER};
+use crate::difficulty::spawn::{ADD_S32, CREATE, LESS_S32, PARALLEL, PICK_S32, ROOT as SCHEDULER};
 use crate::enemy_health_bars::move_int_plug_to_group5 as int_link;
 use crate::error::{Error as E, Res};
 use crate::full_wallet::COUNT as RUPEES;
 use crate::no_knockback::{FILES as REACTIONS, INPUT, SETTERS, WAIT_VERB};
 use crate::qol::bunny::{Mode, ADULT_SCALE, IS_CHILD, JUMP, MASK as BUNNY, OPEN, WALK, WORN};
+use crate::qol::truth_jar::{add_create, add_wake, NAME as JAR};
 use crate::sarc;
 use crate::settings::Setting;
 
 pub const NUM: u16 = 774;
 pub const SETTING: &str = "mask_effects";
 pub const LABEL: &str = "Mask effects";
-pub const TIP: &str = "Every wearable mask grants an effect while worn. Bunny Hood: sprint faster out of combat, but take double damage. Goron Mask: auto-roll while running, but being frozen costs an extra heart. Zora Mask: swim faster, but catching fire costs an extra heart. Mask of Truth: refill your magic meter every few seconds. Spooky Mask: float softly through jumps and falls with no fall damage, but run slower. Skull Mask: hurt enemies that strike you. Keaton Mask: earn an extra rupee whenever you collect rupees, but lose 20 when hit. Gerudo Mask: resist knockback and evade farther, but swim at half speed.";
+pub const TIP: &str = "Every wearable mask grants an effect while worn. Bunny Hood: sprint faster out of combat, but take double damage. Goron Mask: auto-roll while running, but being frozen costs an extra heart. Zora Mask: swim faster, but catching fire costs an extra heart. Mask of Truth: restore 10 magic every 10 seconds, but lose a quarter heart each time. Spooky Mask: float softly through jumps and falls with no fall damage, but run slower. Skull Mask: hurt enemies that strike you. Keaton Mask: earn an extra rupee whenever you collect rupees, but lose 20 when hit. Gerudo Mask: resist knockback and evade farther, but swim at half speed.";
 pub const NOTE_SPEED: &str = "Wearing the Bunny Hood makes Link run 1.5 times as fast out of combat, but take double damage. Leevers and Moblins now trigger battle music.";
 pub const NOTE_JUMP: &str = "Wearing the Bunny Hood makes Link run 1.5 times as fast and jump 1.5 times as far out of combat, but take double damage. Leevers and Moblins now trigger battle music.";
 pub const NOTE_ROLL: &str = "Wearing the Goron Mask automatically chains rolls while Link runs. Being frozen costs an extra heart.";
 pub const NOTE_SWIM: &str = "Wearing the Zora Mask makes Link swim and dive up to 1.75 times as fast. Catching fire costs an extra heart.";
-pub const NOTE_MAGIC: &str = "Wearing the Mask of Truth refills Link's magic meter every few seconds while it is below full.";
+pub const NOTE_MAGIC: &str = "Wearing the Mask of Truth restores 10 magic every 10 seconds at the cost of a quarter heart, while Link's magic is below full and he has more than a quarter heart left.";
 pub const NOTE_SPOOKY: &str = "Wearing the Spooky Mask makes Link float through jumps and falls with no fall damage, but run at 0.8 times his usual speed.";
 pub const NOTE_SKULL: &str = "Wearing the Skull Mask deals retaliation damage to any enemy that hits Link.";
 pub const NOTE_KEATON: &str = "Wearing the Keaton Mask grants Link an extra rupee whenever he collects rupees. Each hit costs him up to 20 rupees.";
@@ -55,8 +56,8 @@ pub const MIN: &str = "QueryMathF32Min2";
 pub const SELECT: &str = "QuerySelectF32ByBool";
 
 pub const TRUTH: &str = "Armor_Child_Mask_Truth";
-pub const MAGIC_FRAMES: f32 = 180.0;
-pub const FILL_MAGIC: &str = "OneShotPlayerHealMPMax";
+pub const MAGIC_FRAMES: f32 = 600.0;
+pub const MAGIC_COST: i32 = 1;
 pub const MAGIC: &str = "PlayerStatus.MP";
 pub const MAGIC_MAX: &str = "PlayerStatus.MPMax";
 
@@ -495,18 +496,35 @@ fn add_missing_magic(a: &mut Ainb, prefix: &str) -> Res<usize> {
     Ok(room)
 }
 
-pub fn magic_graph(raw: &[u8]) -> Res<Vec<u8>> {
+pub fn magic_graph(raw: &[u8], god: bool) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
-    if !a.find_els(FILL_MAGIC).is_empty() {
-        return Err(E::Format("mask of truth: the graph already refills the magic"));
+    if a.find_els(CREATE).into_iter().any(|i| a.in_str(i, "ActorFileName") == Some(JAR)) {
+        return Err(E::Format("mask of truth: the graph already makes the magic jar"));
     }
     let prefix: &str = "ootrr mask of truth";
     let worn: usize = add_mask_worn_check(&mut a, TRUTH, prefix)?;
     let room: usize = add_missing_magic(&mut a, prefix)?;
-    let gate: usize = join(&mut a, BOTH, &format!("{prefix} gate"), worn, room)?;
-    let fill: usize = a.add_node(&Spec::node(FILL_MAGIC, &format!("{prefix} fill")).prop(BOOL, "ExecuteEveryFrame", vec![0; 4]))?;
-    add_ticking_branch(&mut a, "mask of truth", prefix, MAGIC_FRAMES, gate, fill)?;
+    let life: usize = a.add_node(&Spec::query(GET_LIFE, &format!("{prefix} life")).out(S32, "Life"))?;
+    let spare: usize = add_less(&mut a, &format!("{prefix} spare"), Int::Fixed(MAGIC_COST), Int::From(life))?;
+    let able: usize = join(&mut a, BOTH, &format!("{prefix} able"), room, spare)?;
+    let gate: usize = join(&mut a, BOTH, &format!("{prefix} gate"), worn, able)?;
+    let jar: usize = add_create(&mut a, prefix)?;
+    let effect: usize = if god {
+        jar
+    } else {
+        let cost_seed: String = format!("{prefix} cost");
+        let cost_node: Spec = Spec::node(SET_LIFE, &cost_seed).prop(BOOL, "ExecuteEveryFrame", vec![0; 4]);
+        let cost: usize = add_with_ints(&mut a, cost_node, &[("SetType", Int::Fixed(ADD)), ("SetValue", Int::Fixed(-MAGIC_COST))])?;
+        add_pair(&mut a, &format!("{prefix} trade"), jar, cost)?
+    };
+    add_ticking_branch(&mut a, "mask of truth", prefix, MAGIC_FRAMES, gate, effect)?;
+    let show: usize = add_wake(&mut a, prefix)?;
+    add_scheduler_branch(&mut a, "mask of truth", show)?;
     checked(&a, "mask of truth")
+}
+
+fn add_pair(a: &mut Ainb, seed: &str, first: usize, second: usize) -> Res<usize> {
+    a.add_node(&Spec::composite(PARALLEL, seed).prop(S32, "EndPolicy", vec![0; 4]).prop(S32, "ResultPolicy", vec![0; 4]).kid(first, "").kid(second, ""))
 }
 
 fn add_ticking_branch(a: &mut Ainb, who: &str, prefix: &str, frames: f32, gate: usize, effect: usize) -> Res<()> {
@@ -564,21 +582,15 @@ fn add_store(a: &mut Ainb, seed: &str, name: &str, value: usize) -> Res<usize> {
 }
 
 fn add_tracker(a: &mut Ainb, who: &str, prefix: &str, changed: usize, effect: usize, after: usize, same: usize) -> Res<()> {
-    let react: usize = a.add_node(
-        &Spec::composite(PARALLEL, &format!("{prefix} react"))
-            .prop(S32, "EndPolicy", vec![0; 4])
-            .prop(S32, "ResultPolicy", vec![0; 4])
-            .kid(effect, "")
-            .kid(after, ""),
-    )?;
+    let react: usize = add_pair(a, &format!("{prefix} react"), effect, after)?;
     let pick: usize = selector(a, &format!("{prefix} pick"), changed, react, same)?;
     add_scheduler_branch(a, who, pick)
 }
 
 pub fn squishy_graph(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
-    if !a.find_els(SET_LIFE).is_empty() {
-        return Err(E::Format("bunny hood: the scheduler already changes Link's life"));
+    if a.find_els(SET_INT).into_iter().any(|i| a.in_str(i, "GameDataFullName") == Some(LAST_LIFE)) {
+        return Err(E::Format("bunny hood: the scheduler already follows Link's life"));
     }
     let prefix: &str = "ootrr bunny hood";
     let now: usize = a.add_node(&Spec::query(GET_LIFE, &format!("{prefix} life")).out(S32, "Life"))?;
@@ -656,7 +668,7 @@ pub fn fine_pack(raw: &[u8]) -> Res<Vec<u8>> {
 
 pub fn scheduler_pack(raw: &[u8], god: bool) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
-    let magic: Vec<u8> = magic_graph(&sarc::get(&es, SCHEDULER).ok_or(E::Format("mask effects: the player pack has no root scheduler"))?.data)?;
+    let magic: Vec<u8> = magic_graph(&sarc::get(&es, SCHEDULER).ok_or(E::Format("mask effects: the player pack has no root scheduler"))?.data, god)?;
     let rupees: Vec<u8> = rupee_graph(&magic)?;
     let g: Vec<u8> = if god { rupees } else { squishy_graph(&rupees)? };
     sarc::set(&mut es, SCHEDULER, g);
@@ -990,12 +1002,10 @@ mod tests {
     }
 
     #[test]
-    fn the_mask_of_truth_fills_the_magic_every_three_seconds_while_worn() {
+    fn the_mask_of_truth_trades_one_life_for_a_magic_jar_every_ten_seconds_while_worn() {
+        use crate::difficulty::backup::{PLACE, READY, SPLIT, WAKE};
+        use crate::qol::truth_jar::KEY;
         let Some(mut rf) = game() else { return };
-        let global: Vec<Entry> = sarc::parse(&rf.read_zs(difficulty::hook::GLOBAL).unwrap()).unwrap();
-        let events: Ainb = Ainb::parse(&sarc::get(&global, "AI/Player.event.root.ainb").unwrap().data).unwrap();
-        let own: usize = events.find_els(FILL_MAGIC)[0];
-        assert_eq!((events.prop_bool(own, "ExecuteEveryFrame"), pins(&events, own)), (Some(false), [0; 6]));
         let o: qol::Opts = qol::Opts { mask_effects: true, gear_cycle: true, low_health: true, ..qol::Opts::default() };
         let outs: Vec<Out> = qol::stage(&mut rf, &o, &|_: &str| None).unwrap();
         let plain: qol::Opts = qol::Opts { gear_cycle: true, low_health: true, bunny: Mode::Jump, ..qol::Opts::default() };
@@ -1021,25 +1031,58 @@ mod tests {
             assert_eq!(Some(top), root(&v));
             let kids: Vec<u32> = a.params[top].group(2).iter().map(|p| p.a).collect();
             let was: Vec<u32> = v.params[top].group(2).iter().map(|p| p.a).collect();
-            assert_eq!((kids.len(), &kids[..was.len()]), (was.len() + 3, &was[..]), "{actor} keeps the three schedulers");
+            assert_eq!((kids.len(), &kids[..was.len()]), (was.len() + 4, &was[..]), "{actor} keeps the three schedulers");
             let pick: usize = kids[was.len()] as usize;
             let (tick, rest): (usize, usize) = (kid(&a, pick, "True"), kid(&a, pick, "False"));
             assert_eq!((a.el_type(pick), a.el_name(tick), a.el_name(rest)), (7, crate::difficulty::regen::TIMER, IDLE));
             assert_eq!((a.prop_s32(pick, "CalculateTiming"), a.prop_bool(pick, "IsNoSelectWhenChildBusy")), (Some(0), Some(false)), "the mask is looked at every frame");
-            assert_eq!((a.prop_f32(tick, "CountFrames"), a.prop_bool(tick, "IsLoop"), a.prop_bool(tick, "NoChangeWhenChildIsBusy")), (Some(180.0), Some(true), Some(false)));
+            assert_eq!((a.prop_f32(tick, "CountFrames"), a.prop_bool(tick, "IsLoop"), a.prop_bool(tick, "NoChangeWhenChildIsBusy")), (Some(600.0), Some(true), Some(false)));
             assert_eq!(a.el_name(kid(&a, tick, "NotFinish")), IDLE);
-            let fill: usize = kid(&a, tick, "Finish");
-            assert_eq!((a.el_name(fill), a.prop_bool(fill, "ExecuteEveryFrame"), pins(&a, fill)), (FILL_MAGIC, Some(false), [0; 6]));
+            let trade: usize = kid(&a, tick, "Finish");
+            assert_eq!((a.el_type(trade), self::kids(&a, trade)), (PARALLEL, vec![CREATE, SET_LIFE]));
+            let [jar, cost]: [usize; 2] = [0, 1].map(|i| a.params[trade].group(2)[i].a as usize);
+            let spawn: Ainb = Ainb::parse(&difficulty::spawn::patch_graph(&vanilla).unwrap()).unwrap();
+            for (node, mine) in [(CREATE, jar), (WAKE, a.find_els(WAKE)[0])] {
+                let theirs: usize = spawn.find_els(node)[0];
+                assert_eq!((pins(&a, mine), a.prop_bool(mine, "ExecuteEveryFrame")), (pins(&spawn, theirs), spawn.prop_bool(theirs, "ExecuteEveryFrame")), "{node} has the pins of the spawn combo's");
+            }
+            assert_eq!((a.in_str(jar, "ActorFileName"), a.in_str(jar, "Key"), a.in_s32(jar, "Index")), (Some("Obj_C_TruthMagic"), Some(KEY), Some(0)));
+            assert_eq!((a.in_s32(cost, "SetType"), a.in_s32(cost, "SetValue"), a.prop_bool(cost, "ExecuteEveryFrame")), (Some(ADD), Some(-1), Some(false)));
+
+            let show: usize = kids[was.len() + 1] as usize;
+            let (wake, ready): (usize, usize) = (kid(&a, show, "True"), source(&a, show, "Input"));
+            assert_eq!([wake, ready, kid(&a, show, "False")].map(|i| a.el_name(i)), [WAKE, READY, IDLE]);
+            assert_eq!([wake, ready].map(|i| a.in_str(i, "Key")), [Some(KEY); 2]);
+            let at: usize = usize::try_from(a.input(VEC, a.find_in(wake, VEC, "Pos").unwrap()).unwrap().src).unwrap();
+            assert_eq!((a.el_name(at), a.find_els(PLACE).len()), (SPLIT, 1), "the jar wakes right at Link");
 
             let gate: usize = source(&a, pick, "Input");
-            let (worn, room): (usize, usize) = (source(&a, gate, "ValueA"), source(&a, gate, "ValueB"));
-            assert_eq!([gate, worn, room].map(|i| a.el_name(i)), [BOTH, BOTH, LESS_S32]);
+            for (w, due) in [
+                (start(TRUTH), true),
+                (World { life: 2, ..start(TRUTH) }, true),
+                (World { life: 1, ..start(TRUTH) }, false),
+                (World { life: 0, ..start(TRUTH) }, false),
+                (World { magic: 479, ..start(TRUTH) }, true),
+                (World { magic: 480, ..start(TRUTH) }, false),
+                (start(KEATON), false),
+                (start(""), false),
+            ] {
+                assert_eq!(truth(&a, gate, &w), due, "{actor} {w:?}");
+            }
+            let god: Ainb = Ainb::parse(&magic_graph(&vanilla, true).unwrap()).unwrap();
+            let [free] = god.find_els(CREATE)[..] else { panic!("{actor} God mode makes one jar") };
+            assert_eq!(god.el_name(god.parent_of(free).unwrap().0), crate::difficulty::regen::TIMER);
+            assert!(god.find_els(SET_LIFE).is_empty(), "{actor} God mode pays nothing");
+
+            let (worn, able): (usize, usize) = (source(&a, gate, "ValueA"), source(&a, gate, "ValueB"));
+            let room: usize = source(&a, able, "ValueA");
+            assert_eq!([gate, worn, able, room].map(|i| a.el_name(i)), [BOTH, BOTH, BOTH, LESS_S32]);
             let flags: [Option<&str>; 2] = ["S32", "S32Base"].map(|p| a.in_str(a.input(S32, a.find_in(room, S32, p).unwrap()).unwrap().src as usize, "GameDataFullName"));
             assert_eq!(flags, [Some(MAGIC), Some(MAGIC_MAX)], "a full or missing meter is left alone");
             assert_eq!(a.in_str(source(&a, worn, "ValueA"), "ActorFileName"), Some(TRUTH));
             assert_eq!(a.in_str(source(&a, worn, "ValueB"), "GameDataFullName"), Some(WORN));
 
-            assert!(magic_graph(&data).is_err(), "a second patch is refused");
+            assert!(magic_graph(&data, false).is_err(), "a second patch is refused");
             let mut t: Rst = rsizetable::load(&mut rf).unwrap();
             let before: [u32; 2] = [path, SCHEDULER].map(|p| t.get(p).unwrap());
             staging::grow_out(&mut rf, &mut t, hits[0]).unwrap();
@@ -1056,12 +1099,13 @@ mod tests {
         life: i32,
         rupees: i32,
         cap: i32,
+        magic: i32,
         last_life: i32,
         last_rupee: i32,
     }
 
     fn start(mask: &str) -> World<'_> {
-        World { mask, life: 12, rupees: 30, cap: 99, last_life: 0, last_rupee: UNKNOWN }
+        World { mask, life: 12, rupees: 30, cap: 99, magic: 40, last_life: 0, last_rupee: UNKNOWN }
     }
 
     fn whole(a: &Ainb, node: usize, pin: &str, w: &World) -> i32 {
@@ -1075,6 +1119,8 @@ mod tests {
             PICK_S32 => whole(a, from, if truth(a, source(a, from, "Bool"), w) { "TrueValue" } else { "FalseValue" }, w),
             _ => match a.in_str(from, "GameDataFullName") {
                 Some(RUPEES) => w.rupees,
+                Some(MAGIC) => w.magic,
+                Some(MAGIC_MAX) => 480,
                 Some(LAST_LIFE) => w.last_life,
                 Some(LAST_RUPEE) => w.last_rupee,
                 other => panic!("{} {other:?} gives no number", a.el_name(from)),
@@ -1177,7 +1223,7 @@ mod tests {
             };
             let (data, safe): (Vec<u8>, Vec<u8>) = (graph(&outs), graph(&gods));
             let vanilla: Vec<u8> = sarc::get(&sarc::parse(&rf.read_zs(path).unwrap()).unwrap(), SCHEDULER).unwrap().data.clone();
-            assert_eq!(safe, rupee_graph(&magic_graph(&vanilla).unwrap()).unwrap(), "{path} has no life tracker in God mode");
+            assert_eq!(safe, rupee_graph(&magic_graph(&vanilla, true).unwrap()).unwrap(), "{path} has no life tracker in God mode");
             let a: Ainb = Ainb::parse(&data).unwrap();
             assert!(audit(&a).is_empty(), "{path}");
             assert_eq!(a.write().unwrap(), data, "{path} round trip");
@@ -1241,7 +1287,7 @@ mod tests {
             let hits: Vec<&Out> = outs.iter().filter(|x| x.path == path).collect();
             assert_eq!(hits.len(), 1, "{path} is staged once");
             let vanilla: Vec<u8> = sarc::get(&sarc::parse(&rf.read_zs(path).unwrap()).unwrap(), SCHEDULER).unwrap().data.clone();
-            let truth: Ainb = Ainb::parse(&magic_graph(&vanilla).unwrap()).unwrap();
+            let truth: Ainb = Ainb::parse(&magic_graph(&vanilla, false).unwrap()).unwrap();
             let data: Vec<u8> = sarc::get(&sarc::parse(&rf.zs.decompress(&hits[0].z).unwrap()).unwrap(), SCHEDULER).unwrap().data.clone();
             let a: Ainb = Ainb::parse(&data).unwrap();
             assert!(audit(&a).is_empty(), "{actor}");
@@ -1587,7 +1633,7 @@ mod tests {
         let Some(mut rf) = game() else { return };
         for (path, actor) in bunny::PACKS {
             let vanilla: Vec<u8> = sarc::get(&sarc::parse(&rf.read_zs(path).unwrap()).unwrap(), SCHEDULER).unwrap().data.clone();
-            let masks: Vec<u8> = squishy_graph(&rupee_graph(&magic_graph(&vanilla).unwrap()).unwrap()).unwrap();
+            let masks: Vec<u8> = squishy_graph(&rupee_graph(&magic_graph(&vanilla, false).unwrap()).unwrap()).unwrap();
             let combo: Vec<u8> = crate::difficulty::spawn::patch_graph(&masks).unwrap();
             let wheel: Vec<u8> = crate::ageless::hook_wheel::patch_scheduler(&combo).unwrap();
             let heard: Vec<crate::cosmetic::Heard> = vec![crate::cosmetic::Heard { event: "BGM_KokiriForest".to_string(), title: "Goron City".to_string() }];
