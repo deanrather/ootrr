@@ -120,8 +120,7 @@ impl<'a> Source<'a> {
         let shared: BS<String> = detect.shared(d)?;
         let name = |i: ItemId| -> String { w.items.names[i].clone() };
         let mut copies: BM<String, usize> = BM::new();
-        let away = crate::slice::data::away().items.into_iter().map(|(i, _)| i);
-        for i in w.real.iter().filter_map(|l| pl.get(*l)).map(name).chain(away) {
+        for i in w.real.iter().filter_map(|l| pl.get(*l)).map(name).chain(crate::slice::data::away().items.into_iter().map(|(i, _)| i)) {
             *copies.entry(i).or_default() += 1;
         }
         let mut start: BM<String, usize> = BM::new();
@@ -452,9 +451,7 @@ pub mod tests {
     #[test]
     fn feat_every_hint_text_fits_its_pane_and_keeps_the_quest_voice() {
         let d: Data = Data::load().unwrap();
-        let names = d.items.iter().filter(|i| i.adv && !SKIP.contains(&i.kind.as_str())).map(|i| i.name.as_str());
-        let souls = crate::enemy_souls::souls::all().chain(crate::boss_souls::all()).map(|b| b.item);
-        let items: BS<&str> = names.chain(souls).collect();
+        let items: BS<&str> = d.items.iter().filter(|i| i.adv && !SKIP.contains(&i.kind.as_str())).map(|i| i.name.as_str()).chain(crate::enemy_souls::souls::all().chain(crate::boss_souls::all()).map(|b| b.item)).collect();
         assert!(items.len() > 100);
         let titles: BS<String> = AREAS.iter().map(|(_, a)| title(Some(a))).chain([title(None)]).collect();
         assert_eq!(titles.len(), AREAS.len() + 1);
@@ -545,8 +542,7 @@ pub mod tests {
     fn feat_only_an_item_found_once_is_read_as_held() {
         let (d, l): (Data, FlagList) = (Data::load().unwrap(), list());
         let src: Source = source(&d, &l, &[], &[]);
-        let kinds = d.items.iter().filter(|i| UNIQUE_KINDS.contains(&i.kind.as_str())).map(|i| i.name.as_str());
-        for raw in UNIQUE.into_iter().chain(WORN.map(|w| w.0)).chain(kinds) {
+        for raw in UNIQUE.into_iter().chain(WORN.map(|w| w.0)).chain(d.items.iter().filter(|i| UNIQUE_KINDS.contains(&i.kind.as_str())).map(|i| i.name.as_str())) {
             assert!(src.held(raw).is_some(), "{raw}");
         }
         for raw in ["Bottle with Milk", "Bombchus (10)", "Hylian Shield", "Magic Bean", "Buy Deku Nut (5)", "Triforce Piece"] {
@@ -558,8 +554,7 @@ pub mod tests {
     fn feat_an_enemy_check_reads_the_flag_of_its_drop_before_the_build_adds_it() {
         let (d, l): (Data, FlagList) = (Data::load().unwrap(), list());
         let src: Source = source(&d, &l, &[], &[]);
-        let foes = crate::enemy_rando::data::data().unwrap();
-        let loc: &str = foes.placements.iter().filter_map(|p| p.drop.as_deref()).find(|n| !src.exact(n).unwrap().is_empty()).unwrap();
+        let loc: &str = crate::enemy_rando::data::data().unwrap().placements.iter().filter_map(|p| p.drop.as_deref()).find(|n| !src.exact(n).unwrap().is_empty()).unwrap();
         let got: Vec<String> = src.exact(loc).unwrap();
         assert!(got.iter().all(|f| f.starts_with(crate::enemy_insanity::check::FLAG_HEAD) && !src.is(f, "Bool")), "{got:?}");
     }
