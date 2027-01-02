@@ -4672,7 +4672,7 @@ mod tests {
         assert_eq!(category_of("flying_aggression"), "Combat & Attacks");
         assert_eq!(find("moblin_open_arena").unwrap().params.len(), 2);
         assert_eq!(find("land_battle_stance").unwrap().params.len(), 3);
-        assert_eq!(find("ground_field").unwrap().params.len(), 16);
+        assert_eq!(find("ground_field").unwrap().params.len(), 17);
         assert_eq!(category_of("ground_field"), "Combat & Attacks");
         assert_eq!(find("overhead_strike").unwrap().params.len(), 22);
         assert_eq!(category_of("overhead_strike"), "Combat & Attacks");

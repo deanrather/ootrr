@@ -103,6 +103,7 @@ pub(super) fn verb_id(command: &str) -> Option<i32> {
         "StepJump" => Some(31),
         "PreLaunch" => Some(179),
         "Walk" => Some(1),
+        "Strafe" => Some(3),
         "Run" => Some(4),
         "PreparatoryOperation01" => Some(109),
         "Turn" => Some(22),
@@ -764,17 +765,37 @@ fn apply_simple_seqs(
                 }
                 gate_invokes(a, invokes, label, 0, specs, chance, false, None, min_dist)?;
             }
-            own_container(es, n, st, &asc)?;
-            if let Some((_, y)) = st.bymls.get_mut(&asc)
-                && let Some(Nd::Arr(seqs)) = y.root.get_mut("ActionSeqs")
-                && let Some(seq) = seqs.get_mut(row)
-            {
-                let rep: String = replace_ain_ref_or_default(seq.get("AinPath").and_then(Nd::as_str), &cur, &dst);
-                seq.set("AinPath", Nd::Str(rep));
-            }
+            point_row(es, n, st, &asc, row, &cur, &dst)?;
         }
     }
     Ok(!gated.is_empty())
+}
+
+fn point_row(es: &[Entry], n: &Names, st: &mut State, asc: &str, row: usize, cur: &str, dst: &str) -> Result<(), Fail> {
+    own_container(es, n, st, asc)?;
+    if let Some((_, y)) = st.bymls.get_mut(asc)
+        && let Some(Nd::Arr(seqs)) = y.root.get_mut("ActionSeqs")
+        && let Some(seq) = seqs.get_mut(row)
+    {
+        let rep: String = replace_ain_ref_or_default(seq.get("AinPath").and_then(Nd::as_str), cur, dst);
+        seq.set("AinPath", Nd::Str(rep));
+    }
+    Ok(())
+}
+
+pub(super) fn point_simple_rows(es: &[Entry], n: &Names, st: &mut State, verb_hash: u32, base_var: &str, cur: &str, dst: &str) -> Result<(), Fail> {
+    for asc in container_paths(es) {
+        let rows: Vec<(usize, String)> = match st.bymls.get(&asc) {
+            Some((_, y)) => simple_rows(y, verb_hash, base_var),
+            None => simple_rows(&By::parse(&find_entry(es, &asc)?.data)?, verb_hash, base_var),
+        };
+        for (row, path) in rows {
+            if path == cur {
+                point_row(es, n, st, &asc, row, cur, dst)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn apply_selectors(

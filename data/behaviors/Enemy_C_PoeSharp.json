@@ -76,5 +76,65 @@
         "node_name": "OneShotEquipmentUserRequestDropAll"
       }
     }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "staccato",
+      "name": "Staccato",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Staccato",
+        "chance": 30,
+        "at": 36,
+        "hold": 30,
+        "hold_long": 0,
+        "mode": "sway",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "presto",
+      "name": "Presto",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Presto",
+        "chance": 25,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "cut": 120,
+        "cut_last": 150,
+        "gap": 12,
+        "gap_as": "Wait",
+        "recovery": 75,
+        "recover_as": "Wait",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "allegro_bolt",
+      "name": "Allegro Bolt",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "AllegroBolt",
+        "chance": 30,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "AllegroBolt",
+        "bone": "Weapon_R",
+        "charge": 80,
+        "charge_as": "Attack",
+        "min_distance": 4.0,
+        "speed": 14.0,
+        "recovery": 54,
+        "recover_as": "Wait",
+        "damage": 2,
+        "in_action_root": true
+      }
+    }
   ]
 }

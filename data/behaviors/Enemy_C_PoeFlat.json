@@ -76,5 +76,58 @@
         "node_name": "OneShotEquipmentUserRequestDropAll"
       }
     }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "requiem_veil",
+      "name": "Requiem Veil",
+      "card": "attack_ward",
+      "values": {
+        "command": "BasicAttack",
+        "chance": 40,
+        "player_only": false,
+        "look": "white_flame",
+        "scale": 1.0,
+        "break_sound": "Attack_Guarded"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "fermata",
+      "name": "Fermata",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Fermata",
+        "chance": 35,
+        "at": 36,
+        "hold": 60,
+        "hold_long": 0,
+        "mode": "sway",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "dirge_ring",
+      "name": "Dirge Ring",
+      "card": "ground_field",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DirgeRing",
+        "chance": 25,
+        "donor_actor": "Twinrova_Bullet_FireBeam",
+        "donor_projectile": "Twinrova_Bullet_FireField",
+        "slot": "DirgeRing",
+        "charge": 105,
+        "charge_as": "Attack",
+        "life": 120,
+        "recovery": 60,
+        "recover_as": "Wait",
+        "damage": 2,
+        "in_action_root": true
+      }
+    }
   ]
 }

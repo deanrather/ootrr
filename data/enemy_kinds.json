@@ -3381,7 +3381,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "annoying"
   },
@@ -3433,7 +3433,7 @@
     "can_be_hand_placed": true,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "annoying"
   },
@@ -3659,7 +3659,7 @@
     "can_be_hand_placed": true,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "annoying"
   },

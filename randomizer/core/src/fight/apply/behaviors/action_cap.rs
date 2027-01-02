@@ -1,4 +1,4 @@
-use super::feints::{container_paths, container_verb_invokes, counter, fight_graphs, matching_invokes, run_of, seq_graph_paths, simple_rows, timed, verb_id};
+use super::feints::{container_paths, container_verb_invokes, counter, fight_graphs, matching_invokes, point_simple_rows, run_of, seq_graph_paths, simple_rows, timed, verb_id};
 use super::*;
 use crate::ainb::graft::{set_command, valid_command_name};
 
@@ -109,7 +109,8 @@ fn loop_verb_in_land_battle(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut St
         return Ok(false);
     };
     let fight: Vec<String> = fight_graphs(es, n, st);
-    let fed: Vec<(String, bool)> = fed_graphs(es, st, murmur3_32(base_verb.as_bytes(), 0), base_var)?;
+    let verb_hash: u32 = murmur3_32(base_verb.as_bytes(), 0);
+    let fed: Vec<(String, bool)> = fed_graphs(es, st, verb_hash, base_var)?;
     let mut paths: Vec<String> = fight.clone();
     paths.extend(fed.iter().map(|(p, _)| p.clone()).filter(|p| !fight.contains(p)));
     let mut patched: bool = false;
@@ -122,7 +123,8 @@ fn loop_verb_in_land_battle(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut St
             (live(own), live(by_row))
         };
         let (mut invokes, by_row): (Vec<usize>, Vec<usize>) = peek_graph(es, rf, st, &seq_path, &pick)?;
-        if !by_row.is_empty() && row == Some(true) {
+        let split: bool = !by_row.is_empty() && row == Some(true);
+        if split && (!invokes.is_empty() || st.ainbs.contains_key(&seq_path)) {
             return Err(Refusal::new(Kind::Graph, format!("{}: {seq_path} already serves another action, so {command} cannot loop in it", n.enemy)).into());
         }
         invokes.extend(by_row);
@@ -158,7 +160,11 @@ fn loop_verb_in_land_battle(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut St
             }
         }
         if touched {
-            st.repoint_ainb(es, n, &seq_path, &seq_dst, &mut BS::new())?;
+            if split {
+                point_simple_rows(es, n, st, verb_hash, base_var, &seq_path, &seq_dst)?;
+            } else {
+                st.repoint_ainb(es, n, &seq_path, &seq_dst, &mut BS::new())?;
+            }
             patched = true;
         }
     }

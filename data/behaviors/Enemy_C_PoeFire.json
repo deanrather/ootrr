@@ -63,5 +63,64 @@
         "strip_target_sublayer": true
       }
     }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "restless_orbit",
+      "name": "Restless Orbit",
+      "card": "action_cap",
+      "values": {
+        "command": "Strafe",
+        "frames": 300,
+        "random_frames": 120,
+        "loop_in_land_battle": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "pinwheel_flare",
+      "name": "Pinwheel Flare",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Strafe",
+        "variation": "PinwheelFlare",
+        "chance": 35,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "PinwheelFlare",
+        "bone": "Weapon_R",
+        "charge": 96,
+        "charge_as": "Attack",
+        "spin_revolutions": 2.0,
+        "min_distance": 4.0,
+        "speed": 12.0,
+        "recovery": 60,
+        "recover_as": "Wait",
+        "damage": 2
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "ember_ring",
+      "name": "Ember Ring",
+      "card": "ground_field",
+      "values": {
+        "trigger": "Strafe",
+        "variation": "EmberRing",
+        "chance": 45,
+        "donor_actor": "Twinrova_Bullet_FireBeam",
+        "donor_projectile": "Twinrova_Bullet_FireField",
+        "slot": "EmberRing",
+        "charge": 96,
+        "charge_as": "Attack",
+        "life": 120,
+        "recovery": 60,
+        "recover_as": "Wait",
+        "max_range": 5.0,
+        "on_floor": true,
+        "damage": 2
+      }
+    }
   ]
 }

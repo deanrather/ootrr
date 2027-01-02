@@ -11,6 +11,7 @@ const PREPARE: &str = "ExecuteShooterPrepareWithTarget";
 const INVOKE: &str = "ExecuteBSAInvokeActionVerbWithArgs";
 const SET_VERB: &str = "ExecuteBSASetActionVerb";
 const MIN_TELL: i32 = 22;
+const FLOOR: &str = "QueryFloatingGroundBasePos";
 
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     id: "ground_field",
@@ -33,6 +34,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "max_range", title: "Maximum trigger range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "0 for any range, or 1.0 to 20.0 metres to gate casting to close range." },
         ParamDef { key: "spare_enemies", title: "Spare other enemies", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Stop the field from hitting other enemies." },
         ParamDef { key: "in_action_root", title: "Dispatch in ActionRoot", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Pick the cast inside ActionRoot instead of editing LandBattle." },
+        ParamDef { key: "on_floor", title: "Put the field on the floor", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "For enemies that hover high up: put the field on the floor below the enemy. With no floor below, it stays at the enemy's own position." },
     ],
     heap_extra: 0x28000,
 };
@@ -55,6 +57,7 @@ struct FieldCast {
     max_range: f32,
     spare_enemies: bool,
     in_action_root: bool,
+    on_floor: bool,
 }
 
 fn read(values: &[(String, J)], at: usize) -> Result<FieldCast, Fail> {
@@ -79,6 +82,7 @@ fn read(values: &[(String, J)], at: usize) -> Result<FieldCast, Fail> {
         max_range: param_f32(&CARD, values, "max_range", at)?,
         spare_enemies: param_bool(&CARD, values, "spare_enemies", at)?,
         in_action_root: param_bool(&CARD, values, "in_action_root", at)?,
+        on_floor: param_bool(&CARD, values, "on_floor", at)?,
         trigger,
         variation,
     };
@@ -120,7 +124,28 @@ fn self_pos(a: &mut Ainb, seed: &str) -> Res<usize> {
     a.add_node(&Spec::query("QueryActorGetPosition", seed).spare(VEC3, "Position"))
 }
 
-fn prepare(a: &mut Ainb, seed: &str, slot: &[u8], spot: usize) -> Res<usize> {
+fn floor_pos(a: &mut Ainb, seed: &str, me: usize) -> Res<usize> {
+    let floor: usize = a.add_node(
+        &Spec::query(FLOOR, &format!("{seed} floor"))
+            .idle(VEC3, "RayCastStartPos", vec![0; 12])
+            .spare(1, "IsGetGroundBasePos")
+            .spare(VEC3, "GroundBasePos"),
+    )?;
+    a.feed(floor, VEC3, "RayCastStartPos", me, "Position")?;
+    let pick: usize = a.add_node(
+        &Spec::query("QuerySelectVector3fByBool", &format!("{seed} floor or self"))
+            .idle(1, "Bool", hook::flag(false))
+            .idle(VEC3, "A", vec![0; 12])
+            .idle(VEC3, "B", vec![0; 12])
+            .spare(VEC3, "Vector"),
+    )?;
+    a.feed(pick, 1, "Bool", floor, "IsGetGroundBasePos")?;
+    a.feed(pick, VEC3, "A", floor, "GroundBasePos")?;
+    a.feed(pick, VEC3, "B", me, "Position")?;
+    Ok(pick)
+}
+
+fn prepare(a: &mut Ainb, seed: &str, slot: &[u8], (spot, pin): (usize, &str)) -> Res<usize> {
     let world: Vec<u8> = gohma::key(a, "");
     let n: usize = a.add_node(
         &Spec::node(PREPARE, seed)
@@ -137,7 +162,7 @@ fn prepare(a: &mut Ainb, seed: &str, slot: &[u8], spot: usize) -> Res<usize> {
             .idle_ptr("PrepareRot", MAT33)
             .spare(0, "ShootableIndex"),
     )?;
-    a.feed(n, VEC3, "PreparePos", spot, "Position")?;
+    a.feed(n, VEC3, "PreparePos", spot, pin)?;
     Ok(n)
 }
 
@@ -165,9 +190,10 @@ fn build(a: &mut Ainb, seed: &str, f: &FieldCast) -> Res<usize> {
     let cmd: u32 = a.pool.add(&f.charge_as);
     let empty: u32 = a.pool.add("");
     let play: usize = a.add_node(&build_play(&format!("{seed} anim"), cmd, empty, false))?;
-    let spot: usize = self_pos(a, &format!("{seed} pos"))?;
-    let ready: usize = prepare(a, &format!("{seed} prepare"), &slot, spot)?;
-    let hold: usize = gohma::hold_start(a, &format!("{seed} hold"), &slot, spot, "Position")?;
+    let me: usize = self_pos(a, &format!("{seed} pos"))?;
+    let (spot, pin): (usize, &str) = if f.on_floor { (floor_pos(a, seed, me)?, "Vector") } else { (me, "Position") };
+    let ready: usize = prepare(a, &format!("{seed} prepare"), &slot, (spot, pin))?;
+    let hold: usize = gohma::hold_start(a, &format!("{seed} hold"), &slot, spot, pin)?;
     let charge: usize = a.add_node(&timed(&format!("{seed} charge"), &[timer, play, ready, hold]))?;
     let fire: usize = release_zero(a, &format!("{seed} shoot"), &slot)?;
     let mut steps: Vec<usize> = vec![charge, fire];

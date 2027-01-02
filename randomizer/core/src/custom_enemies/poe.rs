@@ -251,6 +251,153 @@ mod tests {
         assert!(!is_fixed("Enemy_Poe") && !is_fixed("Enemy_Poe_Big"));
     }
 
+    const ENHANCED_KINDS: [&str; 3] = [SHARP, FLAT, HYRULE];
+    const STRAFE: &str = "PoeHyrule.action.strafe.module";
+    const SHOOT: &str = "OneShotShooterShoot";
+    const INVOKE: &str = "ExecuteBSAInvokeActionVerbWithArgs";
+    const FLOOR: &str = "QueryFloatingGroundBasePos";
+
+    fn members(rf: &mut Romfs, m: &Made, kind: &str) -> Vec<Entry> {
+        let o: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(kind)).unwrap();
+        sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap()
+    }
+
+    fn action_root(es: &[Entry], kind: &str) -> Ainb {
+        let act: Byml = Byml::parse(&sarc::get(es, &pk::actor_file(kind)).unwrap().data).unwrap();
+        let bsa: Byml = Byml::parse(&sarc::get(es, ref_path(&act, BSA_REF)).unwrap().data).unwrap();
+        let path: String = ain_to_path(bsa.root.get("ActionSlotMainAin").and_then(Node::as_str).unwrap());
+        Ainb::parse(&sarc::get(es, &path).unwrap().data).unwrap()
+    }
+
+    fn shooter_rows(es: &[Entry], kind: &str) -> Vec<Node> {
+        let act: Byml = Byml::parse(&sarc::get(es, &pk::actor_file(kind)).unwrap().data).unwrap();
+        let by: Byml = Byml::parse(&sarc::get(es, ref_path(&act, "ShooterRef")).unwrap().data).unwrap();
+        by.root.get("ShootableActorSettings").and_then(Node::as_arr).unwrap().to_vec()
+    }
+
+    fn clone_actor(row: &Node) -> String {
+        let work: &str = row.get("Actor").and_then(Node::as_str).unwrap();
+        work.rsplit('/').next().unwrap().split('.').next().unwrap().to_string()
+    }
+
+    #[test]
+    fn feat_enhanced_sharp_flat_and_fire_poes_stage_audit_clean_and_only_when_on() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let on: Made = stage_with(&mut rf, &none, &rst, &ENHANCED_KINDS, &Layers::enhanced(true)).unwrap();
+        let off: Made = stage_with(&mut rf, &none, &rst, &ENHANCED_KINDS, &Layers::enhanced(false)).unwrap();
+        let moves: [(&str, &[&str], usize); 3] = [
+            (SHARP, &["BasicAttack:Staccato", "BasicAttack:Presto", "BasicAttack:AllegroBolt"], 1),
+            (FLAT, &["BasicAttack:Fermata", "BasicAttack:DirgeRing"], 1),
+            (HYRULE, &["Strafe:PinwheelFlare", "Strafe:EmberRing"], 2),
+        ];
+        for (kind, commands, shots) in moves {
+            let es: Vec<Entry> = members(&mut rf, &on, kind);
+            for e in es.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(audit(&a).is_empty(), "{kind} {}: {:?}", e.name, audit(&a));
+            }
+            let a: Ainb = action_root(&es, kind);
+            let plain: Ainb = action_root(&members(&mut rf, &off, kind), kind);
+            for c in commands {
+                assert!(a.cmd_root(c).is_some(), "{kind} misses {c}");
+                assert!(plain.cmd_root(c).is_none(), "{kind} has {c} with the setting off");
+            }
+            assert_eq!(a.find_els(SHOOT).len(), shots, "{kind}");
+            assert!(plain.find_els(SHOOT).is_empty(), "{kind}");
+            let added: Vec<String> = shooter_rows(&es, kind).iter().map(clone_actor).filter(|n| n.contains(kind)).collect();
+            assert_eq!(added.len(), shots, "{kind}: {added:?}");
+            for n in added {
+                assert!(on.outs.iter().any(|o| o.path == pk::pack_of(&n)), "{kind} misses the pack of {n}");
+                assert!(!off.outs.iter().any(|o| o.path == pk::pack_of(&n)), "{kind} ships {n} with the setting off");
+            }
+        }
+        let flat: Ainb = action_root(&members(&mut rf, &on, FLAT), FLAT);
+        let sharp: Ainb = action_root(&members(&mut rf, &on, SHARP), SHARP);
+        assert_eq!(flat.find_els("ExecuteInvincible").len(), 1);
+        assert!(sharp.find_els("ExecuteInvincible").is_empty());
+        assert!(flat.find_els(FLOOR).is_empty());
+    }
+
+    #[test]
+    fn feat_enhanced_fire_poe_keeps_its_fireball_and_rolls_moves_between_orbits() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let on: Made = stage_with(&mut rf, &none, &rst, &[HYRULE], &Layers::enhanced(true)).unwrap();
+        let es: Vec<Entry> = members(&mut rf, &on, HYRULE);
+        let vanilla: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(HYRULE_BASE)).unwrap()).unwrap();
+        let before: Vec<Node> = shooter_rows(&vanilla, HYRULE_BASE);
+        let after: Vec<Node> = shooter_rows(&es, HYRULE);
+        assert_eq!(before.len(), 1);
+        assert_eq!(after.len(), 3);
+        assert_eq!(after[0], before[0]);
+        assert_eq!(clone_actor(&after[0]), "PoeHyrule_Bullet_FireBall");
+
+        let a: Ainb = action_root(&es, HYRULE);
+        let orbit: Vec<usize> = a.find_els(STRAFE);
+        assert_eq!(orbit.len(), 1);
+        let cap: usize = a.cmd_root("Strafe").unwrap();
+        assert!(a.params[cap].group(2).iter().any(|p| p.a as usize == orbit[0]));
+        let timer: usize = a.params[cap].group(2)[0].a as usize;
+        assert_eq!((a.prop_f32(timer, "BaseFrameTime"), a.prop_f32(timer, "RandomTimeMax")), (Some(300.0), Some(120.0)));
+        let module: String = format!("AI/{STRAFE}.ainb");
+        assert_eq!(sarc::get(&es, &module).unwrap().data, sarc::get(&vanilla, &module).unwrap().data);
+        let m: Ainb = Ainb::parse(&sarc::get(&es, &module).unwrap().data).unwrap();
+        assert_eq!(m.in_str(m.find_els(SHOOT)[0], "ActorName"), Some("FireBall"));
+
+        let floor: usize = a.find_els(FLOOR)[0];
+        assert_eq!(a.find_els(FLOOR).len(), 1);
+        assert_eq!(a.find_els("QuerySelectVector3fByBool").len(), 1);
+        let from: usize = a.input(4, a.find_in(floor, 4, "RayCastStartPos").unwrap()).unwrap().src as usize;
+        assert_eq!(a.el_name(from), "QueryActorGetPosition");
+
+        let fights: Vec<Ainb> = es
+            .iter()
+            .filter(|e| e.name.ends_with(".actionseq.root.ainb"))
+            .map(|e| Ainb::parse(&e.data).unwrap())
+            .filter(|g| g.find_els(INVOKE).into_iter().any(|i| g.in_str(i, "ActionVerbVariation") == Some("EmberRing")))
+            .collect();
+        assert_eq!(fights.len(), 1);
+        let g: &Ainb = &fights[0];
+        let looped: Vec<usize> = (0..g.els.len()).filter(|&i| g.el_type(i) == 2 && g.prop_bool(i, "IsLoop") == Some(true)).collect();
+        assert_eq!(looped.len(), 2, "the game starts Strafe from two alternative nodes, each with one loop");
+        for &top in &looped {
+            let mut todo: Vec<usize> = vec![top];
+            let mut under: Vec<usize> = Vec::new();
+            while let Some(i) = todo.pop() {
+                if !under.contains(&i) {
+                    under.push(i);
+                    todo.extend(g.params[i].group(2).iter().map(|p| p.a as usize));
+                }
+            }
+            assert!(looped.iter().all(|i| *i == top || !under.contains(i)), "one loop runs inside the other");
+            for want in ["EmberRing", "PinwheelFlare"] {
+                assert!(under.iter().any(|&i| g.in_str(i, "ActionVerbVariation") == Some(want)), "{want} is outside loop {top}");
+            }
+        }
+        let rows = |es: &[Entry]| -> Vec<Vec<String>> {
+            es.iter()
+                .filter(|e| e.name.contains("ActionSeqContainer/") && e.name.contains("_LandBattle"))
+                .map(|e| {
+                    let by: Byml = Byml::parse(&e.data).unwrap();
+                    by.root.get("ActionSeqs").and_then(Node::as_arr).unwrap().iter().map(|s| s.get("AinPath").and_then(Node::as_str).unwrap().to_string()).collect::<Vec<String>>()
+                })
+                .collect()
+        };
+        let old: Vec<String> = rows(&vanilla).remove(0);
+        let new: Vec<String> = rows(&es).into_iter().find(|r| *r != old).unwrap();
+        assert_eq!(new[..2], old[..2], "the Sleep and Appear rows keep the game's sequences");
+        assert_ne!(new[2], old[2]);
+    }
+
     #[test]
     fn hyrule_poe_and_all_three_sisters_patch_audit_and_stage_idempotently() {
         let Some(root) = dump() else {
