@@ -12,6 +12,7 @@ mod creep;
 mod dead_hand_disengage;
 mod donor_selector;
 mod feints;
+mod flare_dancer;
 mod flight;
 mod flying_aggression;
 mod flying_pot;
@@ -972,6 +973,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     selector_row::CARD,
     selector_equalize::CARD,
     mask_drop::CARD,
+    flare_dancer::CARD,
     skull_kid_leash::CARD,
     taunt_lure::CARD,
     donor_selector::CARD,
@@ -1218,6 +1220,7 @@ pub(super) fn apply(
         "selector_row" => selector_row::apply(base_pack, rf, n, st, at, values),
         "selector_equalize" => selector_equalize::apply(base_pack, n, st, at, values),
         "mask_rupee_drop" => mask_drop::apply(base_pack, rf, n, st, at, values),
+        "flare_dancer_fire_body" => flare_dancer::apply(base_pack, rf, n, st, at, values),
         "skull_kid_leash" => skull_kid_leash::apply(base_pack, rf, n, st, at, values),
         "weapon_vfx" => weapon_vfx::apply(base_pack, rf, n, st, at, values),
         "taunt_lure" => taunt_lure::apply(base_pack, rf, n, st, at, values),
@@ -4645,7 +4648,8 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 116);
+        assert_eq!(all.len(), 117);
+        assert_eq!(find("flare_dancer_fire_body").unwrap().params.len(), 5);
         assert_eq!(find("skull_kid_leash").unwrap().params.len(), 3);
         assert_eq!(category_of("skull_kid_leash"), "Movement & Terrain");
         assert_eq!(find("mask_rupee_drop").unwrap().params.len(), 2);

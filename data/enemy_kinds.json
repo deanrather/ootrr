@@ -2430,7 +2430,7 @@
     "soul_exempt": false,
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_C_FloormasterMini": {
     "name": "Custom Floormaster (Mini)",

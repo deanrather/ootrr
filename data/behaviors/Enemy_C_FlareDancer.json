@@ -2,5 +2,35 @@
   "format": 2,
   "enemy": "Enemy_C_FlareDancer",
   "base": "Enemy_MiddleBoss_FlareDancer",
-  "changes": []
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "ember_opening",
+      "name": "Ember Opening",
+      "card": "flare_dancer_fire_body",
+      "values": { "opening_shots_first": 2, "opening_shots_later": 3 }
+    },
+    {
+      "op": "behavior",
+      "id": "long_windup_spin",
+      "name": "Long Spin Run-Out",
+      "card": "flare_dancer_fire_body",
+      "values": { "spin_exit_frames": 90.0 }
+    },
+    {
+      "op": "behavior",
+      "id": "closing_ring",
+      "name": "Closing Ring",
+      "card": "flare_dancer_fire_body",
+      "values": { "final_orbit_radius": 4.5 }
+    },
+    {
+      "op": "behavior",
+      "id": "staggered_embers",
+      "name": "Staggered Embers",
+      "card": "flare_dancer_fire_body",
+      "values": { "shot_gap_frames": 12.0 }
+    }
+  ]
 }

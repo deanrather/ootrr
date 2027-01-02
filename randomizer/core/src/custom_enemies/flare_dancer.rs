@@ -110,4 +110,134 @@ mod tests {
         assert!(actors.iter().any(|a: &Nd| hof(a) == Some(dsts[1]) && gy(a) == ANCHOR && a.get("Name").and_then(|v: &Nd| v.as_str()) == Some(FIRST_JUMP)));
         assert_eq!(placed(&mut rf, &w.outs).unwrap(), vec![CLASS]);
     }
+
+    const BODY: &str = "Enemy_MiddleBoss_FlareDancer_FireBody";
+    const OWN_BODY: &str = "Enemy_C_FlareDancer_FireBody";
+    const OPENING: [&str; 2] = ["CenterWaitFireBallShootNum1st", "CenterWaitFireBallShootNum2nd"];
+
+    fn unpack(rf: &mut Romfs, m: &Made, actor: &str) -> Vec<Entry> {
+        let o: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(actor)).unwrap();
+        crate::sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap()
+    }
+
+    fn held_body(es: &[Entry]) -> String {
+        let holder: String = fa::refd_opt(es, &pk::actor_file(CLASS), "Components/ActorHolderRef").unwrap_or_else(|| fa::refd_opt(es, &pk::actor_file(BASE), "Components/ActorHolderRef").unwrap());
+        let y: Byml = Byml::parse(&es.iter().find(|e| e.name == holder).unwrap().data).unwrap();
+        y.root.get("ActorHoldSettings").and_then(|h| h.get("FireBody")).and_then(|b| b.get("Actor")).and_then(Nd::as_str).unwrap().to_string()
+    }
+
+    fn body_values(es: &[Entry], actor: &str) -> Nd {
+        let table: String = fa::refd_opt(es, &pk::actor_file(actor), "Components/GameParameterTableRef").unwrap();
+        let param: String = fa::refd_opt(es, &table, "Components/FlareDancerFireBodyParam").unwrap();
+        assert!(param.contains(actor), "{param}");
+        Byml::parse(&es.iter().find(|e| e.name == param).unwrap().data).unwrap().root
+    }
+
+    fn ints(y: &Nd, phase: usize, keys: [&str; 2]) -> Vec<i64> {
+        let p: &Nd = &y.get("PhaseParams").and_then(Nd::as_arr).unwrap()[phase];
+        keys.iter().map(|k| match p.get(k) { Some(Nd::I32(v)) => i64::from(*v), Some(Nd::U32(v)) => i64::from(*v), other => panic!("{k}: {other:?}") }).collect()
+    }
+
+    fn with(values: &[(&str, crate::json::Json)], enemy: &str) -> Recipe {
+        let mut r: Recipe = parse(RECIPE).unwrap();
+        r.enemy = enemy.to_string();
+        r.enhanced.clear();
+        r.changes = vec![crate::fight::recipe::Change::Behavior {
+            id: "body".to_string(),
+            card: "flare_dancer_fire_body".to_string(),
+            values: values.iter().map(|(k, v)| (k.to_string(), v.clone())).collect(),
+        }];
+        r
+    }
+
+    #[test]
+    fn feat_enhanced_flare_dancer_rides_its_own_tuned_fire_body_and_the_vanilla_one_is_untouched() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let vanilla: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of(BODY)).unwrap()).unwrap();
+
+        let off: Made = stage_with(&mut rf, &none, &rst, &Layers::enhanced(false)).unwrap();
+        assert!(!off.outs.iter().any(|o| o.path.contains("_FireBody")));
+        let off_pack: Vec<Entry> = unpack(&mut rf, &off, CLASS);
+        assert_eq!(held_body(&off_pack), pk::work(&pk::actor_file(BODY)));
+
+        let on: Made = stage_with(&mut rf, &none, &rst, &Layers::enhanced(true)).unwrap();
+        assert!(!on.outs.iter().any(|o| o.path == pk::pack_of(BODY) || o.path == pk::pack_of(BASE)));
+        let dancer: Vec<Entry> = unpack(&mut rf, &on, CLASS);
+        assert_eq!(held_body(&dancer), pk::work(&pk::actor_file(OWN_BODY)));
+        let es: Vec<Entry> = unpack(&mut rf, &on, OWN_BODY);
+        assert_eq!(es.len(), vanilla.len() + 3);
+        for v in &vanilla {
+            assert_eq!(es.iter().find(|e| e.name == v.name).unwrap().data, v.data, "{}", v.name);
+        }
+        let mut graphs: usize = 0;
+        for e in es.iter().chain(&dancer).filter(|e| e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&a).is_empty(), "{}: {:?}", e.name, audit(&a));
+            graphs += 1;
+        }
+        assert!(graphs >= 14, "{graphs}");
+
+        let was: Nd = body_values(&vanilla, BODY);
+        let now: Nd = body_values(&es, OWN_BODY);
+        assert_eq!(ints(&was, 0, OPENING), [0, 0]);
+        assert_eq!(ints(&now, 0, OPENING), [2, 3]);
+        let mut want: Nd = was.clone();
+        want.set("RotateAttackAfterTurnTime", Nd::F32(90.0));
+        want.set("FireBallShootInterval", Nd::F32(12.0));
+        want.set("AppearFireballShootInterval", Nd::F32(12.0));
+        let phases: &mut Vec<Nd> = want.get_mut("PhaseParams").and_then(Nd::as_arr_mut).unwrap();
+        for (key, shots) in OPENING.iter().zip([2, 3]) {
+            pk::set_int(&mut phases[0], key, shots);
+        }
+        assert_ne!(phases[2].get("MoveRadius2nd"), Some(&Nd::Arr(vec![Nd::F32(4.5)])));
+        phases[2].set("MoveRadius2nd", Nd::Arr(vec![Nd::F32(4.5)]));
+        assert_eq!(now, want);
+        for phase in 0..3 {
+            let all: Vec<i64> = [OPENING, ["FireBallRunShootNum1st", "FireBallRunShootNum2nd"]].into_iter().flat_map(|k| ints(&now, phase, k)).collect();
+            assert!(all.iter().all(|&shots| shots <= 8), "{phase}: {all:?}");
+        }
+
+        let tables: pk::Tables = {
+            let packs: std::collections::BTreeMap<String, Vec<u8>> = on.outs.iter().map(|o| (o.path.clone(), o.z.clone())).collect();
+            pk::Tables::load(&mut rf, &|p: &str| packs.get(p).cloned()).unwrap()
+        };
+        assert!(crate::pickup_pack::rows::find(&tables.info, OWN_BODY).is_some());
+        assert!(crate::pickup_pack::rows::find(&tables.game, OWN_BODY).is_some());
+        assert_eq!(tables.tag.tags_of(OWN_BODY), tables.tag.tags_of(BODY));
+        pk::sized(&mut rf, &mut rst, &on).unwrap();
+        assert!(rst.get(pk::pack_of(OWN_BODY).strip_suffix(".zs").unwrap()).is_some());
+        for e in es.iter().filter(|e| !vanilla.iter().any(|v| v.name == e.name)) {
+            assert!(e.name.len() <= 159 && e.name.contains(OWN_BODY), "{}", e.name);
+            assert!(rst.get(&e.name).is_some(), "{} has no size", e.name);
+        }
+    }
+
+    #[test]
+    fn feat_flare_dancer_fire_body_keeps_vanilla_values_by_default_and_refuses_bad_ones() {
+        use crate::json::Json as J;
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let vanilla: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of(BODY)).unwrap()).unwrap();
+        let (plain, _): (Made, Vec<fa::Note>) = fa::stage(&mut rf, &none, &rst, &with(&[], CLASS)).unwrap();
+        let es: Vec<Entry> = unpack(&mut rf, &plain, OWN_BODY);
+        assert_eq!(body_values(&es, OWN_BODY), body_values(&vanilla, BODY));
+
+        for (values, enemy, why) in [
+            (vec![("opening_shots_later", J::Int(9))], CLASS, "0 to 8 fireballs"),
+            (vec![("spin_exit_frames", J::Num(10.0))], CLASS, "15 to 180 frames"),
+            (vec![("final_orbit_radius", J::Num(2.0))], CLASS, "3.5 to 9 metres"),
+            (vec![("shot_gap_frames", J::Num(40.0))], CLASS, "0 to 20 frames"),
+            (Vec::new(), BASE, "only a custom Flare Dancer"),
+        ] {
+            let said: String = fa::stage(&mut rf, &none, &rst, &with(&values, enemy)).err().unwrap().to_string();
+            assert!(said.contains(why), "{said}");
+        }
+    }
 }
