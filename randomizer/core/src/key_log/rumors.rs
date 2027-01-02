@@ -2,7 +2,7 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use super::any_of::AnyOf;
 use super::at_least::AtLeast;
-use super::card::{Card, Kind as Ck, Rule, LINE_CHARS, OURS, STEP};
+use super::card::{Card, Kind as Ck, LINE_CHARS, OURS, STEP};
 use super::{mark, progress, CHALLENGE, GAME_DATA, PREFIX};
 use crate::ap::export::Detect;
 use crate::bfevfl::flow::NONE;
@@ -15,11 +15,10 @@ use crate::logic_items::ItemId;
 use crate::slice::data::{Data, Item};
 use crate::world::{Placement, World};
 
-pub const HEADER: &str = "OOTRR_Hints";
 pub const UPDATE: &str = "OOTRRHintUpdate";
 pub const STONE_FLOW: &str = "GossipStone";
 const SEEN: &str = "OOTRR_HintSeen_";
-const ANY_SEEN: &str = "OOTRR_Hints_AnySeen_Exp";
+const ACTIVE: &str = "OOTRR_HintActive_";
 const STARTER: &str = "Npc_EventStarter";
 const TALK: &str = "EventTalkWithInstanceNameLabel";
 const WHICH: &str = "EventQueryGossipStoneCheckInstanceName";
@@ -47,6 +46,13 @@ const AREAS: [(&str, &str); 18] = [
     ("ZORA_DOMAIN", "Zora's Domain"),
     ("ZORA_FOUNTAIN", "Zora's Fountain"),
     ("ZORA_RIVER", "Zora's River"),
+];
+
+const SHORT: [(&str, &str); 4] = [
+    ("Death Mountain Crater", "Death Mtn Crater"),
+    (TRAIL, "Death Mtn Trail"),
+    ("Dodongo's Cavern", "Dodongo Cavern"),
+    ("the Sacred Forest Meadow", "Sacred Meadow"),
 ];
 
 const WORN: [(&str, &str); 13] = [
@@ -158,11 +164,11 @@ impl<'a> Source<'a> {
 }
 
 pub fn is_hint(c: &Card) -> bool {
-    c.id == HEADER || c.unlock.as_deref().is_some_and(|u| u.starts_with(SEEN))
+    c.unlock.as_deref().is_some_and(|u| u.starts_with(ACTIVE))
 }
 
 pub fn flags(cards: &[Card]) -> Vec<String> {
-    let all: BS<String> = cards.iter().filter_map(|c| c.unlock.clone()).filter(|u| u.starts_with(SEEN)).collect();
+    let all: BS<String> = cards.iter().flat_map(|c| &c.any).flat_map(AnyOf::reads).filter(|f| f.starts_with(SEEN)).collect();
     all.into_iter().collect()
 }
 
@@ -171,8 +177,9 @@ fn area(label: &str) -> Res<&'static str> {
     AREAS.iter().find(|(k, _)| *k == key).map(|(_, name)| *name).ok_or_else(|| E::Msg(format!("key log: no area name for the gossip stone {label}")))
 }
 
-fn title(area: &str) -> String {
-    area.strip_prefix("the ").unwrap_or(area).to_string()
+fn title(place: Option<&str>) -> String {
+    let at: &str = place.map_or(STONE, |a| SHORT.iter().find(|(n, _)| *n == a).map_or_else(|| a.strip_prefix("the ").unwrap_or(a), |(_, s)| *s));
+    format!("Hint: {at}")
 }
 
 fn within(place: &str) -> String {
@@ -196,10 +203,10 @@ fn heading(t: &Told) -> String {
     [format!("Find {item}{at}"), format!("Find {short}{at}")].into_iter().find(fits).unwrap_or_else(|| format!("Find {short}"))
 }
 
-fn blank(id: String, kind: Ck, unlock: String) -> Card {
+fn blank(id: String) -> Card {
     Card {
         id,
-        kind,
+        kind: Ck::Single,
         title: String::new(),
         body: String::new(),
         heading: String::new(),
@@ -207,7 +214,7 @@ fn blank(id: String, kind: Ck, unlock: String) -> Card {
         step: STEP,
         intro: false,
         done: None,
-        unlock: Some(unlock),
+        unlock: None,
         quiet_done: true,
         tallies: Vec::new(),
         any: Vec::new(),
@@ -215,8 +222,8 @@ fn blank(id: String, kind: Ck, unlock: String) -> Card {
     }
 }
 
-fn watch(c: &mut Card, t: &Told, src: &Source) -> Res<bool> {
-    let mut wants: Vec<(String, bool)> = Vec::new();
+fn watch(c: &mut Card, t: &Told, src: &Source) -> Res<Option<String>> {
+    let mut wants: BS<String> = BS::new();
     for (n, loc) in t.locations.iter().enumerate() {
         let mut reads: Vec<String> = Vec::new();
         for (i, f) in src.exact(loc)?.into_iter().enumerate() {
@@ -231,7 +238,7 @@ fn watch(c: &mut Card, t: &Told, src: &Source) -> Res<bool> {
         let want: String = match reads.as_slice() {
             [] => match src.held(&t.raw) {
                 Some(f) => f,
-                None => return Ok(false),
+                None => return Ok(None),
             },
             [one] => one.clone(),
             many => {
@@ -240,10 +247,14 @@ fn watch(c: &mut Card, t: &Told, src: &Source) -> Res<bool> {
                 name
             }
         };
-        wants.push((want, true));
+        wants.insert(want);
     }
-    c.done = Rule::all(wants);
-    Ok(c.done.is_some())
+    if wants.len() < 2 {
+        return Ok(wants.pop_first());
+    }
+    let name: String = format!("{}_Got_Exp", c.id);
+    c.any.push(AnyOf::all(&name, &wants.iter().map(String::as_str).collect::<Vec<&str>>()));
+    Ok(Some(name))
 }
 
 fn told(said: &[(String, Said)]) -> Vec<(&Told, Vec<usize>)> {
@@ -265,43 +276,28 @@ pub fn cards(said: &[(String, Said)], src: &Source) -> Res<Made> {
     if said.len() > STONES {
         return Err(E::Format("key log: the game has more gossip stones than the stone question knows"));
     }
-    let mut kids: Vec<Card> = Vec::new();
-    let mut stones: BM<u32, String> = BM::new();
+    let mut made: Made = Made::default();
     for (t, at) in told(said) {
-        let n: usize = kids.len() + 1;
+        let n: usize = made.cards.len() + 1;
         let seen: String = format!("{SEEN}{n:02}");
-        let mut c: Card = blank(format!("{OURS}Hint_{n:02}"), Ck::Child, seen.clone());
-        if !watch(&mut c, t, src)? {
-            continue;
-        }
+        let active: String = format!("{ACTIVE}{n:02}_Exp");
+        let mut c: Card = blank(format!("{OURS}Hint_{n:02}"));
+        let Some(got) = watch(&mut c, t, src)? else { continue };
+        c.any.push(AnyOf { unset: vec![got], ..AnyOf::all(&active, &[&seen]) });
+        c.unlock = Some(active);
         let place: Option<&str> = match at.as_slice() {
             [one] => Some(area(&said[*one].0)?),
             _ => None,
         };
-        c.title = place.map_or_else(|| STONE.to_string(), title);
+        c.title = title(place);
         c.body = body(place, &Said::Item(t.clone()).text());
         c.heading = heading(t);
         for i in at {
-            stones.insert(u32::try_from(i).map_err(|_| E::Format("key log: too many gossip stones"))?, seen.clone());
+            made.stones.insert(u32::try_from(i).map_err(|_| E::Format("key log: too many gossip stones"))?, seen.clone());
         }
-        kids.push(c);
+        made.cards.push(c);
     }
-    if kids.is_empty() {
-        return Ok(Made::default());
-    }
-    let seen: Vec<String> = flags(&kids);
-    let any: Option<AnyOf> = (seen.len() > 1).then(|| AnyOf::new(ANY_SEEN, &seen.iter().map(String::as_str).collect::<Vec<&str>>()));
-    let unlock: String = any.as_ref().map_or_else(|| seen[0].clone(), |a| a.name.clone());
-    let got = kids.iter().filter_map(|c| c.done.as_ref()).flat_map(|r| r.wants.iter().cloned());
-    let head: Card = Card {
-        title: "Hints".to_string(),
-        body: "Whispers and rumors gathered across Hyrule.\nEach reveals a treasure waiting to be claimed.".to_string(),
-        heading: "Follow rumors heard across Hyrule".to_string(),
-        done: Rule::all(seen.iter().map(|f| (f.clone(), true)).chain(got)),
-        any: any.into_iter().collect(),
-        ..blank(HEADER.to_string(), Ck::Header, unlock)
-    };
-    Ok(Made { cards: std::iter::once(head).chain(kids).collect(), stones })
+    Ok(made)
 }
 
 fn add_quest_actor(f: &mut Flow) -> Res<()> {
@@ -402,7 +398,11 @@ pub mod tests {
     }
 
     fn wants(c: &Card) -> Vec<String> {
-        c.done.as_ref().unwrap().wants.iter().map(|w| w.0.clone()).collect()
+        let (active, rest): (&AnyOf, &[AnyOf]) = c.any.split_last().unwrap();
+        assert_eq!(c.unlock.as_ref(), Some(&active.name));
+        assert!(active.and && active.flags.len() == 1 && active.flags[0].starts_with(SEEN), "{active:?}");
+        let [got] = active.unset.as_slice() else { panic!("{active:?}") };
+        rest.iter().find(|a| a.and && a.name == *got).map_or_else(|| vec![got.clone()], |a| a.flags.clone())
     }
 
     #[test]
@@ -426,32 +426,26 @@ pub mod tests {
         let seen = |n: u32| -> String { format!("OOTRR_HintSeen_{n:02}") };
         assert_eq!(m.stones, BM::from([(1, seen(1)), (3, seen(1)), (4, seen(2))]));
         assert_eq!(flags(&m.cards), [seen(1), seen(2)]);
-        let [head, one, two] = m.cards.as_slice() else { panic!("{} cards", m.cards.len()) };
-        assert!(m.cards.iter().all(|c| c.quiet_done && is_hint(c) && c.lines.is_empty()));
-        assert_eq!((head.id.as_str(), head.kind, head.title.as_str(), head.unlock.as_deref()), (HEADER, Ck::Header, "Hints", Some("OOTRR_Hints_AnySeen_Exp")));
-        assert_eq!(head.body, "Whispers and rumors gathered across Hyrule.\nEach reveals a treasure waiting to be claimed.");
-        assert_eq!(head.heading, "Follow rumors heard across Hyrule");
-        assert_eq!(head.any, [AnyOf::new("OOTRR_Hints_AnySeen_Exp", &[&seen(1), &seen(2)])]);
-        assert_eq!(wants(head), [seen(1), seen(2), chest_flag(&d, CHESTS[0]), chest_flag(&d, CHESTS[2])]);
-        assert_eq!((one.id.as_str(), one.kind, one.title.as_str(), one.unlock.clone()), ("OOTRR_Hint_01", Ck::Child, "Gossip Stone", Some(seen(1))));
+        let [one, two] = m.cards.as_slice() else { panic!("{} cards", m.cards.len()) };
+        assert!(m.cards.iter().all(|c| c.kind == Ck::Single && c.done.is_none() && c.quiet_done && is_hint(c) && c.lines.is_empty()));
+        assert_eq!((one.id.as_str(), one.title.as_str(), one.unlock.as_deref()), ("OOTRR_Hint_01", "Hint: Gossip Stone", Some("OOTRR_HintActive_01_Exp")));
+        assert_eq!(one.any, [AnyOf { unset: vec![chest_flag(&d, CHESTS[0])], ..AnyOf::all("OOTRR_HintActive_01_Exp", &[&seen(1)]) }]);
         assert_eq!(one.body, "A Gossip Stone whispered:\n\"They say that a Progressive Hookshot lies in Kokiri\nForest.\"");
         assert_eq!(one.heading, "Find a Hookshot in Kokiri Forest");
-        assert_eq!(two.title, "Sacred Forest Meadow");
+        assert_eq!((two.id.as_str(), two.title.as_str()), ("OOTRR_Hint_02", "Hint: Sacred Meadow"));
         assert!(two.body.starts_with("A Gossip Stone in the Sacred Forest Meadow whispered:\n\"They say that "), "{}", two.body);
         assert_eq!((wants(one), wants(two)), (vec![chest_flag(&d, CHESTS[0])], vec![chest_flag(&d, CHESTS[2])]));
     }
 
     #[test]
-    fn feat_a_seed_with_no_hint_to_follow_has_no_card_and_one_hint_unlocks_the_header_itself() {
+    fn feat_a_seed_with_no_hint_to_follow_has_no_card_and_one_hint_has_one() {
         let (d, l): (Data, FlagList) = (Data::load().unwrap(), list());
         let src: Source = source(&d, &l, &[], &[]);
         let none: Made = cards(&on(vec![("GOSSIP_GORON_CITY_01", Said::Joke("Behind you."))]), &src).unwrap();
         assert!(none.cards.is_empty() && none.stones.is_empty());
         let one: Made = cards(&on(vec![("GOSSIP_GORON_CITY_01", hint(HintKind::Important, "Bow", "Kokiri Forest", &[CHESTS[0]]))]), &src).unwrap();
         check_all(&one.cards).unwrap();
-        assert_eq!(one.cards.len(), 2);
-        assert_eq!(one.cards[0].unlock.as_deref(), Some("OOTRR_HintSeen_01"));
-        assert!(one.cards[0].any.is_empty());
+        assert_eq!(one.cards.iter().map(|c| c.title.as_str()).collect::<Vec<&str>>(), ["Hint: Goron City"]);
         assert!(cards(&on(vec![("GOSSIP_NOWHERE_01", hint(HintKind::Important, "Bow", "Kokiri Forest", &[CHESTS[0]]))]), &src).is_err());
     }
 
@@ -462,8 +456,11 @@ pub mod tests {
         let souls = crate::enemy_souls::souls::all().chain(crate::boss_souls::all()).map(|b| b.item);
         let items: BS<&str> = names.chain(souls).collect();
         assert!(items.len() > 100);
-        for (_, a) in AREAS {
-            assert!(title(a).chars().count() <= TITLE_CHARS, "{a}");
+        let titles: BS<String> = AREAS.iter().map(|(_, a)| title(Some(a))).chain([title(None)]).collect();
+        assert_eq!(titles.len(), AREAS.len() + 1);
+        assert!(titles.iter().all(|t| t.starts_with("Hint: ") && t.chars().count() <= TITLE_CHARS), "{titles:?}");
+        for want in ["Death Mtn Crater", "Death Mtn Trail", "Desert Colossus", "Dodongo Cavern", "Gossip Stone", "Hyrule Market", "Kokiri Forest", "Sacred Meadow", "Zora's Domain", "Zora's Fountain"] {
+            assert!(titles.contains(&format!("Hint: {want}")), "{want}: {titles:?}");
         }
         for raw in items {
             for (place, _) in crate::hints::area::AREAS {
@@ -511,13 +508,13 @@ pub mod tests {
         let made = |src: &Source, raw: &str, locs: &[&str]| -> Option<Card> {
             let m: Made = cards(&on(vec![("GOSSIP_GORON_CITY_01", hint(HintKind::Important, raw, "Kokiri Forest", locs))]), src).unwrap();
             check_all(&m.cards).unwrap();
-            m.cards.into_iter().nth(1)
+            m.cards.into_iter().next()
         };
         let src: Source = source(&d, &l, &[("Progressive Hookshot", 2), ("Bottle", 3)], &[]);
         assert_eq!(wants(&made(&src, "Megaton Hammer", &CHESTS[..2]).unwrap()), [chest_flag(&d, CHESTS[0]), chest_flag(&d, CHESTS[1])]);
         assert!(src.exact(POT).unwrap().is_empty());
         assert_eq!(wants(&made(&src, "Megaton Hammer", &[POT]).unwrap()), ["IsGet.Item_Hammer"]);
-        assert_eq!(wants(&made(&src, "Megaton Hammer", &[CHESTS[0], POT]).unwrap()), [chest_flag(&d, CHESTS[0]), "IsGet.Item_Hammer".to_string()]);
+        assert_eq!(wants(&made(&src, "Megaton Hammer", &[CHESTS[0], POT]).unwrap()), ["IsGet.Item_Hammer".to_string(), chest_flag(&d, CHESTS[0])]);
         assert_eq!(wants(&made(&src, "Progressive Hookshot", &[POT]).unwrap()), ["IsGet.Item_Longshot"]);
         assert!(made(&src, "Bottle", &[POT]).is_none(), "holding one of three bottles does not show which one it is");
         assert!(made(&src, "Bottle", &[CHESTS[0]]).is_some());
@@ -536,11 +533,11 @@ pub mod tests {
             let Some((name, n)) = slots.iter().find(|(s, n)| (*n > 1) == many && src.exact(s).unwrap().len() == *n) else { panic!("no slot, many {many}") };
             let m: Made = cards(&on(vec![("GOSSIP_GORON_CITY_01", hint(HintKind::Important, "Bow", "Goron City", &[name]))]), &src).unwrap();
             check_all(&m.cards).unwrap();
-            let c: &Card = &m.cards[1];
+            let c: &Card = &m.cards[0];
             assert_eq!(c.least.len(), *n);
             assert!(c.least.iter().all(|a| a.n == 1 && a.int.starts_with(SOLD)));
             assert_eq!(wants(c), [if many { "OOTRR_Hint_01_Spot_0_Exp" } else { "OOTRR_Hint_01_Sold_0_0_Exp" }]);
-            assert_eq!(c.any.len(), usize::from(many));
+            assert_eq!(c.any.len(), 1 + usize::from(many));
         }
     }
 

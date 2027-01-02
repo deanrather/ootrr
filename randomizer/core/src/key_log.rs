@@ -608,10 +608,13 @@ fn progress(f: &mut Flow, c: &Card, ui: bool, end: u16) -> Res<u16> {
         let open: u16 = step_switch(f, &c.id, DONE, end, done)?;
         next = flag_switch(f, done_exp(&c.id), true, open, next)?;
     }
-    match &c.unlock {
-        Some(u) => flag_switch(f, u.clone(), tally::is_exp(u), next, end),
-        None => Ok(next),
+    let Some(u) = &c.unlock else { return Ok(next) };
+    let mut shut: u16 = end;
+    if c.done.is_none() {
+        let hide: u16 = ask(f, &c.id, READY, false, end)?;
+        shut = step_switch(f, &c.id, STEP, hide, end)?;
     }
+    flag_switch(f, u.clone(), tally::is_exp(u), next, shut)
 }
 
 fn ask(f: &mut Flow, id: &str, step: &str, ui: bool, next: u16) -> Res<u16> {
@@ -2461,7 +2464,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_reading_a_stone_shows_its_hint_and_its_own_chest_completes_it() {
+    fn feat_reading_a_stone_shows_its_hint_and_its_own_chest_hides_it() {
         use crate::flow_sim::{db::Db, load::Mem, run::{End, Fin, Mach, Opts, Sim}, state::{State, V}};
         use rumors::tests::{chest_flag, CHESTS};
         let Some(mut rf) = real() else { return };
@@ -2499,8 +2502,8 @@ mod tests {
             fins[0].m.st.clone()
         };
         let db: Db = Db::from_list(&y).unwrap();
-        let steps = |st: &State| -> [String; 3] {
-            [rumors::HEADER, "OOTRR_Hint_01", "OOTRR_Hint_02"].map(|id| {
+        let steps = |st: &State| -> [String; 2] {
+            ["OOTRR_Hint_01", "OOTRR_Hint_02"].map(|id| {
                 let now: Option<V> = db.get(st, hash_name(&flag(id)));
                 [READY, STEP, DONE].into_iter().find(|s| now == Some(V::E(hash_name(s)))).unwrap().to_string()
             })
@@ -2515,23 +2518,25 @@ mod tests {
         for at in 0..=crate::hints::STONES as u32 {
             let st: State = talk(&mut run, at, &State::new());
             assert_eq!(seen(&st), [DOUBLE.contains(&at), at == LONE], "stone {at}");
-            let want: [&str; 3] = match at {
-                0 | 5 => [STEP, STEP, READY],
-                9 => [STEP, READY, STEP],
-                _ => [READY; 3],
+            let want: [&str; 2] = match at {
+                0 | 5 => [STEP, READY],
+                9 => [READY, STEP],
+                _ => [READY; 2],
             };
             assert_eq!(steps(&st), want, "stone {at}");
         }
         for first in DOUBLE {
             let one: State = talk(&mut run, first, &State::new());
-            let taken: State = run(GET_FLOW, GET_CHECK, 0, &got(&one, 0));
-            assert_eq!(steps(&taken), [STEP, DONE, READY], "the other hint is still unread");
-            let both: State = got(&taken, 1);
             for (flow, entry) in [(GET_FLOW, GET_CHECK), (BOOT_FLOW, UPDATE)] {
-                assert_eq!(steps(&run(flow, entry, 0, &both)), [STEP, DONE, READY], "{entry}: a chest opened before its stone is read leaves the hint hidden");
+                assert_eq!(steps(&run(flow, entry, 0, &one)), [STEP, READY], "{entry}: a hint not found yet stays");
+                let taken: State = run(flow, entry, 0, &got(&one, 0));
+                assert_eq!(steps(&taken), [READY; 2], "{entry}: the found hint is gone");
+                assert_eq!(steps(&talk(&mut run, first, &taken)), [READY; 2], "a stone read again does not bring its hint back");
+                assert_eq!(steps(&talk(&mut run, LONE, &taken)), [READY, STEP], "read but not found");
+                let both: State = got(&taken, 1);
+                assert_eq!(steps(&run(flow, entry, 0, &both)), [READY; 2], "{entry}: a chest opened before its stone is read shows nothing");
+                assert_eq!(steps(&talk(&mut run, LONE, &both)), [READY; 2], "a chest opened first keeps its hint hidden at the stone");
             }
-            assert_eq!(steps(&talk(&mut run, LONE, &both)), [DONE; 3], "a chest opened first completes its hint at the stone");
-            assert_eq!(steps(&talk(&mut run, LONE, &taken)), [STEP, DONE, STEP], "read but not found");
         }
     }
 
@@ -2549,25 +2554,33 @@ mod tests {
     }
 
     #[test]
-    fn feat_hints_complete_without_a_pop_up_and_the_stone_update_moves_only_them() {
+    fn feat_hints_come_and_go_without_a_pop_up_and_the_stone_update_moves_only_them() {
         let Some(mut rf) = real() else { return };
         let d: Data = Data::load().unwrap();
         let log: Log = hinted(&mut rf, &d);
         let hints: Vec<Card> = log.cards.iter().filter(|c| rumors::is_hint(c)).cloned().collect();
-        assert_eq!(hints.len(), 3);
-        let all: BS<String> = &unlock_names(&log.cards) | &done_names(ruled(&log.cards).map(|(c, _)| c));
+        assert_eq!(hints.iter().map(|c| (c.id.as_str(), c.kind)).collect::<Vec<(&str, Ck)>>(), [("OOTRR_Hint_01", Ck::Single), ("OOTRR_Hint_02", Ck::Single)]);
+        assert!(!log.cards.iter().any(|c| c.id == "OOTRR_Hints"));
+        assert!(has_check(&hints));
+        assert!(log.cards.iter().all(|c| (c.unlock.is_some() && c.done.is_none()) == rumors::is_hint(c)), "only a hint goes away again");
         let (mut stone, mut boot, mut get): (Bf, Bf, Bf) = (stone_flow(&mut rf), game_flow(&mut rf, BOOT_FLOW), game_flow(&mut rf, GET_FLOW));
         rumors::patch(&mut stone, &log.cards, &log.stones).unwrap();
         add_update(&mut boot, &log.cards).unwrap();
         add_get_check(&mut get, &log.cards).unwrap();
-        let quiet: Vec<Ask> = hints.iter().map(|c| (c.id.clone(), DONE.to_string(), 1)).collect();
         assert!(!flow_of(&boot, BOOT_FLOW).entries.iter().any(|e| e.name == rumors::UPDATE));
-        assert_eq!(play(flow_of(&stone, rumors::STONE_FLOW), rumors::UPDATE, &all, &mut first_steps(&log.cards)).0, quiet);
-        let (asks, _): (Vec<Ask>, Vec<String>) = play(flow_of(&get, GET_FLOW), GET_CHECK, &all, &mut first_steps(&log.cards));
-        for (id, step, ui) in &asks {
-            assert_eq!(*ui, u32::from(step != DONE || hints.iter().any(|c| c.id == *id)), "{id} {step}");
+        let to = |step: &str| -> Vec<Ask> { hints.iter().map(|c| (c.id.clone(), step.to_string(), 1)).collect() };
+        let open: BS<String> = unlock_names(&log.cards);
+        let shut: BS<String> = &open - &unlock_names(&hints);
+        for (b, flow, entry) in [(&stone, rumors::STONE_FLOW, rumors::UPDATE), (&boot, BOOT_FLOW, UPDATE), (&get, GET_FLOW, GET_CHECK)] {
+            let f: &Flow = flow_of(b, flow);
+            let mut steps: BM<String, String> = first_steps(&log.cards);
+            let first: Vec<Ask> = play(f, entry, &open, &mut steps).0;
+            assert_eq!(first.iter().filter(|a| hints.iter().any(|c| c.id == a.0)).cloned().collect::<Vec<Ask>>(), to(STEP), "{entry}");
+            assert!(entry != rumors::UPDATE || first.len() == hints.len(), "{first:?}");
+            assert!(play(f, entry, &open, &mut steps).0.is_empty(), "{entry}: a shown hint asks nothing");
+            assert_eq!(play(f, entry, &shut, &mut steps).0, to(READY), "{entry}: each found hint goes quietly");
+            assert!(play(f, entry, &shut, &mut steps).0.is_empty(), "{entry}: a hidden hint asks nothing");
         }
-        assert!(quiet.iter().all(|q| asks.contains(q)));
     }
 
     #[test]
