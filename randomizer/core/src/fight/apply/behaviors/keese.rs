@@ -369,3 +369,55 @@ fn feat_keese_keep_engaged_and_normal_swarm_synergy() {
         }
     }
 }
+
+#[test]
+fn feat_invisible_keese_haunts_in_pairs_with_long_openings() {
+    let Some(mut rf) = romfs() else { return };
+    const TRUTH: &str = "Enemy_Keese_Truth";
+    let shipped: BM<String, Vec<Shape>> = shipped_shapes(&mut rf);
+    let (es, ap): (Vec<Entry>, Applied) = built(&mut rf, TRUTH, TRUTH);
+    let mut graphs: usize = 0;
+    for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+        let a: Ainb = Ainb::parse(&e.data).unwrap();
+        assert!(audit(&a).is_empty(), "{}: {:?}", e.name, audit(&a));
+        graphs += 1;
+    }
+    assert!(graphs > 20, "{graphs}");
+    let a: Ainb = action_root(&ap);
+    let orbit: &String = ap.own.iter().find(|p| p.contains("_PhantomCircle.action.circlemove")).unwrap();
+    for i in (graph(&es, "AI/Keese.action.root.ainb").els.len()..a.els.len()).filter(|&i| !a.el_name(i).is_empty() && a.el_name(i) != stem(orbit)) {
+        let known: &Vec<Shape> = shipped.get(a.el_name(i)).unwrap_or_else(|| panic!("{} is not a shipped node", a.el_name(i)));
+        assert!(known.contains(&shape(&a, i)), "{} {:?}", a.el_name(i), shape(&a, i));
+    }
+
+    let back: Vec<usize> = kids(&a, a.cmd_root("BasicAttack:HauntingReturn").unwrap());
+    assert_eq!((back.len(), back[2]), (4, back[0]));
+    assert!(dives(&a, back[0], true));
+    let retreat: Vec<usize> = under(&a, back[1]);
+    assert_eq!(a.prop_f32(only(&a, &retreat, FLY), "SpeedMps"), Some(7.0));
+    assert_eq!(a.prop_f32(only(&a, &retreat, COUNTER), "BaseFrameTime"), Some(110.0));
+    let circle: Vec<usize> = kids(&a, a.cmd_root("BasicAttack:PhantomCircle").unwrap());
+    assert_eq!(circle.len(), 3);
+    assert_eq!(a.prop_f32(only(&a, &under(&a, circle[0]), COUNTER), "BaseFrameTime"), Some(150.0));
+    assert!(dives(&a, circle[1], true));
+    for opening in [back[3], circle[2]] {
+        assert_eq!(a.prop_f32(only(&a, &under(&a, opening), COUNTER), "BaseFrameTime"), Some(60.0));
+    }
+
+    let brain: Ainb = graph(&ap.entries, ap.own.iter().find(|p| p.contains("brain.battle")).unwrap());
+    assert_eq!(f32_in(&brain, brain.find_els("SelectorRangeAntiChattering")[0], "Range"), 24.0);
+    let seq: Ainb = graph(&ap.entries, ap.own.iter().find(|p| p.contains("TurnMoveAndAttack")).unwrap());
+    let perm: usize = seq.find_els("SelectorGameBalanceAttackPermission")[0];
+    let lim: crate::ainb::Input = seq.input(0, seq.find_in(perm, 0, "AttackPermissionLimit").unwrap()).unwrap();
+    assert_eq!((lim.src, lim.val), (-1, 2i32.to_le_bytes().to_vec()));
+
+    let rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+    let recipes: [Recipe; 2] = [recipe("Enemy_Keese"), recipe(TRUTH)];
+    let (made, _): (pk::Made, Vec<Note>) = stage_many(&mut rf, &|_| None, &rst, &[&recipes[0], &recipes[1]]).unwrap();
+    for enemy in ["Enemy_Keese", TRUTH] {
+        assert!(made.outs.iter().any(|o| o.path == pk::pack_of(enemy)), "{enemy}");
+    }
+    for p in &ap.own {
+        assert!(made.sizes.iter().any(|(k, _)| k == p), "{p}");
+    }
+}

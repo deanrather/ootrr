@@ -5,6 +5,7 @@ use crate::json::{self as jn, Json as J};
 type R<T> = Result<T, Refusal>;
 
 const TOP: [&str; 8] = ["format", "enemy", "base", "changes", "layout", "enhanced", "multiplayer", "inherit_base_layers"];
+const MAX_MOVE_NAME: usize = 40;
 
 pub fn parse(text: &str) -> R<Recipe> {
     let v: J = jn::parse(text).map_err(|e| Refusal::new(Kind::Json, e.to_string()))?;
@@ -73,6 +74,17 @@ fn is_low_level_op(op: &str) -> bool {
     matches!(op, "add" | "link" | "set" | "feed" | "remove" | "data" | "blackboard" | "action_root")
 }
 
+fn named_behavior(edit: &J, i: usize) -> R<Change> {
+    let (J::Obj(m), Some(name)) = (edit, edit.get("name")) else {
+        return change(edit, i);
+    };
+    let shown: String = text_of(name, "name", Some(i))?;
+    if shown.trim() != shown || shown.chars().count() > MAX_MOVE_NAME || shown.chars().any(char::is_control) {
+        return Err(tag(Refusal::new(Kind::Shape, format!("name {shown:?}: one line of up to {MAX_MOVE_NAME} letters, no space at either end")), Some(i)));
+    }
+    change(&J::Obj(m.iter().filter(|(k, _)| k != "name").cloned().collect()), i)
+}
+
 fn validate_layer(enemy: &str, layer: &str, list: &[J], changes: &[Change], allow_external: bool) -> R<()> {
     let mut ids: Vec<&str> = Vec::new();
     for (i, edit) in list.iter().enumerate() {
@@ -96,7 +108,7 @@ fn validate_layer(enemy: &str, layer: &str, list: &[J], changes: &[Change], allo
                 if existing.is_some() {
                     return Err(fail("already in Normal, use an override"));
                 }
-                let _: Change = change(edit, i)?;
+                let _: Change = named_behavior(edit, i)?;
             }
             "disable" => {
                 fields(edit, &["op", "id", "card"], Some(i))?;
@@ -162,7 +174,7 @@ fn apply_layer(enemy: &str, layer: &str, list: &[J], out: &mut Vec<Change>, paus
             if target.is_some() {
                 return Err(fail("already in Normal, use an override"));
             }
-            let c: Change = change(edit, i)?;
+            let c: Change = named_behavior(edit, i)?;
             if !paused.contains(&id) {
                 out.push(c);
             }

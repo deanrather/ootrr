@@ -988,6 +988,27 @@ mod tests {
     }
 
     #[test]
+    fn feat_an_enhanced_move_can_carry_a_shown_name() {
+        let text = |name: &str| -> String {
+            format!(
+                concat!(
+                    r#"{{"format": 2, "enemy": "Enemy_IronKnuckle_White", "base": "Enemy_IronKnuckle_White", "changes": [],"#,
+                    r#""enhanced": [{{"op": "behavior", "id": "indoor", {}"card": "ignore_indoor_check", "values": {{"enabled": true}}}}]}}"#
+                ),
+                name
+            )
+        };
+        let plain: Recipe = parse(&text("")).unwrap();
+        let named: Recipe = parse(&text(r#""name": "Indoor Chase","#)).unwrap();
+        assert_eq!(parse(&write(&named)).unwrap(), named);
+        assert_eq!(named.effective(&[]).unwrap().changes, plain.effective(&[]).unwrap().changes);
+        let long: String = format!(r#""name": "{}","#, "a".repeat(41));
+        for bad in [r#""name": "","#, r#""name": 3,"#, r#""name": " Chase","#, r#""name": "Two\nlines","#, long.as_str()] {
+            assert_eq!(parse(&text(bad)).unwrap_err().kind, Kind::Shape, "{bad}");
+        }
+    }
+
+    #[test]
     fn feat_low_level_ops_are_accepted_in_enhanced_and_multiplayer_layers() {
         let n: String = node_json("Simultaneous", G1);
         let text: String = format!(

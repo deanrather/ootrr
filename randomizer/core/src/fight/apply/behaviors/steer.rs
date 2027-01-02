@@ -104,6 +104,28 @@ pub(super) fn face_target(a: &mut Ainb, seed: &str) -> Res<usize> {
     Ok(set)
 }
 
+pub(super) fn face_along_surface(a: &mut Ainb, seed: &str) -> Res<usize> {
+    let target: usize = live_target(a, &format!("{seed} target"))?;
+    let up: usize = a.add_node(&Spec::query("QueryPhysicsCctGetMoveUpDir", &format!("{seed} surface up")).spare(VEC3, "MoveUpDir"))?;
+    let turn: usize = a.add_node(
+        &Spec::query("QueryPhysicsCctCalcDirAxisRotateToTarget", &format!("{seed} turn"))
+            .idle(2, "ReachingThreshold", f32_le(0.0875))
+            .constant(2, "RotateAngularSpeed", f32_le(FACE_RATE))
+            .constant(2, "RotateBaseLerpRate", f32_le(0.25))
+            .idle(VEC3, "RotateAxis", vec![0; 12])
+            .idle(VEC3, "TargetPos", vec![0; 12])
+            .spare(1, "ReachedToTarget")
+            .spare(VEC3, "RotateDirToTarget"),
+    )?;
+    a.feed(turn, VEC3, "RotateAxis", up, "MoveUpDir")?;
+    a.feed(turn, VEC3, "TargetPos", target, "LastUpdatedAttackPos")?;
+    let set: usize = a.add_node(
+        &Spec::node("ExecutePhysicsSetForwardDir", &format!("{seed} face")).prop(1, "IsDirZeroWhenLeave", hook::flag(false)).idle(VEC3, "Vector", vec![0; 12]),
+    )?;
+    a.feed(set, VEC3, "Vector", turn, "RotateDirToTarget")?;
+    Ok(set)
+}
+
 pub(super) fn bone_matrix(a: &mut Ainb, seed: &str, name: Vec<u8>) -> Res<usize> {
     a.add_node(
         &query("QueryModelGetBoneMatrix34f", seed)

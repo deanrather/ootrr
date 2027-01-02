@@ -1,0 +1,68 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Skullwalltula",
+  "base": "Enemy_Skullwalltula",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "coiled_bluff",
+      "name": "Coiled Bluff",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "CoiledBluff",
+        "mode": "slow",
+        "at": 4,
+        "hold": 42,
+        "hold_long": 66,
+        "slow_rate": 0.1,
+        "chance": 30,
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "rebound_rush",
+      "name": "Rebound Rush",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "steps": ["BasicAttack", "BasicAttack"],
+        "variation": "ReboundRush",
+        "gap": 24,
+        "gap_as": "Threat",
+        "recovery": 60,
+        "recover_as": "Wait",
+        "chance": 25,
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "venom_spit",
+      "name": "Venom Spit",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "VenomSpit",
+        "chance": 50,
+        "donor_actor": "Enemy_SkullKid",
+        "donor_projectile": "SkullKid_Bullet",
+        "slot": "SkullKidBullet",
+        "bone": "Spine_1",
+        "charge": 84,
+        "charge_as": "Threat",
+        "charge_fx": "ポイントライト",
+        "charge_fx_pulse": 28,
+        "face_on_surface": true,
+        "speed": 9.0,
+        "recovery": 60,
+        "recover_as": "Wait",
+        "damage": 2,
+        "min_distance": 2.0,
+        "in_action_root": true
+      }
+    }
+  ]
+}

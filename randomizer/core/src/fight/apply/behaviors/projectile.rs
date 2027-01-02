@@ -5,7 +5,7 @@ use super::combat::{attach_shooter_pack, derived_projectile_name, Conversion, CO
 use super::feints::{build_play, build_playing, counter, dispatch_in_root, patch_dispatch, run_of, timed, IDLE, ON_FINISH, UNTIL};
 use super::poe::add_modc;
 use super::spin::{const_spin, valid_ascii_cmd};
-use super::steer::{aim_bone, bone_matrix, f32_le, face_target, hold_bone, live_target, s32_le, toward, MAT33, MAT34, U32_PTR, VEC3};
+use super::steer::{aim_bone, bone_matrix, f32_le, face_along_surface, face_target, hold_bone, live_target, s32_le, toward, MAT33, MAT34, U32_PTR, VEC3};
 use super::*;
 use crate::ainb::graft::{add_command, valid_command_name};
 use crate::difficulty::elink::{self, Link};
@@ -76,6 +76,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "reset_form_on_shoot", title: "Reset form on shoot", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Call OneShotBSAResetForm right after shooting (for example to extinguish Fire Keese when it tosses its flame)." },
         ParamDef { key: "survive_water", title: "Survive water", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Keep the projectile flying straight when it touches water, even if the donor's own dies there (for example PoeHyrule_Bullet_FireBall)." },
         ParamDef { key: "min_distance", title: "Minimum trigger distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "0 for any range, or 0.5 to 30.0 metres so the enemy only shoots when the target is farther away than this distance." },
+        ParamDef { key: "face_on_surface", title: "Turn along its surface", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Turn around the up direction of the wall or floor the enemy clings to, for an enemy that lives on walls. Cannot be combined with hop_step, face_bone or spin_revolutions." },
     ],
     heap_extra: 0x28000,
 };
@@ -94,6 +95,7 @@ struct Shot<'a> {
     charge_fx_pulse: i32,
     face_frames: i32,
     face_bone: &'a str,
+    face_on_surface: bool,
     speed: f32,
     follow: i32,
     recovery: i32,
@@ -226,7 +228,7 @@ fn sleep_unfired(a: &mut Ainb, seed: &str) -> Res<usize> {
 }
 
 fn face_during(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<usize> {
-    let face: usize = face_target(a, seed)?;
+    let face: usize = if shot.face_on_surface { face_along_surface(a, seed)? } else { face_target(a, seed)? };
     if shot.face_frames <= 0 || shot.face_frames >= shot.charge {
         return Ok(face);
     }
@@ -604,6 +606,10 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     } else if !spin_as.is_empty() || !spin_end_as.is_empty() || (spin_as_rate - 1.0).abs() > 1e-4 {
         return Err(refuse("spin_as, spin_end_as and spin_as_rate need spin_revolutions".into()).into());
     }
+    let face_on_surface: bool = param_bool(&CARD, values, "face_on_surface", at)?;
+    if face_on_surface && (!hop_step.is_empty() || !face_bone.is_empty() || spin_revolutions > 0.0) {
+        return Err(refuse("face_on_surface cannot be combined with hop_step, face_bone or spin_revolutions".into()).into());
+    }
     let end_command: &str = if spin_end_as.is_empty() { &spin_as } else { &spin_end_as };
     let mut tune: Vec<(&str, f32)> = Vec::new();
     for s in &hop_tune {
@@ -682,7 +688,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
         None => None,
     };
     let spin: Option<Spin> = (spin_revolutions > 0.0).then_some(Spin { revolutions: spin_revolutions, command: &spin_as, end_command, partial: &spin_partial, rate: spin_as_rate });
-    let shot: Shot = Shot { slot: &slot, bone: &bone, muzzle_y, muzzle_z, lead, charge, charge_as: &charge_as, charge_pulses, charge_as_seq: &charge_as_seq, charge_fx: &charge_fx, charge_fx_pulse, face_frames, face_bone: &face_bone, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, reset_form, hop, spin };
+    let shot: Shot = Shot { slot: &slot, bone: &bone, muzzle_y, muzzle_z, lead, charge, charge_as: &charge_as, charge_pulses, charge_as_seq: &charge_as_seq, charge_fx: &charge_fx, charge_fx_pulse, face_frames, face_bone: &face_bone, face_on_surface, speed, follow, recovery, recover_as: &recover_as, split_recover: !recover_verb.is_empty(), aim_from_actor, reset_form, hop, spin };
     let state: usize = build(a, &seed, &shot)?;
     add_command(a, &command, state, &format!("{seed} cmd"))?;
     let cool_info: Option<(i32, String)> = if !recover_verb.is_empty() {

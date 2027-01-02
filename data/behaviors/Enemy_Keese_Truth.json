@@ -17,5 +17,83 @@
         "custom_sight_group": "SpecialWait"
       }
     }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "haunting_return",
+      "name": "Haunting Return",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "HauntingReturn",
+        "chance": 35,
+        "steps": ["BasicAttack", "Walk:AfterAttack", "BasicAttack"],
+        "retreat_step": "Walk:AfterAttack",
+        "retreat_speed": 7.0,
+        "retreat_distance": 9.0,
+        "retreat_frames": 110,
+        "track": true,
+        "gap": 0,
+        "recovery": 60,
+        "recover_as": "Walk"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "phantom_circle",
+      "name": "Phantom Circle",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "PhantomCircle",
+        "chance": 45,
+        "steps": ["CircleMove:AfterAttack", "BasicAttack"],
+        "orbit_step": "CircleMove:AfterAttack",
+        "orbit_speed": 5.0,
+        "orbit_frames": 150,
+        "orbit_as": "Glide",
+        "gap": 0,
+        "recovery": 60,
+        "recover_as": "Walk"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "restless_haunt",
+      "name": "Restless Haunt",
+      "card": "keep_engaged",
+      "values": {
+        "keep_battle_distance": 30.0,
+        "return_to_home_distance": 24.0,
+        "battle_range": 24.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "haunting_pair",
+      "name": "Haunting Pair",
+      "card": "swarm_attack",
+      "values": {
+        "attack_permission_limit": 2,
+        "attack_interval_ratio": 0.6,
+        "after_attack_wander_frames": 90.0,
+        "default_wander_frames": 45.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "ghost_flame",
+      "name": "Ghost Flame",
+      "card": "attack_ward",
+      "values": {
+        "command": "BasicAttack",
+        "chance": 50,
+        "player_only": true,
+        "look": "white_flame",
+        "scale": 1.0,
+        "break_sound": "AttackFail_Voice"
+      }
+    }
   ]
 }

@@ -9132,7 +9132,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "already a vanilla Lens-of-Truth variant",
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "roams too far"
   },
@@ -14761,7 +14761,7 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true,
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Skullwalltula_Dictionary": {
     "name": "Skullwalltula",

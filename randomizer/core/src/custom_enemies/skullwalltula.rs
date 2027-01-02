@@ -265,4 +265,86 @@ mod tests {
         let bad_recipe: Recipe = parse(&bad_json).unwrap();
         assert!(fa::stage(&mut rf, &|_| None, &rst, &bad_recipe).is_err(), "non-positive crawl_speed must be refused");
     }
+
+    const WALL_RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_Skullwalltula.json");
+
+    fn frames_under(a: &Ainb, top: usize) -> Vec<f32> {
+        let mut seen: Vec<usize> = vec![top];
+        let mut at: usize = 0;
+        while at < seen.len() {
+            for p in a.params[seen[at]].group(2) {
+                if !seen.contains(&(p.a as usize)) {
+                    seen.push(p.a as usize);
+                }
+            }
+            at += 1;
+        }
+        seen.into_iter().filter(|&i| a.el_name(i) == "ExecuteGenericCounter").filter_map(|i| a.prop_f32(i, "BaseFrameTime")).collect()
+    }
+
+    #[test]
+    fn feat_skullwalltula_enhanced_moves_stay_on_the_wall() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let shipped: Recipe = parse(WALL_RECIPE).unwrap();
+        assert!(Layers::enhanced(false).resolve(&shipped).unwrap().changes.is_empty());
+        let r: Recipe = Layers::enhanced(true).resolve(&shipped).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(BASE)).unwrap()).unwrap();
+        let ap: fa::Applied = fa::apply(&es, &r, &mut rf).unwrap();
+        let mut graphs: usize = 0;
+        for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&a).is_empty(), "{}: {:?}", e.name, audit(&a));
+            graphs += 1;
+        }
+        assert!(graphs >= 10, "{graphs}");
+        for part in ["Phive/", "GameParameter/SkullwalltulaParam/", "Component/PerceptionReceiverParam/", "AI/SkullwalltulaBasicAttack", "AI/Enemy_Skullwalltula_LandBattle"] {
+            let before: Vec<&Entry> = es.iter().filter(|e| e.name.starts_with(part)).collect();
+            assert!(!before.is_empty(), "{part}");
+            for e in before {
+                assert_eq!(ap.entries.iter().find(|x| x.name == e.name).map(|x| &x.data), Some(&e.data), "{}", e.name);
+            }
+        }
+
+        let path: &String = ap.own.iter().find(|p| p.ends_with(".action.root.ainb")).unwrap();
+        let a: Ainb = Ainb::parse(&ap.entries.iter().find(|e| &e.name == path).unwrap().data).unwrap();
+        let cmd = |v: &str| -> usize { a.cmd_root(&format!("BasicAttack:{v}")).unwrap_or_else(|| panic!("no {v}")) };
+        for (variation, want) in [("CoiledBluffShort", 42.0), ("CoiledBluffLong", 66.0), ("ReboundRush", 24.0), ("VenomSpit", 84.0), ("VenomSpit", 28.0)] {
+            let have: Vec<f32> = frames_under(&a, cmd(variation));
+            assert!(have.contains(&want), "{variation}: {have:?}");
+        }
+        for variation in ["ReboundRush", "VenomSpit"] {
+            assert!(frames_under(&a, cmd(variation)).contains(&60.0), "{variation} leaves no opening");
+        }
+        assert!(a.find_els("QueryApproachDesiredRotation").is_empty(), "a flat turn would pull the spider off its wall");
+        let turn: usize = a.find_els("QueryPhysicsCctCalcDirAxisRotateToTarget")[0];
+        let axis: crate::ainb::Input = a.input(4, a.find_in(turn, 4, "RotateAxis").unwrap()).unwrap();
+        assert_eq!(a.el_name(usize::try_from(axis.src).unwrap()), "QueryPhysicsCctGetMoveUpDir");
+
+        let vanilla: Ainb = Ainb::parse(&es.iter().find(|e| e.name == "AI/SkullwalltulaBasicAttack.module.ainb").unwrap().data).unwrap();
+        for class in ["QueryPhysicsCctCalcDirAxisRotateToTarget", "QueryPhysicsCctGetMoveUpDir"] {
+            let shape = |g: &Ainb| -> Vec<(usize, String)> {
+                let i: usize = g.find_els(class)[0];
+                (0..6).flat_map(|k| g.input_ids(i, k).into_iter().filter_map(move |x| g.input(k, x).map(|v| (k, g.s(v.name).to_string())))).collect()
+            };
+            assert_eq!(shape(&a), shape(&vanilla), "{class}");
+        }
+
+        let asb: Vec<u8> = rf.read_zs(&format!("AS/{BASE}.root.asb.zs")).unwrap();
+        for clip in ["Threat", "Wait"] {
+            assert!(crate::fight::cards::has_clip(&asb, clip), "{clip}");
+        }
+        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let (made, _): (Made, Vec<fa::Note>) = fa::stage(&mut rf, &|_| None, &rst, &r).unwrap();
+        for p in &ap.own {
+            assert!(made.sizes.iter().any(|(k, _)| k == p), "{p}");
+        }
+    }
+
+    #[test]
+    fn feat_skullfloortulla_keeps_its_own_moves_and_not_the_wall_ones() {
+        let r: Recipe = parse(RECIPE).unwrap();
+        assert_eq!(Layers::enhanced(true).resolve(&r).unwrap(), r.resolve_layers(None, true, false, &[]).unwrap());
+    }
 }

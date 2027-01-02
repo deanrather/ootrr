@@ -2,6 +2,7 @@
   "format": 2,
   "enemy": "Enemy_C_Skullfloortulla",
   "base": "Enemy_Skullwalltula",
+  "inherit_base_layers": false,
   "changes": [
     {
       "op": "behavior",
