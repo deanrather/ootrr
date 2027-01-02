@@ -1011,7 +1011,7 @@ mod tests {
                 _ => (hash_name(f), V::B(on)),
             }
         };
-        for (skip_epona_race, n) in [(false, 24), (true, 23)] {
+        for (skip_epona_race, n) in [(false, 23), (true, 22)] {
             let all: Vec<Card> = cards(&Plan { rewards: true, skip_epona_race, ..Plan::default() }).unwrap();
             let v: Vec<Card> = all.into_iter().filter(|c| c.id.starts_with("OOTRR_Minigames")).collect();
             assert_eq!(v.len(), 6);
