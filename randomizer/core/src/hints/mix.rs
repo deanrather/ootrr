@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
-use super::{area_in, candidates, item_text, sentence, Hint, LABEL, MINOR, SKIP};
+use super::{area_in, put, sentence, sourced, HintKind as HK, Told, LABEL, MINOR, SKIP};
 use crate::error::Res;
 use crate::rng::Rng;
 use crate::settings::seed::SeedFile;
@@ -52,7 +52,7 @@ pub const NOT_JUNK: [&str; 4] = ["Nothing", "Fairy Drop", "Sold Out", "Business 
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Said {
-    Item(Hint),
+    Item(Told),
     Hero(String),
     Fool(String),
     Joke(&'static str),
@@ -65,6 +65,13 @@ impl Said {
             Said::Hero(p) => format!("They say that {p} is on the way of the hero."),
             Said::Fool(p) => format!("They say that clearing {p} is a foolish choice."),
             Said::Joke(t) => t.to_string(),
+        }
+    }
+
+    pub fn same(&self, s: &Said) -> bool {
+        match (self, s) {
+            (Said::Item(a), Said::Item(b)) => a.same_text(b),
+            _ => self == s,
         }
     }
 }
@@ -206,9 +213,8 @@ pub fn sort_areas(d: &Data, seed: &SeedFile, w: &World, place: &Placement, requi
 }
 
 /// Where the junk items lie.
-pub fn junk(d: &Data, seed: &SeedFile) -> Vec<Hint> {
-    let mut seen: BS<(String, String)> = BS::new();
-    let mut out: Vec<Hint> = Vec::new();
+pub fn junk(d: &Data, seed: &SeedFile) -> Vec<Told> {
+    let mut out: Vec<Told> = Vec::new();
     for (loc, item) in &seed.placements {
         if seed.cold.contains_key(loc) || crate::enemy_insanity::check::is_check(loc) {
             continue;
@@ -222,19 +228,16 @@ pub fn junk(d: &Data, seed: &SeedFile) -> Vec<Hint> {
         let Some(place) = area_in(d, seed, loc) else {
             continue;
         };
-        let h: Hint = Hint { item: item_text(item), place };
-        if seen.insert((h.item.clone(), h.place.clone())) {
-            out.push(h);
-        }
+        put(&mut out, Told::new(HK::Junk, item, place, Some(loc)), Told::same_text);
     }
     out
 }
 
 /// Shuffled, with one hint per item first, so the stones name many different items.
-pub fn varied(mut v: Vec<Hint>, rng: &mut Rng) -> Vec<Hint> {
+pub fn varied(mut v: Vec<Told>, rng: &mut Rng) -> Vec<Told> {
     rng.shuffle(&mut v);
     let mut seen: BS<String> = BS::new();
-    let (first, rest): (Vec<Hint>, Vec<Hint>) = v.into_iter().partition(|h| seen.insert(h.item.clone()));
+    let (first, rest): (Vec<Told>, Vec<Told>) = v.into_iter().partition(|h| seen.insert(h.item.clone()));
     first.into_iter().chain(rest).collect()
 }
 
@@ -254,11 +257,11 @@ impl Plan {
 }
 
 /// The hints for `slots` stones, in a shuffled order.
-pub fn mix(slots: usize, rng: &mut Rng, areas: Areas, items: Vec<Hint>, junk: Vec<Hint>) -> Vec<Said> {
+pub fn mix(slots: usize, rng: &mut Rng, areas: Areas, items: Vec<Told>, junk: Vec<Told>) -> Vec<Said> {
     mix_with(slots, rng, areas, items, Vec::new(), junk)
 }
 
-pub fn mix_with(slots: usize, rng: &mut Rng, areas: Areas, items: Vec<Hint>, souls: Vec<Hint>, junk: Vec<Hint>) -> Vec<Said> {
+pub fn mix_with(slots: usize, rng: &mut Rng, areas: Areas, items: Vec<Told>, souls: Vec<Told>, junk: Vec<Told>) -> Vec<Said> {
     if slots == 0 {
         return Vec::new();
     }
@@ -270,7 +273,7 @@ pub fn mix_with(slots: usize, rng: &mut Rng, areas: Areas, items: Vec<Hint>, sou
     let mut hero = hero.into_iter().map(Said::Hero);
     let mut fool = fool.into_iter().map(Said::Fool);
     let mut items = items.into_iter().map(Said::Item);
-    let mut souls: std::iter::Map<std::vec::IntoIter<Hint>, fn(Hint) -> Said> = souls.into_iter().map(Said::Item as fn(Hint) -> Said);
+    let mut souls: std::iter::Map<std::vec::IntoIter<Told>, fn(Told) -> Said> = souls.into_iter().map(Said::Item as fn(Told) -> Said);
     let mut junk = junk.into_iter().map(Said::Item);
     let mut jokes = jokes.into_iter().map(Said::Joke);
     let mut p: Plan = Plan { rows: Vec::new(), room: slots };
@@ -329,7 +332,7 @@ pub fn mix_with(slots: usize, rng: &mut Rng, areas: Areas, items: Vec<Hint>, sou
     out
 }
 
-fn soul_candidates(d: &Data, seed: &SeedFile) -> Res<(Vec<Hint>, Vec<Hint>)> {
+fn soul_candidates(d: &Data, seed: &SeedFile) -> Res<(Vec<Told>, Vec<Told>)> {
     let seed: &SeedFile = &crate::key_rings::whole(seed);
     let req: BS<String> = if crate::slice::data::away().items.is_empty() {
         let (w, place): (World, Placement) = crate::slice::starts::rebuild(d, seed)?;
@@ -344,9 +347,7 @@ fn soul_candidates(d: &Data, seed: &SeedFile) -> Res<(Vec<Hint>, Vec<Hint>)> {
             })
             .unwrap_or_default()
     };
-    let mut seen: BS<(String, String)> = BS::new();
-    let mut need: Vec<Hint> = Vec::new();
-    let mut rest: Vec<Hint> = Vec::new();
+    let mut all: Vec<Told> = Vec::new();
     for (loc, item) in &seed.placements {
         if !crate::enemy_souls::is_item(item) {
             continue;
@@ -354,26 +355,18 @@ fn soul_candidates(d: &Data, seed: &SeedFile) -> Res<(Vec<Hint>, Vec<Hint>)> {
         let Some(place) = area_in(d, seed, loc) else {
             continue;
         };
-        if seen.insert((item.clone(), place.clone())) {
-            let h: Hint = Hint { item: item_text(item), place };
-            if req.contains(loc) {
-                need.push(h);
-            } else {
-                rest.push(h);
-            }
-        }
+        put(&mut all, Told::wanted(item, place, Some(loc)), Told::same_item);
     }
     for (item, place) in crate::slice::data::away().items {
-        if crate::enemy_souls::is_item(&item) && seen.insert((item.clone(), place.clone())) {
-            rest.push(Hint { item: item_text(&item), place });
+        if crate::enemy_souls::is_item(&item) {
+            put(&mut all, Told::wanted(&item, place, None), Told::same_item);
         }
     }
-    Ok((need, rest))
+    Ok(all.into_iter().partition(|t| t.locations.first().is_some_and(|l| req.contains(l))))
 }
 
-fn regular_candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
-    let mut seen: BS<(String, String)> = BS::new();
-    let mut out: Vec<Hint> = Vec::new();
+fn regular_candidates(d: &Data, seed: &SeedFile) -> Vec<Told> {
+    let mut out: Vec<Told> = Vec::new();
     let told = |item: &str| {
         !crate::enemy_souls::is_item(item) && d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item))
     };
@@ -384,13 +377,11 @@ fn regular_candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
         let Some(place) = area_in(d, seed, loc) else {
             continue;
         };
-        if seen.insert((item.clone(), place.clone())) {
-            out.push(Hint { item: item_text(item), place });
-        }
+        put(&mut out, Told::wanted(item, place, Some(loc)), Told::same_item);
     }
     for (item, place) in crate::slice::data::away().items {
-        if told(&item) && seen.insert((item.clone(), place.clone())) {
-            out.push(Hint { item: item_text(&item), place });
+        if told(&item) {
+            put(&mut out, Told::wanted(&item, place, None), Told::same_item);
         }
     }
     out
@@ -404,14 +395,14 @@ pub fn pick(d: &Data, seed: &SeedFile, slots: usize) -> Res<Vec<Said>> {
     let has_souls: bool = seed.placements.values().any(|i| crate::enemy_souls::is_item(i))
         || crate::slice::data::away().items.iter().any(|(i, _)| crate::enemy_souls::is_item(i));
     if !has_souls {
-        let items: Vec<Hint> = varied(candidates(d, seed), &mut rng);
-        let junk: Vec<Hint> = varied(junk(d, seed), &mut rng);
+        let items: Vec<Told> = varied(sourced(d, seed), &mut rng);
+        let junk: Vec<Told> = varied(junk(d, seed), &mut rng);
         return Ok(mix(slots, &mut rng, areas(d, seed), items, junk));
     }
-    let items: Vec<Hint> = varied(regular_candidates(d, seed), &mut rng);
-    let (need, rest): (Vec<Hint>, Vec<Hint>) = soul_candidates(d, seed)?;
-    let souls: Vec<Hint> = varied(need, &mut rng).into_iter().chain(varied(rest, &mut rng)).collect();
-    let junk: Vec<Hint> = varied(junk(d, seed), &mut rng);
+    let items: Vec<Told> = varied(regular_candidates(d, seed), &mut rng);
+    let (need, rest): (Vec<Told>, Vec<Told>) = soul_candidates(d, seed)?;
+    let souls: Vec<Told> = varied(need, &mut rng).into_iter().chain(varied(rest, &mut rng)).collect();
+    let junk: Vec<Told> = varied(junk(d, seed), &mut rng);
     Ok(mix_with(slots, &mut rng, areas(d, seed), items, souls, junk))
 }
 
@@ -429,13 +420,13 @@ pub fn spread(labels: &[String], hints: &[Said]) -> Vec<Said> {
     }
     let mut hs: Vec<Said> = hints.iter().cycle().take(labels.len()).cloned().collect();
     let n: usize = hs.len();
-    let clash = |hs: &[Said], i: usize| (0..n).any(|k| k != i && hs[k] == hs[i] && stone_area(&labels[k]) == stone_area(&labels[i]));
+    let clash = |hs: &[Said], i: usize| (0..n).any(|k| k != i && hs[k].same(&hs[i]) && stone_area(&labels[k]) == stone_area(&labels[i]));
     for i in 0..n {
         if !clash(&hs, i) {
             continue;
         }
         for j in 0..n {
-            if hs[j] == hs[i] {
+            if hs[j].same(&hs[i]) {
                 continue;
             }
             hs.swap(i, j);
@@ -451,23 +442,23 @@ pub fn spread(labels: &[String], hints: &[Said]) -> Vec<Said> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hints::{area_of, markup};
+    use crate::hints::{area_of, candidates, item_text, markup, Hint};
 
-    fn hint(item: &str, place: &str) -> Hint {
-        Hint { item: item.to_string(), place: place.to_string() }
+    fn hint(item: &str, place: &str) -> Told {
+        Told { hint: Hint { item: item.to_string(), place: place.to_string() }, kind: HK::Important, raw: item.to_string(), locations: Vec::new() }
     }
 
     fn most(v: &[Said]) -> usize {
         v.iter().map(|s| v.iter().filter(|x| *x == s).count()).max().unwrap_or(0)
     }
 
-    fn plenty() -> (Areas, Vec<Hint>, Vec<Hint>) {
+    fn plenty() -> (Areas, Vec<Told>, Vec<Told>) {
         let areas: Areas = Areas {
             hero: (0..8).map(|n| format!("Hero {n}")).collect(),
             fool: (0..8).map(|n| format!("Fool {n}")).collect(),
         };
-        let items: Vec<Hint> = (0..30).map(|n| hint(&format!("the Item {n}"), "Kokiri Forest")).collect();
-        let junk: Vec<Hint> = (0..30).map(|n| hint(&format!("the Junk {n}"), "Lake Hylia")).collect();
+        let items: Vec<Told> = (0..30).map(|n| hint(&format!("the Item {n}"), "Kokiri Forest")).collect();
+        let junk: Vec<Told> = (0..30).map(|n| hint(&format!("the Junk {n}"), "Lake Hylia")).collect();
         (areas, items, junk)
     }
 
@@ -540,6 +531,74 @@ mod tests {
         }
         assert_eq!(stone_area("GOSSIP_KOKIRI_FOREST_01"), "KOKIRI_FOREST");
         assert_eq!(hs.iter().filter(|s| **s == x).count(), 2);
+    }
+
+    fn spots(t: &Told) -> Vec<&str> {
+        t.locations.iter().map(String::as_str).collect()
+    }
+
+    #[test]
+    fn feat_a_hint_keeps_its_kind_its_raw_item_and_every_location_it_covers() {
+        let d: Data = Data::load().unwrap();
+        let soul: &str = crate::enemy_souls::souls::all().next().unwrap().item;
+        let boss: &str = "Queen Gohma Soul";
+        let (a, b, c): (&str, &str, &str) = ("KF Midos Bottom Left Chest", "KF Midos Top Left Chest", "KF Midos Top Right Chest");
+        let of = |put: &[(&str, &str)]| -> SeedFile {
+            let put: BM<String, String> = put.iter().map(|(l, i)| (l.to_string(), i.to_string())).collect();
+            SeedFile::new("told", &crate::settings::Settings::default(), &d.scan.game, put).unwrap()
+        };
+        let two: SeedFile = of(&[(a, "Progressive Hookshot"), (b, "Progressive Hookshot"), (c, boss)]);
+        for v in [sourced(&d, &two), regular_candidates(&d, &two)] {
+            let hook: &Told = v.iter().find(|t| t.raw == "Progressive Hookshot").unwrap();
+            assert_eq!((hook.kind, hook.item.as_str(), hook.place.as_str()), (HK::Important, "a Progressive Hookshot", "Kokiri Forest"));
+            assert_eq!(spots(hook), [a, b]);
+            let gohma: &Told = v.iter().find(|t| t.raw == boss).unwrap();
+            assert_eq!((gohma.kind, spots(gohma)), (HK::Soul, vec![c]));
+            assert_eq!(v.len(), 2);
+        }
+        let cheap: Vec<Told> = junk(&d, &of(&[(a, "Rupees (20)"), (b, "Rupees (Treasure Chest Game) (20)"), (c, "Bombs (20)")]));
+        let rupees: &Told = cheap.iter().find(|t| t.item == "the Rupees (20)").unwrap();
+        assert_eq!((rupees.kind, rupees.raw.as_str()), (HK::Junk, "Rupees (20)"));
+        assert_eq!(spots(rupees), [a, b]);
+        assert_eq!(cheap.len(), 2);
+        let mut seed: SeedFile = seed_of(&d, &[("shuffle_chests", "all")], "told souls");
+        seed.placements.insert(a.to_string(), soul.to_string());
+        seed.placements.insert(b.to_string(), soul.to_string());
+        let (need, rest): (Vec<Told>, Vec<Told>) = soul_candidates(&d, &seed).unwrap();
+        let all: Vec<Told> = need.into_iter().chain(rest).collect();
+        assert_eq!(all.len(), 1);
+        assert_eq!((all[0].kind, all[0].raw.as_str(), spots(&all[0])), (HK::Soul, soul, vec![a, b]));
+    }
+
+    #[test]
+    fn feat_a_doubled_hint_is_the_same_entry_on_two_stones() {
+        let d: Data = Data::load().unwrap();
+        let seed: SeedFile = seed_of(&d, &[("shuffle_chests", "all")], "doubled stones");
+        let labels: Vec<String> = (0..crate::hints::STONES).map(|n| format!("GOSSIP_AREA_{n:02}_01")).collect();
+        let said: Vec<(String, Said)> = crate::hints::assign(&d, &seed, &labels).unwrap();
+        assert!(said.iter().map(|s| &s.0).eq(labels.iter()));
+        let twins = |s: &Said| said.iter().filter(|x| x.1 == *s).count();
+        let doubled: usize = said.iter().filter(|(_, s)| matches!(s, Said::Item(t) if t.kind == HK::Important) && twins(s) == COPIES).count();
+        assert!(doubled >= DOUBLED * COPIES, "{doubled}");
+        for (_, s) in &said {
+            assert!(twins(s) <= COPIES, "{s:?}");
+            if let Said::Item(t) = s {
+                assert!(!t.locations.is_empty(), "{t:?}");
+                for l in &t.locations {
+                    assert_eq!(item_text(&seed.placements[l]), t.item, "{l}");
+                    assert_eq!(area_in(&d, &seed, l).as_deref(), Some(t.place.as_str()), "{l}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn feat_stones_that_read_the_same_stand_apart_whatever_they_cover() {
+        let labels: Vec<String> = ["GOSSIP_LAKE_HYLIA_01", "GOSSIP_LAKE_HYLIA_02", "GOSSIP_GRAVEYARD_01"].map(String::from).to_vec();
+        let (one, mut two): (Told, Told) = (hint("the Bow", "Lake Hylia"), hint("the Bow", "Lake Hylia"));
+        two.locations.push("LH Sun".to_string());
+        let hs: Vec<Said> = spread(&labels, &[Said::Item(one), Said::Item(two), Said::Joke("Behind you.")]);
+        assert!(!hs[0].same(&hs[1]), "{hs:?}");
     }
 
     #[test]
@@ -756,11 +815,11 @@ mod tests {
         let b: usize = (0..8).find(|b| p.from(*b) != *b).unwrap();
         let boss: &crate::boss_shuffle::Boss = &crate::boss_shuffle::BOSSES[b];
         soul_seed.placements.insert(format!("{} {} Heart", boss.dungeon, boss.name), soul.to_string());
-        let (need, rest): (Vec<Hint>, Vec<Hint>) = soul_candidates(&d, &soul_seed).unwrap();
+        let (need, rest): (Vec<Told>, Vec<Told>) = soul_candidates(&d, &soul_seed).unwrap();
         let got: [Vec<String>; 3] = [
-            junk(&d, &junk_seed).into_iter().map(|h| h.place).collect(),
-            need.into_iter().chain(rest).filter(|h| h.item == item_text(soul)).map(|h| h.place).collect(),
-            regular_candidates(&d, &behind(&d, GOHMA_BEHIND_FIRE, &[(HEART, "Progressive Hookshot")])).into_iter().map(|h| h.place).collect(),
+            junk(&d, &junk_seed).into_iter().map(|h| h.hint.place).collect(),
+            need.into_iter().chain(rest).filter(|h| h.item == item_text(soul)).map(|h| h.hint.place).collect(),
+            regular_candidates(&d, &behind(&d, GOHMA_BEHIND_FIRE, &[(HEART, "Progressive Hookshot")])).into_iter().map(|h| h.hint.place).collect(),
         ];
         assert_eq!(got, [vec![fire.clone()], vec![PLACES[p.from(b)].to_string()], vec![fire]], "junk, soul hints, item hints with souls on");
     }
@@ -834,8 +893,8 @@ mod tests {
         holes(d, &SWAPS, &[(CHEST, item), (POT, item)])
     }
 
-    fn told_of(v: Vec<Hint>, item: &str) -> BS<String> {
-        v.into_iter().filter(|h| h.item == item_text(item)).map(|h| h.place).collect()
+    fn told_of(v: Vec<Told>, item: &str) -> BS<String> {
+        v.into_iter().filter(|h| h.item == item_text(item)).map(|h| h.hint.place).collect()
     }
 
     fn now() -> BS<String> {
@@ -845,7 +904,7 @@ mod tests {
     #[test]
     fn bug_item_hints_of_a_moved_grotto_name_the_area_of_its_hole() {
         let d: Data = Data::load().unwrap();
-        assert_eq!(told_of(candidates(&d, &both(&d, "Progressive Hookshot")), "Progressive Hookshot"), now());
+        assert_eq!(told_of(sourced(&d, &both(&d, "Progressive Hookshot")), "Progressive Hookshot"), now());
     }
 
     #[test]
@@ -881,7 +940,7 @@ mod tests {
             })
             .unwrap();
         seed.placements.insert(spot, soul.to_string());
-        let (need, rest): (Vec<Hint>, Vec<Hint>) = soul_candidates(&d, &seed).unwrap();
+        let (need, rest): (Vec<Told>, Vec<Told>) = soul_candidates(&d, &seed).unwrap();
         assert_eq!(told_of(need.into_iter().chain(rest).collect(), soul), [want].into_iter().collect::<BS<String>>());
     }
 
