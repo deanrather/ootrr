@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
+use crate::ainb::Ainb;
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Case, Cont, Entry, Event, Flow, Kind, Val};
 use crate::bool_exp::row_hash;
@@ -63,6 +64,13 @@ const CHECKLIST_KEYS: [&str; 3] = ["NextActionContent", "UseNextActionContentSte
 const TRUE: u32 = 0;
 const FALSE: u32 = 1;
 pub const PARSE_ROOM: u64 = 0x400;
+pub const CHALLENGE_ACTOR_PACK: &str = "Pack/Actor/ChallengeSystemActor.pack.zs";
+const CHALLENGE_ACTOR_EVENT: &str = "AI/ChallangeSystemActor.event.root.ainb";
+const SHOW_EVENT: &str = "EventTriggerShowChallengeProgressUI";
+const SHOW_ACTION: &str = "OneShotShowChallengeProgressUI";
+const IDLE_ACTION: &str = "OneshotDoNothing";
+const EXECUTE: &str = "Execute";
+const CHILD: usize = 2;
 
 pub struct Log {
     pub cards: Vec<Card>,
@@ -368,8 +376,49 @@ pub fn grow_menu(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<bool> {
     Ok(true)
 }
 
+fn only_node(a: &Ainb, name: &str) -> Res<usize> {
+    match a.find_els(name).as_slice() {
+        [i] => Ok(*i),
+        _ => Err(Error::Format("key log: the challenge actor graph does not have each pop-up node exactly once")),
+    }
+}
+
+fn silence_progress_ui(a: &mut Ainb) -> Res<usize> {
+    let event: usize = only_node(a, SHOW_EVENT)?;
+    let show: usize = only_node(a, SHOW_ACTION)?;
+    let idle: usize = only_node(a, IDLE_ACTION)?;
+    let first: usize = usize::from(a.params[event].pl[CHILD][1]);
+    let links: Vec<(usize, usize)> = a.params[event].group(CHILD).iter().enumerate().filter(|(_, p)| a.s(p.b) == EXECUTE).map(|(j, p)| (first + j, p.a as usize)).collect();
+    let [(at, to)] = links.as_slice() else {
+        return Err(Error::Format("key log: the pop-up event does not have exactly one Execute link"));
+    };
+    if *to == idle {
+        return Ok(0);
+    }
+    if *to != show {
+        return Err(Error::Format("key log: the pop-up event does not run the pop-up action"));
+    }
+    a.params[event].plugs[*at].a = idle as u32;
+    if !crate::ainb::audit(a).is_empty() {
+        return Err(Error::Format("key log: the challenge actor graph fails the table audit"));
+    }
+    Ok(1)
+}
+
+fn stage_quiet_popups(rf: &mut Romfs, more: &mut Vec<Out>) -> Res<()> {
+    crate::dungeon_grant::merge(rf, more, CHALLENGE_ACTOR_PACK, |raw| {
+        let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
+        let e: &mut sarc::Entry = es.iter_mut().find(|e| e.name == CHALLENGE_ACTOR_EVENT).ok_or(Error::Format("key log: the challenge actor pack has no event graph"))?;
+        let mut a: Ainb = Ainb::parse(&e.data)?;
+        silence_progress_ui(&mut a)?;
+        e.data = a.write()?;
+        sarc::write(&es)
+    })
+}
+
 pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, log: &Log) -> Res<()> {
     stage_menu(rf, more, &log.cards)?;
+    stage_quiet_popups(rf, more)?;
     crate::dungeon_grant::merge(rf, more, LIST, |raw| {
         let mut y: Byml = Byml::parse(raw)?;
         add_flags(&mut y, &log.cards)?;
@@ -1490,6 +1539,93 @@ mod tests {
 
     fn menu_rows(y: &Byml) -> Vec<Node> {
         y.root.get("ChallengeMenuParamArray").and_then(Node::as_arr).unwrap().to_vec()
+    }
+
+    const PROGRESS: &str = "EventExecuteProgressChallengeStep";
+    const SET_STEP: &str = "OneShotChallengeSetStep";
+
+    fn child(a: &mut Ainb, from: usize, to: usize) {
+        let b: u32 = a.pool.add(EXECUTE);
+        a.params[from].add_plug(CHILD, 0, crate::ainb::Plug { a: to as u32, b, extra: Vec::new() }).unwrap();
+    }
+
+    fn popup_graph() -> Ainb {
+        use crate::ainb::tests::{node, synth};
+        let mut a: Ainb = synth();
+        let [idle, event, show, progress, set]: [usize; 5] = [IDLE_ACTION, SHOW_EVENT, SHOW_ACTION, PROGRESS, SET_STEP].map(|n| node(&mut a, n, 0, &[]));
+        child(&mut a, event, show);
+        child(&mut a, progress, set);
+        assert!(idle < event);
+        a
+    }
+
+    fn runs(a: &Ainb, name: &str) -> Vec<String> {
+        a.params[only_node(a, name).unwrap()].group(CHILD).iter().map(|p| a.el_name(p.a as usize).to_string()).collect()
+    }
+
+    #[test]
+    fn bug_the_game_quest_pop_up_event_runs_nothing_and_the_steps_still_run() {
+        let old: Ainb = popup_graph();
+        let mut a: Ainb = old.clone();
+        assert_eq!(runs(&a, SHOW_EVENT), [SHOW_ACTION]);
+        assert_eq!(silence_progress_ui(&mut a).unwrap(), 1);
+        assert_eq!(runs(&a, SHOW_EVENT), [IDLE_ACTION]);
+        let (event, step): (usize, usize) = (only_node(&a, SHOW_EVENT).unwrap(), only_node(&a, PROGRESS).unwrap());
+        assert_eq!(a.params[step], old.params[step]);
+        let once: Ainb = a.clone();
+        assert_eq!(silence_progress_ui(&mut a).unwrap(), 0);
+        assert_eq!(a, once, "a second patch changes nothing");
+        a.params[event] = old.params[event].clone();
+        assert_eq!(a, old, "only the link of the pop-up event moves");
+    }
+
+    #[test]
+    fn a_challenge_graph_without_the_pop_up_nodes_or_their_link_stops_the_build() {
+        use crate::ainb::tests::{node, synth};
+        assert!(silence_progress_ui(&mut synth()).is_err());
+        let mut twice: Ainb = popup_graph();
+        node(&mut twice, IDLE_ACTION, 0, &[]);
+        assert!(silence_progress_ui(&mut twice).is_err());
+        let mut bare: Ainb = popup_graph();
+        let event: usize = only_node(&bare, SHOW_EVENT).unwrap();
+        bare.params[event].remove_plug(CHILD, 0).unwrap();
+        assert!(silence_progress_ui(&mut bare).is_err());
+        let mut other: Ainb = popup_graph();
+        let set: usize = only_node(&other, SET_STEP).unwrap();
+        other.params[event].plugs[0].a = set as u32;
+        assert!(silence_progress_ui(&mut other).is_err());
+    }
+
+    #[test]
+    fn bug_every_build_stages_the_challenge_actor_with_its_quest_pop_up_off() {
+        let Some(mut rf) = real() else { return };
+        let old: Vec<sarc::Entry> = sarc::parse(&rf.read_zs(CHALLENGE_ACTOR_PACK).unwrap()).unwrap();
+        let was: Ainb = Ainb::parse(&sarc::get(&old, CHALLENGE_ACTOR_EVENT).unwrap().data).unwrap();
+        assert_eq!(runs(&was, SHOW_EVENT), [SHOW_ACTION]);
+        let mut more: Vec<Out> = Vec::new();
+        stage(&mut rf, &mut more, &Log { cards: quest_cards() }).unwrap();
+        let o: &Out = more.iter().find(|o| o.path == CHALLENGE_ACTOR_PACK).unwrap();
+        let raw: Vec<u8> = rf.zs.decompress(&o.z).unwrap();
+        assert_eq!((o.old, o.new), (raw.len(), raw.len()), "the pack does not grow");
+        let new: Vec<sarc::Entry> = sarc::parse(&raw).unwrap();
+        assert_eq!(new.len(), old.len());
+        for (x, y) in old.iter().zip(&new) {
+            assert_eq!(x.name, y.name);
+            assert_eq!(x.data == y.data, x.name != CHALLENGE_ACTOR_EVENT, "{}", x.name);
+        }
+        let data: &[u8] = &sarc::get(&new, CHALLENGE_ACTOR_EVENT).unwrap().data;
+        let mut a: Ainb = Ainb::parse(data).unwrap();
+        assert_eq!(a.write().unwrap(), data);
+        assert_eq!(runs(&a, SHOW_EVENT), [IDLE_ACTION]);
+        let event: usize = only_node(&a, SHOW_EVENT).unwrap();
+        a.params[event] = was.params[event].clone();
+        assert_eq!(a, was, "only the link of the pop-up event moves");
+        let first: Vec<u8> = raw.clone();
+        stage_quiet_popups(&mut rf, &mut more).unwrap();
+        let again: Vec<&Out> = more.iter().filter(|o| o.path == CHALLENGE_ACTOR_PACK).collect();
+        assert_eq!(again.len(), 1);
+        assert_eq!(rf.zs.decompress(&again[0].z).unwrap(), first, "a second patch changes nothing");
+        assert!(crate::required::list(&Data::load().unwrap()).iter().any(|p| p == CHALLENGE_ACTOR_PACK));
     }
 
     #[test]
