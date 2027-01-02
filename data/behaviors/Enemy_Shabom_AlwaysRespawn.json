@@ -1,0 +1,44 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Shabom_AlwaysRespawn",
+  "base": "Enemy_Shabom_AlwaysRespawn",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": { "enabled": true, "protect_self": true }
+    },
+    {
+      "op": "behavior",
+      "id": "antics",
+      "card": "shabom_antics",
+      "values": {
+        "base_frames": 150,
+        "random_frames": 90,
+        "surge_chance": 50,
+        "spit_chance": 50,
+        "rebound_chance": 75,
+        "min_spit_distance": 4.0,
+        "max_ranged_distance": 16.0,
+        "swell_frames": 36,
+        "swell_speed": 0.5,
+        "surge_frames": 90,
+        "surge_speed": 3.8,
+        "surge_jump": 2.6,
+        "surge_recovery_frames": 60,
+        "surge_recovery_speed": 0.6,
+        "shot_recovery_frames": 45,
+        "shot_recovery_speed": 0.7,
+        "spit_speed": 14.0,
+        "damage": 2,
+        "rebound_tell_frames": 30,
+        "rebound_recovery_frames": 36,
+        "ricochet_frames": 45,
+        "ricochet_speed": 2.6,
+        "ricochet_jump": 2.5
+      }
+    }
+  ]
+}

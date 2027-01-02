@@ -261,7 +261,6 @@ pub const IN_PLACE_RECIPES: &[(&str, &str)] = &[
     ("Enemy_MiddleBoss_Lizalfos", include_str!("../../../../data/behaviors/Enemy_MiddleBoss_Lizalfos.json")),
     ("Enemy_Moblin", include_str!("../../../../data/behaviors/Enemy_Moblin.json")),
     ("Enemy_Moblin_Club", include_str!("../../../../data/behaviors/Enemy_Moblin_Club.json")),
-    ("Enemy_ReDead", include_str!("../../../../data/behaviors/Enemy_ReDead.json")),
     ("Enemy_Poe", include_str!("../../../../data/behaviors/Enemy_Poe.json")),
     ("Enemy_Peahat", include_str!("../../../../data/behaviors/Enemy_Peahat.json")),
     ("Enemy_Peahat_AircraftCarrier", include_str!("../../../../data/behaviors/Enemy_Peahat_AircraftCarrier.json")),
@@ -269,6 +268,8 @@ pub const IN_PLACE_RECIPES: &[(&str, &str)] = &[
     ("Enemy_Scrub_Mad", include_str!("../../../../data/behaviors/Enemy_Scrub_Mad.json")),
     ("Enemy_Octorok", include_str!("../../../../data/behaviors/Enemy_Octorok.json")),
     ("Enemy_ReDead", include_str!("../../../../data/behaviors/Enemy_ReDead.json")),
+    ("Enemy_Shabom", include_str!("../../../../data/behaviors/Enemy_Shabom.json")),
+    ("Enemy_Shabom_AlwaysRespawn", include_str!("../../../../data/behaviors/Enemy_Shabom_AlwaysRespawn.json")),
     ("Enemy_ShellBlade", include_str!("../../../../data/behaviors/Enemy_ShellBlade.json")),
     ("Enemy_SkullKid", include_str!("../../../../data/behaviors/Enemy_SkullKid.json")),
     ("Enemy_Skulltula", include_str!("../../../../data/behaviors/Enemy_Skulltula.json")),
@@ -309,6 +310,9 @@ pub fn donor_sources() -> Vec<String> {
             if let crate::fight::recipe::Change::Behavior { values, .. } = c {
                 out.extend(values.iter().filter(|(k, _)| k == "donor_actor").filter_map(|(_, v)| v.as_str()).filter(|s| !s.is_empty()).map(pack::pack_of));
             }
+        }
+        if r.enhanced.iter().any(|c| c.get("card").and_then(|v| v.as_str()) == Some("shabom_antics")) {
+            out.extend(crate::fight::apply::behaviors::SHABOM_DONORS.iter().map(|d| pack::pack_of(d)));
         }
         for c in &r.enhanced {
             if c.get("card").and_then(|v| v.as_str()) == Some("beamos_arsenal") {

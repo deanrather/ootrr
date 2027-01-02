@@ -27,6 +27,7 @@ mod poe;
 mod projectile;
 mod retreat;
 mod selector_row;
+mod shabom;
 mod skulltula;
 mod spike;
 mod spin;
@@ -40,6 +41,7 @@ mod weapon_vfx;
 mod wolfos;
 
 pub(crate) use combat::can_apply_friendly_fire;
+pub(crate) use shabom::DONORS as SHABOM_DONORS;
 pub use feints::{clear_on_enter, until};
 
 use std::collections::BTreeSet as BS;
@@ -917,6 +919,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     taunt_lure::CARD,
     donor_selector::CARD,
     turn::CARD,
+    shabom::CARD,
     BehaviorCardDef {
         id: "handed_swings",
         name: "Handed Swings",
@@ -1164,6 +1167,7 @@ pub(super) fn apply(
         "spike_arsenal" => spike::apply(base_pack, rf, n, st, at, values),
         "flying_pot_antics" => flying_pot::apply(base_pack, rf, n, st, at, values),
         "beamos_arsenal" => beamos::apply(base_pack, rf, n, st, at, values),
+        "shabom_antics" => shabom::apply(base_pack, rf, n, st, at, values),
         "skulltula_fake_retreat" => skulltula::apply(base_pack, n, st, at, values),
         "skulltula_web_slam" => skulltula::apply_web_slam(base_pack, n, st, at, values),
         "back_walk" => back_walk::apply(base_pack, rf, n, st, at, values),
@@ -4238,7 +4242,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 106);
+        assert_eq!(all.len(), 107);
         assert_eq!(find("timed_action").unwrap().params.len(), 5);
         assert_eq!(category_of("timed_action"), "Combat & Attacks");
         assert_eq!(find("no_reaction_actions").unwrap().params.len(), 3);
