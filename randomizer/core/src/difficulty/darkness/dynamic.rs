@@ -10,7 +10,7 @@ use crate::difficulty::darkness::{DarknessPlan, MapPlan, Tier, STORM};
 use crate::difficulty::encounters::{APPEAR, RING};
 use crate::difficulty::gates::{
     id_for, map_file, BOOL, CREATE, DELETE, DELAY_NODE, F32, GRAPH, INT, NAME, NODE, RESPAWN,
-    SHARED, STR,
+    STR,
 };
 use crate::difficulty::saved_flags;
 use crate::enemy_rando::data::{self as ed, Age, Anchor, Data, Placement, Scope};
@@ -22,6 +22,7 @@ use crate::murmur::murmur3_32;
 use crate::pickup_pack::sizes::file_size;
 use crate::pickup_pack::PACK_DICT;
 use crate::placement::hash_of;
+use crate::pot_slice::twin::place::merge_load_group;
 use crate::qol::Have;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
@@ -830,25 +831,16 @@ pub fn stage_all_with_joints(
                 taken_id.push(bid.clone());
                 refs.push(link(&bid, bh));
                 let mut hids: Vec<String> = Vec::with_capacity(hands.len());
-                let mut group_hs: Vec<u64> = vec![bh];
                 for (j, h) in hands.iter().enumerate() {
                     let hh: u64 = hash_of(h).ok_or(E::Format("extra darkness: mob hand missing hash"))?;
                     let hid: String = id_for(MOB_HAND_CLASS, &format!("{SEED} {map} mob {i} hand {j} id"), &taken_id);
                     taken_id.push(hid.clone());
                     refs.push(link(&hid, hh));
                     hids.push(hid);
-                    group_hs.push(hh);
                 }
-                group_hs.sort();
                 let acts: &mut Vec<Node> = ensure_list(&mut ys, "Actors")?;
                 acts.push(body);
                 acts.extend(hands);
-                for shared_name in SHARED {
-                    if ys.root.get(shared_name).is_some() {
-                        ensure_list(&mut ys, shared_name)?
-                            .push(Node::Arr(group_hs.iter().map(|h| Node::U64(*h)).collect()));
-                    }
-                }
                 mob_ids.push((bid, hids));
             }
             for (i, spot) in hand_spots.iter().enumerate() {
@@ -895,6 +887,8 @@ pub fn stage_all_with_joints(
             refs.push(link(&bgm_id, bgm_h));
             bgm_ids.push(bgm_id);
         }
+
+        merge_load_group(&mut ys, &taken_h);
 
         let (module_path, graph_path): (String, String) = logic_paths(map);
         let grp_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} group"));
@@ -1066,4 +1060,55 @@ pub fn write_packs(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, plan: &Da
         tables.outs(&mut m.outs)?;
         Ok(m)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf as PB;
+
+    use super::*;
+    use crate::difficulty::darkness::{config, plan};
+
+    fn assert_one_load_group(maps: &[&str]) {
+        let dir: PB = ootrr_game::test_romfs::path();
+        if !dir.is_dir() {
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let mut p: DarknessPlan = plan("spots", 10, config().unwrap());
+        p.maps.retain(|m, _| maps.contains(&m.as_str()));
+        assert_eq!(p.maps.len(), maps.len());
+        let outs: Vec<Out> = stage_all(&mut rf, &|_| None, &p).unwrap();
+        let hashes = |n: &Node| -> BS<u64> { n.as_arr().unwrap().iter().filter_map(hash_of).collect() };
+        for map in maps {
+            let path: String = map_file(map, "Static");
+            let old: Byml = rf.read_byml(&path).unwrap();
+            let o: &Out = outs.iter().find(|x| x.path == path).unwrap();
+            let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            crate::pot_slice::twin::place::assert_aigroup_load_groups(&y);
+            let was: BS<u64> = hashes(old.root.get("Actors").unwrap());
+            let added: Vec<Node> = hashes(y.root.get("Actors").unwrap()).difference(&was).map(|h| Node::U64(*h)).collect();
+            assert!(added.len() >= 2, "{map}");
+            for k in ["FarDeleteGroups", "SimultaneousGroups"] {
+                let mut want: Vec<Node> = old.root.get(k).unwrap().as_arr().unwrap().to_vec();
+                want.push(Node::Arr(added.clone()));
+                assert!(y.root.get(k).unwrap().as_arr().unwrap() == want.as_slice(), "{map} {k}: the added actors are not one new load group");
+            }
+        }
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_darkness_dungeon_with_one_dead_hand_loads_as_one() {
+        assert_one_load_group(&["InsideJabuJabuBelly"]);
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_darkness_field_with_two_dead_hands_loads_as_one() {
+        assert_one_load_group(&["HyruleField_Child", "HyruleField_Adult"]);
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_darkness_map_without_dead_hands_loads_as_one() {
+        assert_one_load_group(&["KakarikoVillage_Child"]);
+    }
 }

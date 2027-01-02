@@ -187,6 +187,8 @@ pub fn group(y: &mut Byml, hash: u64, module: &str, members: &[(String, u64)]) -
     }
     let i: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > hash)).unwrap_or(gs.len());
     gs.insert(i, n);
+    let hashes: Vec<u64> = members.iter().map(|(_, h)| *h).collect();
+    sync_load_groups(y, &hashes);
     Ok(())
 }
 
@@ -198,33 +200,43 @@ fn ref_hash(n: &Node) -> Option<u64> {
     }
 }
 
-fn insert_hash(arr: &mut Vec<Node>, h: u64) {
-    if arr.iter().any(|n| ref_hash(n) == Some(h)) {
-        return;
-    }
-    let at: usize = arr.iter().position(|n| ref_hash(n).is_some_and(|v| v > h)).unwrap_or(arr.len());
-    arr.insert(at, Node::U64(h));
+fn hashes_in(g: &Node) -> impl Iterator<Item = u64> + '_ {
+    g.as_arr().unwrap_or(&[]).iter().filter_map(ref_hash)
 }
 
-fn sync_shared(y: &mut Byml, old: &BS<u64>, add: &[u64]) {
-    if old.is_empty() || add.is_empty() {
-        return;
-    }
+fn placed(y: &Byml, hashes: &[u64]) -> BS<u64> {
+    let here: BS<u64> = actors(y).iter().filter_map(hash_of).collect();
+    hashes.iter().copied().filter(|h| here.contains(h)).collect()
+}
+
+fn join_load_groups(y: &mut Byml, want: &BS<u64>, make: bool) {
     for k in SHARED {
+        if make && y.root.get(k).is_none() {
+            y.root.set(k, Node::Arr(Vec::new()));
+        }
         let Some(lists) = y.root.get_mut(k).and_then(|a| a.as_arr_mut()) else {
             continue;
         };
-        for g in lists {
-            let Some(arr) = g.as_arr_mut() else {
-                continue;
-            };
-            if arr.iter().filter_map(ref_hash).any(|h| old.contains(&h)) {
-                for &h in add {
-                    insert_hash(arr, h);
-                }
-            }
+        let holds = |g: &Node| hashes_in(g).any(|h| want.contains(&h));
+        let first: Option<usize> = lists.iter().position(holds);
+        if first.is_none() && !make {
+            continue;
         }
+        let mut all: BS<u64> = want.clone();
+        all.extend(lists.iter().filter(|g| holds(g)).flat_map(hashes_in));
+        lists.retain(|g| !holds(g));
+        lists.insert(first.unwrap_or(lists.len()), Node::Arr(all.into_iter().map(Node::U64).collect()));
     }
+}
+
+pub(crate) fn sync_load_groups(y: &mut Byml, hashes: &[u64]) {
+    let want: BS<u64> = placed(y, hashes);
+    join_load_groups(y, &want, false);
+}
+
+pub(crate) fn merge_load_group(y: &mut Byml, hashes: &[u64]) {
+    let want: BS<u64> = placed(y, hashes);
+    join_load_groups(y, &want, want.len() >= 2);
 }
 
 /// Makes the logic group `hash`, which runs `from`, run its own copy `to` and name `members` too.
@@ -237,10 +249,11 @@ pub fn extend(y: &mut Byml, hash: u64, from: &str, to: &str, members: &[(String,
     }
     g.set("Logic", Node::Str(to.to_string()));
     let refs: &mut Vec<Node> = g.get_mut("References").and_then(|r| r.as_arr_mut()).ok_or_else(bad)?;
-    let old: BS<u64> = refs.iter().filter_map(|r| r.get("Reference").and_then(ref_hash)).collect();
+    let old: Vec<u64> = refs.iter().filter_map(|r| r.get("Reference").and_then(ref_hash)).collect();
     refs.extend(members.iter().map(|(id, h)| link(id, *h)));
-    let add: Vec<u64> = members.iter().map(|(_, h)| *h).collect();
-    sync_shared(y, &old, &add);
+    let mut want: BS<u64> = placed(y, &old);
+    want.extend(members.iter().map(|(_, h)| *h));
+    join_load_groups(y, &want, false);
     Ok(())
 }
 
@@ -252,9 +265,90 @@ pub fn ids(y: &Byml, hash: u64) -> Vec<String> {
 }
 
 #[cfg(test)]
+pub(crate) fn assert_aigroup_load_groups(y: &Byml) {
+    use std::collections::BTreeMap as BM;
+    let here: BS<u64> = actors(y).iter().filter_map(hash_of).collect();
+    for k in SHARED {
+        let Some(lists) = y.root.get(k).and_then(|a| a.as_arr()) else {
+            continue;
+        };
+        let mut seat: BM<u64, usize> = BM::new();
+        for (i, g) in lists.iter().enumerate() {
+            let hs: Vec<u64> = g.as_arr().unwrap().iter().filter_map(ref_hash).collect();
+            assert!(hs.windows(2).all(|w| w[0] < w[1]), "{k} group {i} is not strictly sorted: {hs:x?}");
+            for h in hs {
+                let old: Option<usize> = seat.insert(h, i);
+                assert_eq!(old, None, "{k}: actor {h:016x} is in two load groups, the second is {i}");
+            }
+        }
+        for g in y.root.get(GROUPS).and_then(|a| a.as_arr()).unwrap_or(&[]) {
+            let refs: &[Node] = g.get("References").and_then(|r| r.as_arr()).unwrap_or(&[]);
+            let seats: BS<Option<usize>> = refs.iter().filter_map(|r| r.get("Reference").and_then(ref_hash)).filter(|h| here.contains(h)).map(|h| seat.get(&h).copied()).collect();
+            assert!(seats.len() <= 1, "{k}: the actors of logic group {:?} {:?} are in different load groups: {seats:?}", hash_of(g), g.get("Logic"));
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::pot_slice::twin::{kind_of, twin_hash};
+
+    fn loaded(here: &[u64], lists: &[&[u64]]) -> Byml {
+        let mut y: Byml = file(here.iter().map(|h| pot("Obj_Pot_A_01", *h, vec![])).collect());
+        for k in SHARED {
+            y.root.set(k, Node::Arr(lists.iter().map(|g| Node::Arr(g.iter().map(|h| Node::U64(*h)).collect())).collect()));
+        }
+        y
+    }
+
+    fn named(hs: &[u64]) -> Vec<(String, u64)> {
+        hs.iter().map(|h| (format!("a{h}"), *h)).collect()
+    }
+
+    fn assert_lists(y: &Byml, want: &[&[u64]]) {
+        assert_aigroup_load_groups(y);
+        for k in SHARED {
+            let got: Vec<Vec<u64>> = y.root.get(k).unwrap().as_arr().unwrap().iter().map(|g| g.as_arr().unwrap().iter().filter_map(ref_hash).collect()).collect();
+            assert_eq!(got, want, "{k}");
+        }
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_new_group_pulls_its_ungrouped_actor_in() {
+        let mut y: Byml = loaded(&[1, 2, 3, 4], &[&[1, 4], &[2]]);
+        group(&mut y, 30, "M", &named(&[3, 1, 77])).unwrap();
+        assert_lists(&y, &[&[1, 3, 4], &[2]]);
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_new_group_joins_the_groups_it_spans() {
+        let mut y: Byml = loaded(&[1, 2, 3, 4, 5, 6], &[&[4], &[1, 6], &[2, 5]]);
+        group(&mut y, 30, "M", &named(&[1, 2, 3])).unwrap();
+        assert_lists(&y, &[&[4], &[1, 2, 3, 5, 6]]);
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_extend_joins_the_groups_it_spans() {
+        let mut y: Byml = loaded(&[1, 2, 3, 4, 5], &[&[1, 5], &[4], &[2]]);
+        group(&mut y, 30, "M", &named(&[1])).unwrap();
+        extend(&mut y, 30, "M", "N", &named(&[2, 3])).unwrap();
+        assert_lists(&y, &[&[1, 2, 3, 5], &[4]]);
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_merge_makes_a_group_only_for_two_or_more_actors() {
+        let mut y: Byml = loaded(&[1, 2, 3], &[&[3]]);
+        merge_load_group(&mut y, &[2, 1, 2, 77]);
+        assert_lists(&y, &[&[3], &[1, 2]]);
+        merge_load_group(&mut y, &[3, 2]);
+        assert_lists(&y, &[&[1, 2, 3]]);
+        let mut bare: Byml = file(vec![pot("Obj_Pot_A_01", 1, vec![]), pot("Obj_Pot_A_01", 2, vec![])]);
+        merge_load_group(&mut bare, &[1, 77]);
+        assert!(SHARED.iter().all(|k| bare.root.get(k).is_none()));
+        merge_load_group(&mut bare, &[1, 2]);
+        assert_lists(&bare, &[&[1, 2]]);
+    }
 
     fn pot(g: &str, h: u64, extra: Vec<(&str, Node)>) -> Node {
         let mut a: Node = Node::Map(vec![
@@ -492,7 +586,7 @@ mod tests {
         for k in SHARED {
             let lists: &[Node] = y.root.get(k).unwrap().as_arr().unwrap();
             let got: Vec<u64> = lists[0].as_arr().unwrap().iter().filter_map(ref_hash).collect();
-            assert_eq!(got, vec![5, 20, 30, 50], "{k}");
+            assert_eq!(got, vec![5, 10, 20, 30, 50], "{k}");
             let untouched: Vec<u64> = lists[1].as_arr().unwrap().iter().filter_map(ref_hash).collect();
             assert_eq!(untouched, vec![99], "{k}");
         }

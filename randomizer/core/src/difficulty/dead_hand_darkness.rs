@@ -15,6 +15,7 @@ use crate::flow_locations::dict_id;
 use crate::gerudo_card::{multi_node, AND, OR};
 use crate::murmur::murmur3_32 as m32;
 use crate::placement::hash_of;
+use crate::pot_slice::twin::place::sync_load_groups;
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
 use crate::slice::silver_rooms::mark_read;
@@ -122,6 +123,15 @@ fn next_hash(raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str) -> u64 {
     }
 }
 
+fn ref_hashes(refs: &[Node]) -> Vec<u64> {
+    refs.iter()
+        .filter_map(|r| match r.get("Reference") {
+            Some(Node::U64(h)) => Some(*h),
+            _ => None,
+        })
+        .collect()
+}
+
 fn collect_bound_hashes(y: &Byml, out: &mut BS<u64>) {
     let Some(groups) = y.root.get("AiGroups").and_then(Node::as_arr) else {
         return;
@@ -130,11 +140,7 @@ fn collect_bound_hashes(y: &Byml, out: &mut BS<u64>) {
         let Some(refs) = g.get("References").and_then(Node::as_arr) else {
             continue;
         };
-        for r in refs {
-            if let Some(Node::U64(h)) = r.get("Reference") {
-                out.insert(*h);
-            }
-        }
+        out.extend(ref_hashes(refs));
     }
 }
 
@@ -562,6 +568,7 @@ fn wire_banc_side(
         }
         let (module_path, graph_path): (String, String) = logic_paths(map, suffix);
         let grp_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} {suffix} group"));
+        let members: Vec<u64> = ref_hashes(&unbound_refs);
         let mut grp: Node = Node::Map(Vec::new());
         grp.set("Hash", Node::U64(grp_h));
         grp.set("Logic", Node::Str(module_path));
@@ -569,6 +576,7 @@ fn wire_banc_side(
         let gs: &mut Vec<Node> = ensure_list(&mut y, "AiGroups")?;
         let pos: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > grp_h)).unwrap_or(gs.len());
         gs.insert(pos, grp);
+        sync_load_groups(&mut y, &members);
         let graph_bytes: Vec<u8> = a.write()?;
         upsert_out(outs, Out { path: graph_path, old: 0, new: graph_bytes.len(), z: graph_bytes });
         placed += unbound_wired.len();
@@ -632,6 +640,8 @@ fn wire_banc_side(
             ag.set("Logic", Node::Str(module_path));
             if let Some(refs) = ag.get_mut("References").and_then(Node::as_arr_mut) {
                 refs.extend(added_refs);
+                let members: Vec<u64> = ref_hashes(refs);
+                sync_load_groups(&mut y, &members);
             }
         }
         placed += bound_entries.len();
@@ -839,5 +849,61 @@ mod tests {
         assert_eq!(targets.len(), 1);
         assert!(targets[0].bound);
         assert_eq!(targets[0].presence, Some(pres));
+    }
+
+    const TEST_MAP: &str = "Banc/Test/Test_Static.bcett.byml.zs";
+
+    fn load_grouped_mob() -> Byml {
+        let lists: Node = Node::Arr(vec![Node::Arr(vec![Node::U64(3)]), Node::Arr(vec![Node::U64(5), Node::U64(7)])]);
+        let mut root: Node = Node::Map(Vec::new());
+        root.set("Actors", Node::Arr(vec![actor("Area", 3, [0.0; 3], [0.0; 3]), actor("Area", 5, [0.0; 3], [0.0; 3]), actor(MOB_CLASS, 7, [1.0, 2.0, 3.0], [0.0; 3])]));
+        for k in crate::difficulty::ambush::GROUPS {
+            root.set(k, lists.clone());
+        }
+        Byml { root, version: 7, big: false }
+    }
+
+    fn wire(rf: &mut Romfs, y: &Byml, suffix: &str, bound: bool, outs: &mut Vec<Out>) -> Byml {
+        let mut hashes: BS<u64> = BS::new();
+        collect_bound_hashes(y, &mut hashes);
+        let mut targets: Vec<TargetActor> = Vec::new();
+        collect_targets(y, &hashes, &mut targets);
+        assert_eq!(targets.iter().map(|t| t.bound).collect::<Vec<bool>>(), [bound]);
+        let graph: Vec<u8> = rf.read(GRAPH).unwrap();
+        let raw: Vec<u8> = y.write().unwrap();
+        let n: usize = wire_banc_side(rf, &graph, "Test", suffix, TEST_MAP.to_string(), BANC_DICT, &raw, &[], &targets, outs).unwrap();
+        assert_eq!(n, 1);
+        let o: &Out = outs.iter().find(|o| o.path == TEST_MAP).unwrap();
+        Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap()
+    }
+
+    fn assert_rings_load_with_the_mob(y: &Byml, rings: usize) {
+        crate::pot_slice::twin::place::assert_aigroup_load_groups(y);
+        for k in crate::difficulty::ambush::GROUPS {
+            let lists: &[Node] = y.root.get(k).unwrap().as_arr().unwrap();
+            assert_eq!(lists.len(), 2, "{k}");
+            assert_eq!(lists[0], Node::Arr(vec![Node::U64(3)]), "{k}");
+            assert_eq!(lists[1].as_arr().unwrap().len(), 2 + rings, "{k}");
+        }
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_darkness_rings_load_with_a_free_dead_hand() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let y: Byml = wire(&mut rf, &load_grouped_mob(), "S", false, &mut Vec::new());
+        assert_rings_load_with_the_mob(&y, RINGS.len());
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_darkness_rings_load_with_a_dead_hand_of_a_room() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let mut outs: Vec<Out> = Vec::new();
+        let room: Byml = wire(&mut rf, &load_grouped_mob(), "S", false, &mut outs);
+        let y: Byml = wire(&mut rf, &room, "D", true, &mut outs);
+        assert_rings_load_with_the_mob(&y, 2 * RINGS.len());
     }
 }
