@@ -155,7 +155,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     if !valid_command_name(&full_cmd) || variation.contains(':') {
         return Err(refuse(format!("Invalid creep variation name {full_cmd:?}")).into());
     }
-    let [fight_path]: [String; 1] = feints::fight_graphs(es, n).try_into().map_err(|_| refuse(format!("{} needs exactly one fight graph", n.base)))?;
+    let [fight_path]: [String; 1] = feints::fight_graphs(es, n, st).try_into().map_err(|_| refuse(format!("{} needs exactly one fight graph", n.base)))?;
     let fight: Ainb = chains::original_graph(es, rf, st, &fight_path)?;
     let (root, _): (String, String) = ensure_bsa_slot_ainb(es, rf, n, st, "ActionSlotMainAin", at, CARD.id)?;
     let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&root).ok_or(E::Format("creep_attack: action graph missing"))?;

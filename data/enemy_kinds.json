@@ -2743,7 +2743,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "wip"
+    "enhanced": "done"
   },
   "Enemy_C_KnuckleSilver": {
     "name": "Custom Iron Knuckle (Silver)",
@@ -2797,7 +2797,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "wip"
+    "enhanced": "done"
   },
   "Enemy_C_KnuckleWhite": {
     "name": "Custom Iron Knuckle (White)",
@@ -2851,7 +2851,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "wip"
+    "enhanced": "done"
   },
   "Enemy_C_Leever": {
     "name": "Custom Leever",
@@ -8457,7 +8457,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "wip"
+    "enhanced": "done"
   },
   "Enemy_IronKnuckle_Black_Dictionary": {
     "name": "Iron Knuckle (Black)",
@@ -8545,7 +8545,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "wip"
+    "enhanced": "done"
   },
   "Enemy_IronKnuckle_Silver_Dictionary": {
     "name": "Iron Knuckle (Silver)",
@@ -8633,7 +8633,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss",
-    "enhanced": "wip"
+    "enhanced": "done"
   },
   "Enemy_IronKnuckle_White_Dictionary": {
     "name": "Iron Knuckle (White)",
@@ -13906,7 +13906,7 @@
     "dies": "respawns_on_load",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "does not run enableglasstruth.module",
-    "enhanced": "todo",
+    "enhanced": "wip",
     "can_guard": false,
     "cannot_guard_reason": "annoying"
   },
@@ -13960,7 +13960,7 @@
     "dies": "always_respawns",
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "does not run enableglasstruth.module",
-    "enhanced": "todo"
+    "enhanced": "wip"
   },
   "Enemy_Shabom_BigOctoChild": {
     "name": "Big Octo's Shabom",

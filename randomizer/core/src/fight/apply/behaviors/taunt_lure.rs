@@ -122,7 +122,7 @@ fn taunt_before_run(a: &mut Ainb, run: usize, verb: i32, lure: &Lure, seed: &str
 fn chase(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, verb: i32, lure: &Lure, seed: &str) -> Result<usize, Fail> {
     let run_verb: i32 = verb_id(RUN_VERB).ok_or(E::Format("taunt_lure: no run verb"))?;
     let mut hits: usize = 0;
-    for path in fight_graphs(es, n) {
+    for path in fight_graphs(es, n, st) {
         let dst: String = ensure_global_or_pack_ainb(es, rf, n, st, &path, CARD.id)?;
         let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&path).ok_or(E::Format("taunt_lure: missing LandBattle graph"))?;
         let runs: Vec<usize> = far_runs(a, run_verb);

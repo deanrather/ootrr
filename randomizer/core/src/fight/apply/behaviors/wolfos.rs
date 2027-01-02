@@ -60,7 +60,8 @@ fn fight_graph(ap: &Applied) -> Ainb {
 fn shipped_fight(rf: &mut Romfs, enemy: &str) -> Ainb {
     let mut es: Vec<Entry> = pack(rf, enemy);
     let n: Names = Names::of(&es, &recipe(enemy, true)).unwrap();
-    let path: String = super::feints::fight_graphs(&es, &n).into_iter().next().unwrap();
+    let st: State = State::new(None);
+    let path: String = super::feints::fight_graphs(&es, &n, &st).into_iter().next().unwrap();
     es.extend(sarc::parse(&rf.read_zs(GLOBAL).unwrap()).unwrap());
     graph(&es, &path)
 }

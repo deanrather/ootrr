@@ -276,7 +276,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             return Err(refuse(format!("{} has no {key} detector", n.base)).into());
         }
     }
-    let [fight_old]: [String; 1] = feints::fight_graphs(es, n).try_into().map_err(|_| refuse(format!("{} needs exactly one fight graph", n.base)))?;
+    let [fight_old]: [String; 1] = feints::fight_graphs(es, n, st).try_into().map_err(|_| refuse(format!("{} needs exactly one fight graph", n.base)))?;
     let fight_new: String = ensure_global_or_pack_ainb(es, rf, n, st, &fight_old, CARD.id)?;
     let flag_key: String = format!("{}{FLAG_SUFFIX}", n.base);
     let (_, fight): &mut (String, Ainb) = st.ainbs.get_mut(&fight_old).ok_or(E::Format("retreat_on_hit: fight graph missing"))?;
