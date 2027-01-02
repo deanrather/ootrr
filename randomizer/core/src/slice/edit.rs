@@ -607,7 +607,8 @@ pub fn build_data_held_with(
     let stones: Vec<(String, crate::hints::Said)> = crate::hints::chosen(&mut rf, &d, seed, p.hints)?;
     let log: crate::key_log::Log = if crate::key_log::has_hints(&p) {
         let flags: crate::flags::FlagList = crate::flags_build::load(&mut rf)?;
-        crate::key_log::log_with_hints(&d, seed, &p, &stones, &flags)?
+        let shown: BM<String, String> = crate::frost::shown_names(&mut rf, &d, seed)?;
+        crate::key_log::log_with_hints(&d, seed, &p, &stones, &flags, &shown)?
     } else {
         crate::key_log::log(&d, seed, &p)?
     };

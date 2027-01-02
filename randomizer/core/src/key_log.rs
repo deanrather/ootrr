@@ -106,13 +106,13 @@ fn owl_list(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -> Res<V
     if p.kaepora { rumors::owl_cards(&crate::kaepora::chain(d, seed)) } else { Ok(Vec::new()) }
 }
 
-pub fn log_with_hints(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan, said: &[(String, Said)], flags: &FlagList) -> Res<Log> {
+pub fn log_with_hints(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan, said: &[(String, Said)], flags: &FlagList, shown: &BM<String, String>) -> Res<Log> {
     let (w, pl): (World, Placement) = crate::slice::starts::rebuild(d, seed)?;
     let mut all: Vec<Card> = quest_list(seed, p, &w, &pl)?;
     let heroes: BM<String, Spots> = if said.iter().any(|(_, s)| matches!(s, Said::Hero(_))) { crate::hints::hero_spots(d, seed) } else { BM::new() };
     let src: rumors::Source = rumors::Source::new(d, flags, &w, &pl, heroes)?;
     let hints: rumors::Made = rumors::cards(said, &src)?;
-    let tales: Vec<Tale> = crate::npc_hints::tales(d, &crate::frost::plain(seed), &p.npc, p.souls.ganon());
+    let tales: Vec<Tale> = crate::npc_hints::tales(d, &crate::frost::plain(seed), &p.npc, p.souls.ganon(), shown);
     let (told, npcs): (Vec<Card>, Vec<Line>) = rumors::npc_cards(&tales, &src)?;
     all.extend(hints.cards);
     all.extend(told);
@@ -2685,6 +2685,7 @@ mod tests {
     }
 
     struct Play {
+        db: crate::flow_sim::db::Db,
         y: Byml,
         flows: Vec<(String, Flow)>,
         ids: Vec<String>,
@@ -2692,13 +2693,13 @@ mod tests {
 
     impl Play {
         fn run(&self, flow: &str, entry: &str, at: u32, st: &crate::flow_sim::state::State) -> crate::flow_sim::state::State {
-            use crate::flow_sim::{db::Db, load::Mem, run::{End, Fin, Mach, Opts, Sim}};
+            use crate::flow_sim::{load::Mem, run::{End, Fin, Mach, Opts, Sim}};
             let mut mem: Mem = Mem::default();
             for (name, f) in self.flows.iter().filter(|(name, _)| name == flow || name == "InitTalk") {
                 mem.flows.insert(name.clone(), f.clone());
             }
             let answers: BM<String, u32> = BM::from([("EventQueryGossipStoneCheckInstanceName".to_string(), at), ("EventQueryRandomChoice2".to_string(), 0)]);
-            let mut sim: Sim = Sim::new(Db::from_list(&self.y).unwrap(), Box::new(mem), Opts { answers, ..Opts::default() });
+            let mut sim: Sim = Sim::new(self.db.clone(), Box::new(mem), Opts { answers, ..Opts::default() });
             let m: Mach = sim.start(flow, entry, st.clone(), Default::default()).unwrap();
             let fins: Vec<Fin> = sim.explore(m);
             assert!(!fins.is_empty() && fins.iter().all(|x| x.end == End::Done), "{entry}: {:?}", fins.iter().map(|x| &x.end).collect::<Vec<&End>>());
@@ -2707,9 +2708,8 @@ mod tests {
         }
 
         fn shown(&self, st: &crate::flow_sim::state::State) -> Vec<&str> {
-            use crate::flow_sim::{db::Db, state::V};
-            let db: Db = Db::from_list(&self.y).unwrap();
-            self.ids.iter().filter(|id| db.get(st, hash_name(&flag(id))) == Some(V::E(hash_name(STEP)))).map(String::as_str).collect()
+            use crate::flow_sim::state::V;
+            self.ids.iter().filter(|id| self.db.get(st, hash_name(&flag(id))) == Some(V::E(hash_name(STEP)))).map(String::as_str).collect()
         }
     }
 
@@ -2761,7 +2761,7 @@ mod tests {
         flows.push(("InitTalk".to_string(), init));
         let ids: Vec<String> = log.cards.iter().filter(|c| rumors::is_hint(c) || rumors::is_owl(c)).map(|c| c.id.clone()).collect();
         assert_eq!(ids.len(), 5);
-        let g: Play = Play { y, flows, ids };
+        let g: Play = Play { db: crate::flow_sim::db::Db::from_list(&y).unwrap(), y, flows, ids };
         let (hero, fool): (&str, &str) = ("OOTRR_Hint_01", "OOTRR_Hint_02");
         for first in [0, 5] {
             let st: State = g.run(rumors::STONE_FLOW, "Talk", first, &State::new());
@@ -2833,7 +2833,7 @@ mod tests {
     fn npc_log(d: &Data) -> Log {
         use rumors::tests::{list, npc_opts, npc_seed, source};
         let l: FlagList = list();
-        let tales: Vec<Tale> = crate::npc_hints::tales(d, &npc_seed(), &npc_opts(), true);
+        let tales: Vec<Tale> = crate::npc_hints::tales(d, &npc_seed(), &npc_opts(), true, &BM::new());
         let (told, npcs): (Vec<Card>, Vec<Line>) = rumors::npc_cards(&tales, &source(d, &l, &[], &[])).unwrap();
         Log { cards: [everything(), told].concat(), npcs, ..Log::default() }
     }
@@ -2842,6 +2842,9 @@ mod tests {
         use rumors::tests::{npc_opts, npc_seed};
         let work: &std::path::Path = std::path::Path::new("no staged folder");
         let mut late: Vec<Out> = Vec::new();
+        if log.npcs.iter().any(|l| l.flow == crate::skull_dad::FLOW) {
+            crate::skull_dad::stage(rf, &mut late, work, 100).unwrap();
+        }
         if green {
             crate::hints::got::stage(rf, &mut late, work, d, &npc_seed(), &npc_opts()).unwrap();
         }
@@ -2852,16 +2855,19 @@ mod tests {
 
     #[test]
     fn feat_every_character_line_red_or_green_notes_its_hint_waits_a_frame_and_updates_in_its_own_flow() {
-        use crate::hints::got::{message, said, LABEL, TALKS};
+        use crate::hints::got::{message, said, ALTAR_FLOW, ALTAR_LABEL, LABEL, TALKS};
         let Some(mut rf) = real() else { return };
         let d: Data = Data::load().unwrap();
         let log: Log = npc_log(&d);
         for green in [false, true] {
             let files: Vec<(String, Vec<u8>)> = npc_late(&mut rf, &d, &log, green);
             let flows: std::collections::HashMap<String, Flow> = crate::flow_extra::analyzed::flows_of(&mut rf, &files).unwrap();
-            assert_eq!(flows.len(), 8);
+            assert_eq!(flows.len(), npc_files().len());
             for (name, f) in &flows {
-                let old: Bf = game_flow(&mut rf, name);
+                let mut old: Bf = game_flow(&mut rf, name);
+                if name == crate::skull_dad::FLOW {
+                    crate::skull_dad::patch(&mut old).unwrap();
+                }
                 let was: &Flow = flow_of(&old, name);
                 let act = |at: u16| -> (&str, &str, u16, &Cont) {
                     let Kind::Action { next, actor, act, params: Some(p) } = &f.events[usize::from(at)].kind else { panic!("{name} {at} is no action") };
@@ -2872,15 +2878,22 @@ mod tests {
                 for l in log.npcs.iter().filter(|l| l.flow == name) {
                     let red: String = message(l.file, &l.label);
                     let ends: BS<u16> = was.events.iter().filter(|e| said(e) == Some(red.as_str())).flat_map(|e| e.kind.nexts()).collect();
-                    let after = |m: &str| -> Vec<u16> { (0..f.events.len()).filter(|&i| said(&f.events[i]) == Some(m)).map(|i| act(i as u16).2).collect() };
-                    let (reds, greens): (Vec<u16>, Vec<u16>) = (after(&red), after(&message(l.file, &format!("{LABEL}{}", l.label))));
-                    let colored: bool = green && TALKS.iter().any(|t| t.file == l.file);
-                    assert!(!reds.is_empty() && greens.len() == if colored { reds.len() } else { 0 }, "{red}");
-                    for at in reds.into_iter().chain(greens) {
-                        let (who, set, wait, p): (&str, &str, u16, &Cont) = act(at);
-                        assert_eq!((who, set, p.get("GameDataName")), (GAME_DATA, "EventTriggerSetGameDataBool", Some(&Val::Str(l.seen.clone()))), "{red}");
-                        assert!(matches!(p.get("Value"), Some(Val::Bool(v)) if *v != 0), "{red}");
-                        let (who, set, call, p): (&str, &str, u16, &Cont) = act(wait);
+                    let after = |ms: &[String]| -> Vec<u16> { (0..f.events.len()).filter(|&i| said(&f.events[i]).is_some_and(|m| ms.iter().any(|x| x == m))).map(|i| act(i as u16).2).collect() };
+                    let altar: bool = name == ALTAR_FLOW;
+                    let names: Vec<String> = if altar { (0..64).map(|n| message(l.file, &format!("{ALTAR_LABEL}{n:02}"))).collect() } else { vec![message(l.file, &format!("{LABEL}{}", l.label))] };
+                    let (reds, greens): (Vec<u16>, Vec<u16>) = (after(std::slice::from_ref(&red)), after(&names));
+                    let colored: bool = green && (altar || TALKS.iter().any(|t| t.file == l.file));
+                    assert!(!reds.is_empty() && greens.len() == if colored { reds.len() * names.len() } else { 0 }, "{red}");
+                    for mut at in reds.into_iter().chain(greens) {
+                        let mut told: Vec<Val> = Vec::new();
+                        while let (GAME_DATA, "EventTriggerSetGameDataBool", next, p) = act(at) {
+                            assert!(matches!(p.get("Value"), Some(Val::Bool(v)) if *v != 0), "{red}");
+                            told.push(p.get("GameDataName").unwrap().clone());
+                            at = next;
+                        }
+                        let want: BS<&str> = log.npcs.iter().filter(|x| (x.flow, x.file, &x.label) == (l.flow, l.file, &l.label)).map(|x| x.seen.as_str()).collect();
+                        assert_eq!(told, want.into_iter().map(|s| Val::Str(s.to_string())).collect::<Vec<Val>>(), "{red}");
+                        let (who, set, call, p): (&str, &str, u16, &Cont) = act(at);
                         assert_eq!((who, set, p.get("Frames")), ("EventSystemActor", "EventWait", Some(&Val::Int(1))), "{red}");
                         let Kind::Sub { next, flow, entry, .. } = &f.events[usize::from(call)].kind else { panic!("{red}: no update after the wait") };
                         assert_eq!((flow.as_str(), entry.as_str()), ("", rumors::NPC_UPDATE));
@@ -2910,7 +2923,7 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let log: Log = npc_log(&d);
         let told: Vec<&Card> = log.cards.iter().filter(|c| c.id.starts_with("OOTRR_NpcHint_")).collect();
-        assert_eq!(told.len(), 6);
+        assert_eq!(told.len(), rumors::tests::NPC_CARDS);
         let souls: Vec<u8> = crate::enemy_souls::flags::add_flags_mode(&staged_list(&rf.read_zs(LIST).unwrap()), crate::enemy_souls::Mode::Enemies, &[]).unwrap();
         let mut y: Byml = Byml::parse(&souls).unwrap();
         add_flags(&mut y, &log.cards).unwrap();
@@ -2921,7 +2934,7 @@ mod tests {
         let files: Vec<(String, Vec<u8>)> = npc_late(&mut rf, &d, &log, true);
         let mut flows: Vec<(String, Flow)> = crate::flow_extra::analyzed::flows_of(&mut rf, &files).unwrap().into_iter().collect();
         flows.extend([(&boot, BOOT_FLOW), (&get, GET_FLOW)].map(|(b, n)| (n.to_string(), flow_of(b, n).clone())));
-        let g: Play = Play { y, flows, ids: told.iter().map(|c| c.id.clone()).collect() };
+        let g: Play = Play { db: crate::flow_sim::db::Db::from_list(&y).unwrap(), y, flows, ids: told.iter().map(|c| c.id.clone()).collect() };
         for (c, n) in told.iter().zip(1..) {
             let seen: String = format!("OOTRR_NpcHintSeen_{n:02}");
             assert!(rows(&g.y, "Bool").contains(&crate::ap::saved::row(&seen)), "{seen}");
@@ -2938,6 +2951,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn feat_no_other_flow_of_the_game_says_a_hint_line() {
+        use crate::hints::got::{message, said};
+        let Some(mut rf) = real() else { return };
+        let log: Log = npc_log(&Data::load().unwrap());
+        let mut want: BS<(String, String)> = log.npcs.iter().map(|l| (l.flow.to_string(), message(l.file, &l.label))).collect();
+        assert!(want.remove(&(crate::skull_dad::FLOW.to_string(), crate::skull_dad::LINE.to_string())), "the build adds this line");
+        let lines: BS<String> = want.iter().map(|w| w.1.clone()).collect();
+        let files: BS<&str> = log.npcs.iter().map(|l| l.file.trim_end_matches(".msbt")).collect();
+        let mut have: BS<(String, String)> = BS::new();
+        for f in rf.list("Event/EventFlow").unwrap().into_iter().filter(|f| f.ends_with(".bfevfl.zs")) {
+            let raw: Vec<u8> = rf.read_zs(&f).unwrap();
+            if !files.iter().any(|x| raw.windows(x.len()).any(|w| w == x.as_bytes())) {
+                continue;
+            }
+            for flow in Bf::parse(&raw).unwrap().flows {
+                have.extend(flow.events.iter().filter_map(said).filter(|m| lines.contains(*m)).map(|m| (flow.name.clone(), m.to_string())));
+            }
+        }
+        assert_eq!(have, want);
     }
 
     #[test]
@@ -2975,7 +3010,7 @@ mod tests {
             let p: crate::slice::support::Plan = crate::slice::support::plan(&seed.settings().unwrap().settings).unwrap();
             let said: Vec<(String, Said)> = crate::hints::assign(&d, &seed, &labels).unwrap();
             let plain: Log = log(&d, &seed, &p).unwrap();
-            let with: Log = log_with_hints(&d, &seed, &p, &said, &flags).unwrap();
+            let with: Log = log_with_hints(&d, &seed, &p, &said, &flags, &BM::new()).unwrap();
             assert!(plain.stones.is_empty());
             let links: Vec<crate::kaepora::Link> = if souls { crate::kaepora::chain(&d, &seed) } else { Vec::new() };
             assert_eq!(links.len() > 5, souls);

@@ -361,6 +361,10 @@ fn hi(s: &str) -> String {
     format!("{HI}{s}{LO}")
 }
 
+fn medal_line(medal: &str, place: &str) -> String {
+    format!("The {} rests in {}.", hi(medal), hi(place))
+}
+
 fn place_of(d: &Data, seed: &SeedFile, item: &str) -> Option<String> {
     where_is(d, seed, item).and_then(|l| place(d, seed, &l)).or_else(|| world_of(seed, item))
 }
@@ -400,7 +404,7 @@ pub fn edits_shown(d: &Data, seed: &SeedFile, o: &Opts, shown: &std::collections
         for (m, boss) in MEDALLIONS {
             let here = || where_is(d, seed, m).or_else(|| Some(boss.to_string())).and_then(|l| place(d, seed, &l));
             if let Some(p) = world_of(seed, m).or_else(here) {
-                lines.push(format!("The {} rests in {}.", hi(m), hi(&p)));
+                lines.push(medal_line(m, &p));
             }
         }
         if !lines.is_empty() {
@@ -605,14 +609,22 @@ pub struct Giver {
     pub item: &'static str,
 }
 
-pub const GIVERS: [Giver; 6] = [
+pub const GIVERS: [Giver; 7] = [
     Giver { kind: Kind::BeardedMan, name: "Bearded Man", raw: "Ganondorf Soul", item: "Ganondorf's soul" },
     Giver { kind: Kind::KakarikoSon, name: "Kakariko Son", raw: "Dead Hand Soul", item: "the Dead Hand Soul" },
     Giver { kind: Kind::Malon, name: "Malon", raw: "Weird Egg", item: "the weird egg" },
     Giver { kind: Kind::Mido, name: "Mido", raw: "Kokiri Sword", item: "the Kokiri Sword" },
     Giver { kind: Kind::Saria, name: "Saria", raw: "Magic Meter", item: "magic power" },
     Giver { kind: Kind::Sheik, name: "Sheik", raw: "Light Arrows", item: "the Light Arrows" },
+    Giver { kind: Kind::Dampe, name: "Dampé's Diary", raw: "Progressive Hookshot", item: "a Progressive Hookshot" },
 ];
+pub const ALTAR_NAME: &str = "Temple Altar";
+pub const SKULL_NAME: &str = "Skulltula House";
+pub const FROG_NAME: &str = "Zora Frogs";
+pub const FAIRY_NAME: &str = "Great Fairy";
+const SKULL_DAD_DONE: &str = "GatheringTokenGold_Father_BacktoHuman";
+const STORM_DONE: &str = "MiniGame_FrogTenors_StormSong";
+const BUG_DONE: &str = "MiniGame_FrogTenors_InsectRepellent";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tale {
@@ -620,21 +632,70 @@ pub struct Tale {
     pub told: Told,
     pub text: String,
     pub lines: Vec<(&'static str, String)>,
+    pub done: Option<String>,
 }
 
-pub fn tales(d: &Data, seed: &SeedFile, o: &Opts, ganon_soul: bool) -> Vec<Tale> {
-    let mut es: Vec<Edit> = edits(d, seed, o);
+pub struct Spot {
+    pub giver: &'static str,
+    pub loc: &'static str,
+    pub lines: Vec<(&'static str, String)>,
+    pub done: String,
+}
+
+pub fn spots() -> Vec<Spot> {
+    let spot = |giver: &'static str, loc: &'static str, file: &'static str, labels: &[&str], done: &str| -> Spot {
+        Spot { giver, loc, lines: labels.iter().map(|l| (file, l.to_string())).collect(), done: done.to_string() }
+    };
+    let mut out: Vec<Spot> = SKULL_KIDS.iter().zip(crate::skull_dad::REWARDS).map(|((file, loc, _), (_, done))| spot(SKULL_NAME, loc, file, &[SKULL_KID_LABEL], done)).collect();
+    out.push(spot(SKULL_NAME, SKULL_DAD, SKULL_FILE, &[SKULL_DAD_LINE], SKULL_DAD_DONE));
+    out.push(spot(FROG_NAME, FROG_GAME, FROG_FILE, &["Talk_19"], BUG_DONE));
+    out.push(spot(FROG_NAME, FROG_RAIN, FROG_FILE, &FROG_INVITES, STORM_DONE));
+    for (loc, price, first) in FAIRIES {
+        let flow: &str = fountain(loc);
+        let [a, b, c]: [String; 3] = ["02", "01", "03"].map(|n| format!("Dm_FairyFountain_{price}_{n}"));
+        out.push(spot(FAIRY_NAME, loc, FAIRY_FILE, &[&a, &b, &c, first], &format!("HavePlayedEvent.{flow}")));
+    }
+    out
+}
+
+pub fn fountain(loc: &str) -> &'static str {
+    crate::story_skip::FAIRIES.iter().find(|(l, _)| *l == loc).map_or("", |(_, flow)| *flow)
+}
+
+pub fn tales(d: &Data, seed: &SeedFile, o: &Opts, ganon_soul: bool, shown: &std::collections::BTreeMap<String, String>) -> Vec<Tale> {
+    let mut es: Vec<Edit> = edits_shown(d, seed, o, shown);
     if ganon_soul {
         es.extend(ganon_soul_edits(d, seed));
     }
     let tale = |g: &Giver| -> Option<Tale> {
         let mine: Vec<&Edit> = es.iter().filter(|e| e.kind == g.kind).collect();
-        let (Op::Set(text) | Op::Append(text)): &Op = &mine.first()?.op;
+        let (Op::Set(text) | Op::Append(text)): &Op = &mine.iter().find(|e| e.file == DIARY_CHILD).or(mine.first())?.op;
         let loc: String = where_is(d, seed, g.raw)?;
         let hint: Hint = Hint { item: g.item.to_string(), place: place(d, seed, &loc)?, family: None };
-        Some(Tale { giver: g.name, told: Told::wanted(g.raw, hint, Some(&loc)), text: text.clone(), lines: mine.iter().map(|e| (e.file, e.label.clone())).collect() })
+        Some(Tale { giver: g.name, told: Told::wanted(g.raw, hint, Some(&loc)), text: text.clone(), lines: mine.iter().map(|e| (e.file, e.label.clone())).collect(), done: None })
     };
-    GIVERS.iter().filter_map(tale).collect()
+    let medal = |(m, boss): &(&str, &str)| -> Option<Tale> {
+        if world_of(seed, m).is_some() {
+            return None;
+        }
+        let loc: String = where_is(d, seed, m).unwrap_or_else(|| boss.to_string());
+        let hint: Hint = Hint { item: format!("the {m}"), place: place(d, seed, &loc)?, family: None };
+        let text: String = medal_line(m, &hint.place);
+        Some(Tale { giver: ALTAR_NAME, told: Told::wanted(m, hint, Some(&loc)), text, lines: vec![(ALTAR_FILE, ALTAR_LABEL.to_string())], done: None })
+    };
+    let fixed = |s: Spot| -> Option<Tale> {
+        let (file, label): &(&str, String) = s.lines.first()?;
+        let (Op::Set(text) | Op::Append(text)): &Op = &es.iter().find(|e| e.file == *file && e.label == *label)?.op;
+        let hint: Hint = Hint { item: reward(d, seed, s.loc, shown)?, place: place(d, seed, s.loc)?, family: None };
+        let told: Told = Told::wanted(&item_at(d, seed, s.loc)?, hint, Some(s.loc));
+        Some(Tale { giver: s.giver, told, text: text.replace("$0 ", ""), lines: s.lines, done: Some(s.done) })
+    };
+    let mut out: Vec<Tale> = GIVERS.iter().filter_map(tale).collect();
+    if o.has(Kind::Altar) {
+        out.extend(MEDALLIONS.iter().filter_map(medal));
+    }
+    out.extend(spots().into_iter().filter_map(fixed));
+    out
 }
 
 /// Number of visible characters, codes excluded.

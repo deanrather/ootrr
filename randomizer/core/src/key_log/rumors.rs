@@ -10,13 +10,13 @@ use crate::bfevfl::{Actor, Bf, Case, Cont, Entry, Flow, Kind, Val};
 use crate::error::{Error as E, Res};
 use crate::flags::{hash_name, FlagList};
 use crate::hints::mix::{stone_area, Spots};
-use crate::hints::got::{message, said, LABEL, TALKS};
+use crate::hints::got::{message, said, ALTAR_FLOW, ALTAR_LABEL as GOT_ALTAR, LABEL, TALKS};
 use crate::hints::{red, wrap_to, Hint, HintKind, Said, Told, STONES, WIDTH};
 use crate::kaepora::{label, Link, OWL};
 use crate::logic_items::ItemId;
 use crate::msbt::{from_markup, to_markup, Tok};
-use crate::npc_hints::{visible, Tale, HI as RED, LO as OFF, PAGE};
-use crate::npc_hints::{BEARDED_ADULT_FILE, BEARDED_CHILD_FILE, MALON_FILE, MIDO_FILE, SARIA_FILE, SARIA_SCENE_FILE, SHEIK_FILE, SON_FILE};
+use crate::npc_hints::{fountain, visible, Tale, FAIRIES, FROG_INVITES, HI as RED, LO as OFF, PAGE, SKULL_KIDS};
+use crate::npc_hints::{ALTAR_FILE, BEARDED_ADULT_FILE, BEARDED_CHILD_FILE, DIARY_ADULT, DIARY_CHILD, FAIRY_FILE, FROG_FILE, SARIA_SCENE_FILE, SKULL_FILE, SON_FILE};
 use crate::slice::data::{Data, Item};
 use crate::world::{Placement, World};
 
@@ -32,6 +32,7 @@ pub const NPC_UPDATE: &str = "OOTRRNpcHintUpdate";
 const NPC_SEEN: &str = "OOTRR_NpcHintSeen_";
 const NPC_ACTIVE: &str = "OOTRR_NpcHintActive_";
 const TEXTS: &str = "EventFlowMsg/";
+const FROG_FLOW: &str = "Animal_Frog_Blue";
 const STARTER: &str = "Npc_EventStarter";
 const TALK: &str = "EventTalkWithInstanceNameLabel";
 const WHICH: &str = "EventQueryGossipStoneCheckInstanceName";
@@ -249,7 +250,7 @@ fn heading(t: &Told) -> String {
     let name: &str = if t.item.contains("Link") { "a hidden soul" } else { &t.item };
     let (item, short): (String, String) = (red(name), red(&name.replace("Progressive ", "")));
     let fits = |s: &String| -> bool { visible(s) <= LINE_CHARS };
-    [format!("Find {item}{at}"), format!("Find {short}{at}")].into_iter().find(fits).unwrap_or_else(|| format!("Find {short}"))
+    [format!("Find {item}{at}"), format!("Find {short}{at}"), format!("Find {short}")].into_iter().find(fits).unwrap_or_else(|| format!("Find an item{at}"))
 }
 
 fn blank(id: String) -> Card {
@@ -362,13 +363,34 @@ fn told_body(who: &str, text: &str, width: usize) -> Res<String> {
     Ok(format!("{who} said:\n{}", keep_red(&rows)))
 }
 
-fn npc_flow(file: &'static str) -> &'static str {
-    TALKS.iter().find(|t| t.file == file).map_or_else(|| file.trim_start_matches(TEXTS).trim_end_matches(".msbt"), |t| t.flow)
+fn same_flow(file: &'static str) -> &'static str {
+    file.trim_start_matches(TEXTS).trim_end_matches(".msbt")
+}
+
+fn npc_flows(file: &'static str, label: &str) -> Vec<&'static str> {
+    if let Some(t) = TALKS.iter().find(|t| t.file == file) {
+        return vec![t.flow];
+    }
+    match file {
+        ALTAR_FILE => vec![ALTAR_FLOW],
+        SKULL_FILE => vec![crate::skull_dad::FLOW, crate::skull_repeat::FLOW],
+        FROG_FILE if label == FROG_INVITES[0] => vec![FROG_FLOW],
+        FAIRY_FILE => FAIRIES.iter().filter(|(_, price, first)| label == *first || label.contains(price)).map(|(loc, _, _)| fountain(loc)).collect(),
+        _ => vec![same_flow(file)],
+    }
 }
 
 pub fn npc_files() -> Vec<String> {
-    let files: [&str; 8] = [BEARDED_CHILD_FILE, BEARDED_ADULT_FILE, SON_FILE, MALON_FILE, MIDO_FILE, SARIA_FILE, SARIA_SCENE_FILE, SHEIK_FILE];
-    files.into_iter().map(|f| format!("Event/EventFlow/{}.bfevfl.zs", npc_flow(f))).collect()
+    let own: [&'static str; 7] = [BEARDED_CHILD_FILE, BEARDED_ADULT_FILE, SON_FILE, SARIA_SCENE_FILE, DIARY_ADULT, DIARY_CHILD, FROG_FILE];
+    let mut flows: BS<&str> = own.into_iter().chain(SKULL_KIDS.iter().map(|k| k.0)).map(same_flow).collect();
+    flows.extend(TALKS.iter().map(|t| t.flow));
+    flows.extend([ALTAR_FLOW, crate::skull_dad::FLOW, crate::skull_repeat::FLOW, FROG_FLOW]);
+    flows.extend(FAIRIES.iter().map(|(loc, _, _)| fountain(loc)));
+    flows.into_iter().map(|f| format!("Event/EventFlow/{f}.bfevfl.zs")).collect()
+}
+
+fn says(m: &str, l: &Line) -> bool {
+    m == message(l.file, &l.label) || m == message(l.file, &format!("{LABEL}{}", l.label)) || (l.file == ALTAR_FILE && m.starts_with(&message(ALTAR_FILE, GOT_ALTAR)))
 }
 
 pub fn npc_cards(tales: &[Tale], src: &Source) -> Res<(Vec<Card>, Vec<Line>)> {
@@ -377,12 +399,18 @@ pub fn npc_cards(tales: &[Tale], src: &Source) -> Res<(Vec<Card>, Vec<Line>)> {
         let n: usize = cards.len() + 1;
         let seen: String = format!("{NPC_SEEN}{n:02}");
         let mut c: Card = blank(format!("{OURS}NpcHint_{n:02}"));
-        let Some(got) = watch(&mut c, t.told.locations.iter().map(|l| (l, &t.told.raw)), src)? else { continue };
+        let got: Option<String> = match &t.done {
+            Some(flag) => Some(flag.clone()),
+            None => watch(&mut c, t.told.locations.iter().map(|l| (l, &t.told.raw)), src)?,
+        };
+        let Some(got) = got else { continue };
         c.title = title(Some(t.giver));
         c.body = told_body(t.giver, &t.text, BODY_CHARS)?;
         c.heading = heading(&t.told);
         show_until(&mut c, format!("{NPC_ACTIVE}{n:02}_Exp"), &seen, got);
-        lines.extend(t.lines.iter().map(|(file, label)| Line { flow: npc_flow(file), file, label: label.clone(), seen: seen.clone() }));
+        for (file, label) in &t.lines {
+            lines.extend(npc_flows(file, label).into_iter().map(|flow| Line { flow, file, label: label.clone(), seen: seen.clone() }));
+        }
         cards.push(c);
     }
     Ok((cards, lines))
@@ -511,7 +539,7 @@ pub fn patch_npc(b: &mut Bf, flow: &str, cards: &[Card], lines: &[Line]) -> Res<
     let mut hits: Vec<(usize, (u16, Vec<&str>))> = Vec::new();
     for (i, e) in f.events.iter().enumerate() {
         let (Some(m), Kind::Action { next, .. }) = (said(e), &e.kind) else { continue };
-        let seen: BS<&str> = lines.iter().filter(|l| m == message(l.file, &l.label) || m == message(l.file, &format!("{LABEL}{}", l.label))).map(|l| l.seen.as_str()).collect();
+        let seen: BS<&str> = lines.iter().filter(|l| says(m, l)).map(|l| l.seen.as_str()).collect();
         if !seen.is_empty() {
             hits.push((i, (*next, seen.into_iter().collect())));
         }
@@ -809,32 +837,138 @@ pub mod tests {
 
     pub const SWORD_CHEST: &str = "KF Kokiri Sword Chest";
 
+    const HOOK_CHEST: &str = "KF Storms Grotto Chest";
+    pub const NPC_CARDS: usize = 27;
+
     pub fn npc_opts() -> Opts {
-        Opts { on: GIVERS.iter().map(|g| g.kind).filter(|k| *k != Npc::BeardedMan).collect() }
+        Opts { on: crate::npc_hints::KINDS.iter().map(|k| k.0).chain([Npc::KakarikoSon]).collect() }
     }
 
     pub fn npc_seed() -> SeedFile {
-        let spots: [(&str, &str); 6] = [(CHESTS[0], "Ganondorf Soul"), (CHESTS[1], "Dead Hand Soul"), (CHESTS[2], "Weird Egg"), (CHESTS[3], "Kokiri Sword"), (SWORD_CHEST, "Magic Meter"), (POT, "Light Arrows")];
+        let spots: [(&str, &str); 7] = [
+            (CHESTS[0], "Ganondorf Soul"),
+            (CHESTS[1], "Dead Hand Soul"),
+            (CHESTS[2], "Weird Egg"),
+            (CHESTS[3], "Kokiri Sword"),
+            (SWORD_CHEST, "Magic Meter"),
+            (POT, "Light Arrows"),
+            (HOOK_CHEST, "Progressive Hookshot"),
+        ];
         let m: BM<String, String> = spots.iter().map(|(l, i)| (l.to_string(), i.to_string())).collect();
         SeedFile::new("s", &crate::settings::Settings::default(), "g", m).unwrap()
+    }
+
+    fn npc_tales(d: &Data) -> Vec<Tale> {
+        tales(d, &npc_seed(), &npc_opts(), true, &BM::new())
+    }
+
+    fn placed(pairs: &[(&str, &str)]) -> SeedFile {
+        let mut s: SeedFile = npc_seed();
+        s.placements.extend(pairs.iter().map(|(l, i)| (l.to_string(), i.to_string())));
+        s
+    }
+
+    #[test]
+    fn feat_the_altar_has_a_card_for_each_medallion_with_its_own_sentence() {
+        let (d, l): (Data, FlagList) = (Data::load().unwrap(), list());
+        let on: Opts = Opts { on: [Npc::Altar].into() };
+        let src: Source = source(&d, &l, &[], &[]);
+        let made = |s: &SeedFile| -> (Vec<Card>, Vec<Line>) { npc_cards(&tales(&d, s, &on, false, &BM::new()), &src).unwrap() };
+        let (v, lines): (Vec<Card>, Vec<Line>) = made(&npc_seed());
+        check_all(&v).unwrap();
+        let want: [(&str, &str); 6] = [
+            ("Forest", "the Forest Temple"),
+            ("Fire", "the Fire Temple"),
+            ("Water", "the Water Temple"),
+            ("Shadow", "the Shadow Temple"),
+            ("Spirit", "the Spirit Temple"),
+            ("Light", "the Temple of Time"),
+        ];
+        assert_eq!((v.len(), lines.len()), (6, 6));
+        for (c, (m, place)) in v.iter().zip(want) {
+            assert_eq!((c.title.as_str(), c.any[0].unset[0].clone()), ("Hint: Temple Altar", format!("IsGet.Item_Medal_{m}")));
+            assert_eq!(c.body, format!("Temple Altar said:\n\"The {RED}{m} Medallion{OFF} rests in {RED}{place}{OFF}.\""));
+            assert!(bare(&c.heading).starts_with(&format!("Find the {m} Medallion")), "{}", c.heading);
+        }
+        assert!(lines.iter().all(|x| (x.flow, x.label.as_str()) == ("DoorOfTime", "TempleOfTime_000")));
+        let moved: Vec<Card> = made(&placed(&[(HOOK_CHEST, "Fire Medallion")])).0;
+        assert!(moved[1].body.contains(&red("Kokiri Forest")), "{}", moved[1].body);
+        assert_eq!(moved[1].any[0].unset, [chest_flag(&d, HOOK_CHEST)]);
+        let given: Source = source(&d, &l, &[], &[("Light Medallion", 1)]);
+        assert_eq!(npc_cards(&tales(&d, &npc_seed(), &on, false, &BM::new()), &given).unwrap().0.len(), 5, "a medallion from the start has no card");
+    }
+
+    #[test]
+    fn feat_each_fixed_reward_is_a_card_with_the_item_at_its_own_spot() {
+        let (d, l): (Data, FlagList) = (Data::load().unwrap(), list());
+        let token = |n: u8| -> String { format!("KakarikoVillage_GatheringTokenGold_GetReward{n}") };
+        let fairy = |f: &str| -> String { format!("HavePlayedEvent.Dm_FairyFountain_{f}") };
+        let kid = |n: u8| -> Vec<String> { vec![format!("Npc_SkullChild_00{n}")] };
+        let flow = |f: &[&str]| -> Vec<String> { f.iter().map(|x| x.to_string()).collect() };
+        let fountain = |f: &str| -> Vec<String> { vec![format!("Dm_FairyFountain_{f}"); 4] };
+        let want: [(&str, &str, &str, String, Vec<String>); 14] = [
+            ("Kak 10 Gold Skulltula Reward", "Skulltula House", "10 tokens, we", token(10), kid(5)),
+            ("Kak 20 Gold Skulltula Reward", "Skulltula House", "20 tokens, we", token(20), kid(4)),
+            ("Kak 30 Gold Skulltula Reward", "Skulltula House", "30 tokens, we", token(30), kid(3)),
+            ("Kak 40 Gold Skulltula Reward", "Skulltula House", "40 tokens, we", token(40), kid(2)),
+            ("Kak 50 Gold Skulltula Reward", "Skulltula House", "50 tokens, we", token(50), kid(1)),
+            ("Kak 100 Gold Skulltula Reward", "Skulltula House", "100 tokens, I", "GatheringTokenGold_Father_BacktoHuman".to_string(), flow(&["Npc_SkullDad", "GatheringTokenGold"])),
+            ("ZR Frogs Bug Game", "Zora Frogs", "Once we're full", "MiniGame_FrogTenors_InsectRepellent".to_string(), flow(&["MiniGame_FrogTenors"])),
+            ("ZR Frogs Ocarina Game", "Zora Frogs", "Play us a stormy tune", "MiniGame_FrogTenors_StormSong".to_string(), flow(&["Animal_Frog_Blue", "MiniGame_FrogTenors", "MiniGame_FrogTenors"])),
+            ("DMT Great Fairy Reward", "Great Fairy", "An offering of rupees will suffice.", fairy("Din"), fountain("Din")),
+            ("HC Great Fairy Reward", "Great Fairy", "An offering of rupees will suffice.", fairy("Power"), fountain("Power")),
+            ("ZF Great Fairy Reward", "Great Fairy", "An offering of rupees will suffice.", fairy("Frore"), fountain("Frore")),
+            ("DMC Great Fairy Reward", "Great Fairy", "An offering of rupees will suffice.", fairy("Wisdom"), fountain("Wisdom")),
+            ("Colossus Great Fairy Reward", "Great Fairy", "An offering of rupees will suffice.", fairy("Nayru"), fountain("Nayru")),
+            ("OGC Great Fairy Reward", "Great Fairy", "An offering of rupees will suffice.", fairy("Courage"), fountain("Courage")),
+        ];
+        let on: Opts = Opts { on: [Npc::Skulltulas, Npc::Frogs, Npc::Fairies].into() };
+        let src: Source = source(&d, &l, &[], &[]);
+        let all: Vec<Tale> = tales(&d, &npc_seed(), &on, false, &BM::new());
+        assert_eq!(all.iter().map(|t| t.told.locations[0].as_str()).collect::<Vec<&str>>(), want.each_ref().map(|w| w.0));
+        let (v, lines): (Vec<Card>, Vec<Line>) = npc_cards(&all, &src).unwrap();
+        check_all(&v).unwrap();
+        for ((c, (loc, who, quote, got, flows)), n) in v.iter().zip(want).zip(1..) {
+            assert!(src.is(&got, "Bool"), "{got}");
+            assert_eq!((c.title.clone(), &c.any[0].unset), (format!("Hint: {who}"), &vec![got]), "{loc}");
+            assert!(bare(&c.body).contains(quote) && !c.body.contains('$'), "{}", c.body);
+            let said: Vec<&str> = lines.iter().filter(|x| x.seen == format!("{NPC_SEEN}{n:02}")).map(|x| x.flow).collect();
+            assert_eq!(said, flows, "{loc}");
+            let one: Vec<Tale> = tales(&d, &placed(&[(loc, "Boomerang"), (CHESTS[0], "Boomerang")]), &on, false, &BM::new());
+            let mine: Vec<&Tale> = one.iter().filter(|t| t.told.item == "the Boomerang").collect();
+            assert!(matches!(mine.as_slice(), [t] if t.told.locations == [loc] && t.text.contains(&red("the Boomerang"))), "{loc}");
+        }
+    }
+
+    #[test]
+    fn feat_a_disguised_trap_keeps_the_name_the_character_says() {
+        let d: Data = Data::load().unwrap();
+        let loc: &str = "DMT Great Fairy Reward";
+        let mut s: SeedFile = placed(&[(loc, "Ice Trap")]);
+        s.cold.insert(loc.to_string(), "Lens of Truth".to_string());
+        let shown: BM<String, String> = BM::from([(loc.to_string(), "Lens of Thruth".to_string())]);
+        let on: Opts = Opts { on: [Npc::Fairies].into() };
+        let t: Tale = tales(&d, &crate::frost::plain(&s), &on, false, &shown).remove(0);
+        assert_eq!(t.told.item, "the Lens of Thruth");
+        assert!(t.text.contains(&red("the Lens of Thruth")) && !t.text.contains("Ice Trap"), "{}", t.text);
     }
 
     #[test]
     fn feat_each_character_hint_is_a_card_from_their_word_until_its_spot_is_done() {
         let (d, l): (Data, FlagList) = (Data::load().unwrap(), list());
-        let all: Vec<Tale> = tales(&d, &npc_seed(), &npc_opts(), true);
-        let (v, lines): (Vec<Card>, Vec<Line>) = npc_cards(&all, &source(&d, &l, &[], &[])).unwrap();
+        let (v, lines): (Vec<Card>, Vec<Line>) = npc_cards(&npc_tales(&d), &source(&d, &l, &[], &[])).unwrap();
         check_all(&v).unwrap();
         let chest = |n: usize| -> String { chest_flag(&d, CHESTS[n]) };
-        let want: [(&str, &str, &str, String, usize); 6] = [
+        let want: [(&str, &str, &str, String, usize); GIVERS.len()] = [
             ("Bearded Man", "Ganondorf's soul", "Kokiri Forest", chest(0), 39),
             ("Kakariko Son", "the Dead Hand Soul", "Kokiri Forest", chest(1), 6),
             ("Malon", "the weird egg", "Kokiri Forest", chest(2), 3),
             ("Mido", "the Kokiri Sword", "Kokiri Forest", chest(3), 5),
             ("Saria", "magic power", "Kokiri Forest", chest_flag(&d, SWORD_CHEST), 5),
             ("Sheik", "the Light Arrows", "Lon Lon Ranch", "IsGet.Item_Arrow_Light".to_string(), 11),
+            ("Dampé's Diary", "a Hookshot", "Kokiri Forest", chest_flag(&d, HOOK_CHEST), 3),
         ];
-        assert_eq!(v.len(), want.len());
+        assert_eq!(v.len(), NPC_CARDS);
         for ((c, (who, item, place, got, said)), n) in v.iter().zip(want).zip(1..) {
             let (seen, active): (String, String) = (format!("OOTRR_NpcHintSeen_{n:02}"), format!("OOTRR_NpcHintActive_{n:02}_Exp"));
             assert_eq!((c.id.clone(), c.title.clone(), &c.unlock, &c.done), (format!("OOTRR_NpcHint_{n:02}"), format!("Hint: {who}"), &Some(active.clone()), &None));
@@ -844,15 +978,33 @@ pub mod tests {
             assert!(c.body.starts_with(&format!("{who} said:\n\"")) && c.body.ends_with('"'), "{}", c.body);
             assert_eq!(lines.iter().filter(|x| x.seen == seen).count(), said, "{who}");
         }
-        assert_eq!(flags(&v), (1..=6).map(|n| format!("OOTRR_NpcHintSeen_{n:02}")).collect::<Vec<String>>());
+        assert_eq!(bare(&v[6].body), "Dampé's Diary said: \"Dug up a real treasure today, one that stretches out real long! Hid it away in Kokiri Forest for safekeeping. Nobody'll find it there. Heh heh!\"");
+        assert_eq!(flags(&v), (1..=NPC_CARDS).map(|n| format!("OOTRR_NpcHintSeen_{n:02}")).collect::<Vec<String>>());
         assert_eq!(bare(&v[3].body), "Mido said: \"Not that someone like you could ever find the Kokiri Sword anyway. Everybody knows it's hidden in Kokiri Forest! ...Wait, forget I said that!\"");
     }
 
     #[test]
     fn feat_every_character_text_fits_its_pane_whole_and_keeps_its_red_names() {
         let d: Data = Data::load().unwrap();
-        for t in tales(&d, &npc_seed(), &npc_opts(), true) {
+        for t in npc_tales(&d) {
             assert!(title(Some(t.giver)).chars().count() <= TITLE_CHARS);
+            if t.done.is_some() {
+                for i in &d.items {
+                    let item: String = crate::npc_hints::item_phrase(&i.name);
+                    let b: String = told_body(t.giver, &t.text.replace(&red(&t.told.item), &red(&item)), BODY_CHARS).unwrap();
+                    assert_fits(&b, BODY_ROWS, BODY_CHARS);
+                    assert!(bare(&b).contains(&item) && !b.contains('$') && b.ends_with('"'), "{b}");
+                    let hint: Hint = Hint { item, ..t.told.hint.clone() };
+                    let h: String = heading(&Told { hint, ..t.told.clone() });
+                    assert_fits(&h, 1, LINE_CHARS);
+                    assert!(!h.contains("Link"), "{h}");
+                }
+                let far: Hint = Hint { item: "Ami's Progressive Mining Laser of the Deep Caves".to_string(), ..t.told.hint.clone() };
+                let h: String = heading(&Told { hint: far, ..t.told.clone() });
+                assert_fits(&h, 1, LINE_CHARS);
+                assert!(h.starts_with("Find an item ") && h.contains(t.told.place.trim_start_matches(OUTSIDE)), "{h}");
+                continue;
+            }
             for (place, _) in crate::hints::area::AREAS {
                 let text: String = t.text.replace(&red(&t.told.place), &red(place));
                 assert!(text.contains(place), "{text}");
@@ -873,21 +1025,21 @@ pub mod tests {
     fn feat_a_character_with_no_hint_this_seed_has_no_card() {
         let (d, l): (Data, FlagList) = (Data::load().unwrap(), list());
         let src: Source = source(&d, &l, &[], &[]);
-        let made = |on: &[Npc], ganon: bool, seed: &SeedFile| -> Vec<String> { npc_cards(&tales(&d, seed, &Opts { on: on.iter().copied().collect() }, ganon), &src).unwrap().0.into_iter().map(|c| c.title).collect() };
+        let made = |on: &[Npc], ganon: bool, seed: &SeedFile| -> Vec<String> { npc_cards(&tales(&d, seed, &Opts { on: on.iter().copied().collect() }, ganon, &BM::new()), &src).unwrap().0.into_iter().map(|c| c.title).collect() };
         assert!(made(&[], false, &npc_seed()).is_empty());
         assert_eq!(made(&[], true, &npc_seed()), ["Hint: Bearded Man"]);
-        assert_eq!(made(&[Npc::Mido, Npc::Altar], false, &npc_seed()), ["Hint: Mido"]);
+        assert_eq!(made(&[Npc::Mido], false, &npc_seed()), ["Hint: Mido"]);
         let plain: SeedFile = SeedFile { placements: BM::new(), ..npc_seed() };
         assert!(made(&[Npc::KakarikoSon, Npc::Malon], true, &plain).is_empty(), "no soul is placed and the egg is Malon's own gift");
         let given: Source = source(&d, &l, &[], &[("Light Arrows", 1)]);
-        let (cards, lines): (Vec<Card>, Vec<Line>) = npc_cards(&tales(&d, &npc_seed(), &npc_opts(), false), &given).unwrap();
+        let (cards, lines): (Vec<Card>, Vec<Line>) = npc_cards(&tales(&d, &npc_seed(), &npc_opts(), false, &BM::new()), &given).unwrap();
         assert!(!cards.iter().any(|c| c.title == "Hint: Sheik") && !lines.iter().any(|x| x.flow == "Npc_Hylia_Sheik_Adult"), "nothing shows when this spot is done");
     }
 
     #[test]
     fn feat_every_character_line_has_its_flow_in_the_list_of_game_files() {
         let d: Data = Data::load().unwrap();
-        let need: BS<String> = tales(&d, &npc_seed(), &npc_opts(), true).iter().flat_map(|t| &t.lines).map(|(f, _)| format!("Event/EventFlow/{}.bfevfl.zs", npc_flow(f))).collect();
+        let need: BS<String> = npc_tales(&d).iter().flat_map(|t| &t.lines).flat_map(|(f, l)| npc_flows(f, l)).map(|f| format!("Event/EventFlow/{f}.bfevfl.zs")).collect();
         assert_eq!(need, npc_files().into_iter().collect());
         let all: Vec<String> = crate::required::list(&d);
         assert!(need.iter().all(|f| all.contains(f)), "{need:?}");

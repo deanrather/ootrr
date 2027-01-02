@@ -266,6 +266,13 @@ mod tests {
         let o = crate::npc_hints::Opts { on: [crate::npc_hints::Kind::Altar].into() };
         let altar: String = format!("{:?}", crate::npc_hints::edits(&d, &seed, &o));
         assert!(altar.contains("Ami's world"), "{altar}");
+        let all: crate::npc_hints::Opts = crate::npc_hints::Opts { on: crate::npc_hints::KINDS.iter().map(|k| k.0).collect() };
+        let mut mine: crate::settings::seed::SeedFile = seed.clone();
+        mine.placements.insert(crate::npc_hints::SKULL_DAD.to_string(), "AP: 99bd67686da0".to_string());
+        let told: Vec<crate::npc_hints::Tale> = crate::npc_hints::tales(&d, &mine, &all, false, &Default::default());
+        assert_eq!(told.iter().filter(|t| t.giver == crate::npc_hints::ALTAR_NAME).count(), 5, "a medallion in another world has no card");
+        let dad: &crate::npc_hints::Tale = told.iter().find(|t| t.told.locations == [crate::npc_hints::SKULL_DAD]).unwrap();
+        assert!(dad.told.item == "Ami's Master Sword" && dad.text.contains("Ami's Master Sword"), "{dad:?}");
         drop(_extras);
         assert_eq!(crate::slice::data::away(), Away::default(), "a plain build after this one knows none of it");
     }
