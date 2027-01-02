@@ -596,7 +596,14 @@ pub fn build_data_held_with(
     }));
     let mut traps: Vec<u64> = ts.iter().filter(|t| t.old_actor == crate::slice::trap_chests::ACTOR).map(|t| t.hash).collect();
     traps.extend(crate::slice::silver::trap_hashes(&d, seed));
-    let log: crate::key_log::Log = crate::key_log::log(&d, seed, &p)?;
+    let log: crate::key_log::Log = if p.hints {
+        let labels: Vec<String> = crate::hints::stones(&mut rf)?;
+        let said: Vec<(String, crate::hints::Said)> = crate::hints::assign(&d, seed, &labels)?;
+        let flags: crate::flags::FlagList = crate::flags_build::load(&mut rf)?;
+        crate::key_log::log_with_hints(&d, seed, &p, &said, &flags)?
+    } else {
+        crate::key_log::log(&d, seed, &p)?
+    };
     let c: crate::slice::stages::Ctx = crate::slice::stages::Ctx {
         d: &d,
         seed,
