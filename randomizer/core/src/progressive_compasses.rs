@@ -19,7 +19,7 @@ pub const LOGIC: &str = "ootrr_enhanced_maps";
 pub const TITLE: &str = "Map & Compass Behavior";
 pub const TIP: &str = "What Maps and Compasses do, and whether the overworld has them too.";
 pub const VANILLA_TIP: &str = "They work as in the original game, in dungeons only.";
-pub const ENHANCED_TIP: &str = "Adds a Map and a Compass for each of 6 overworld regions.\n\nA region's Map clears its fog and turns on its minimap.\n\nA Compass shows if an area has treasure you can reach now, and how many checks remain.\n\nWith both, every remaining check is marked on the map.";
+pub const ENHANCED_TIP: &str = "Adds a Map and a Compass for 6 overworld regions.\n\nA Region Map clears fog and unlocks the minimap.\n\nA Compass counts remaining treasure and fades if none is obtainable yet.\n\nWith both, every remaining treasure is marked on the map.";
 
 pub struct AreaItem {
     pub item: &'static str,

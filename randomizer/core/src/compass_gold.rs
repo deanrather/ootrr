@@ -25,8 +25,8 @@ use crate::slice::support::{Keep, Plan};
 use crate::staging::Out;
 
 pub const ENTRY_PREFIX: &str = "Success_Area";
-const MAP_CAPTION: &str = "It clears the clouds over these lands and turns on their minimap.";
-const COMPASS_CAPTION: &str = "It shows on your Map where treasure remains in these lands.";
+const MAP_CAPTION: &str = "It clears the clouds over these lands and unlocks their minimap.";
+const COMPASS_CAPTION: &str = "It counts the treasure left in these lands. The compass fades if none is obtainable yet.";
 const READ_FLAG: &str = "HoldGameDataGetBoolSimple";
 const FLAG_NAME: &str = "GameDataNameBool";
 pub const OWLS: [(&str, &str, &str); 2] = [
