@@ -91,6 +91,7 @@ impl Quest {
             intro: false,
             done,
             unlock: None,
+            quiet_done: false,
             tallies: Vec::new(),
             any: Vec::new(),
             least: Vec::new(),
@@ -105,6 +106,7 @@ impl Quest {
         match self.objectives.as_slice() {
             [] => bad("has no objective"),
             [o] => Ok(vec![self.card(&self.id, Kind::Single, &self.name, o.heading(), &o.tasks, self.done())]),
+            _ if self.unlock.is_some() => bad("is not a single card and cannot be hidden"),
             many => {
                 let heading: &str = self.heading.as_deref().unwrap_or(PICK);
                 let mut out: Vec<Card> = vec![self.card(&self.id, Kind::Header, &self.name, heading, &[], self.done())];
@@ -189,6 +191,7 @@ mod tests {
             intro: false,
             done: rule(&["Enough_Exp", "Flag_7"]),
             unlock: None,
+            quiet_done: false,
             tallies: Vec::new(),
             any: Vec::new(),
             least: Vec::new(),
