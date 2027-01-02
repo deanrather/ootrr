@@ -2,7 +2,7 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use super::any_of::AnyOf;
 use super::at_least::AtLeast;
-use super::card::{Card, Kind as Ck, BODY_ROWS, LINE_CHARS, OURS, STEP};
+use super::card::{Card, Kind as Ck, BODY_ROWS, HEADING_CHARS, LINE_CHARS, OURS, STEP};
 use super::{mark, progress, CHALLENGE, GAME_DATA, PREFIX};
 use crate::ap::export::Detect;
 use crate::bfevfl::flow::NONE;
@@ -10,10 +10,11 @@ use crate::bfevfl::{Actor, Bf, Case, Cont, Entry, Flow, Kind, Val};
 use crate::error::{Error as E, Res};
 use crate::flags::{hash_name, FlagList};
 use crate::hints::mix::{stone_area, Spots};
-use crate::hints::{wrap, Hint, HintKind, Said, Told, STONES};
+use crate::hints::{red, wrap, wrap_to, Hint, HintKind, Said, Told, STONES, WIDTH};
 use crate::kaepora::{label, Link, OWL};
 use crate::logic_items::ItemId;
-use crate::msbt::{from_markup, Tok};
+use crate::msbt::{from_markup, to_markup, Tok};
+use crate::npc_hints::{visible, HI as RED, LO as OFF};
 use crate::slice::data::{Data, Item};
 use crate::world::{Placement, World};
 
@@ -25,8 +26,6 @@ pub const OWL_UPDATE: &str = "OOTRRKaeporaUpdate";
 const OWL_SEEN: &str = "OOTRR_KaeporaSeen_";
 const OWL_ACTIVE: &str = "OOTRR_KaeporaActive_";
 const OWL_NAME: &str = "Kaepora";
-const HERO: &str = "Way of the Hero";
-const FOOL: &str = "Foolish Area";
 const STARTER: &str = "Npc_EventStarter";
 const TALK: &str = "EventTalkWithInstanceNameLabel";
 const WHICH: &str = "EventQueryGossipStoneCheckInstanceName";
@@ -200,24 +199,42 @@ fn title(place: Option<&str>) -> String {
     format!("Hint: {at}")
 }
 
-fn within(place: &str) -> String {
-    let word: &str = if place == TRAIL { "on" } else { "in" };
-    format!(" {word} {place}")
+fn within(place: &str) -> &'static str {
+    if place == TRAIL { "on" } else { "in" }
 }
 
-fn body(place: Option<&str>, text: &str) -> String {
-    let at: String = place.map(within).unwrap_or_default();
-    format!("A {STONE}{at} whispered:\n{}", wrap(&format!("\"{text}\"")).join("\n"))
+fn intro(place: Option<&str>) -> String {
+    let at: String = place.map(|p| format!(" {} {p}", within(p))).unwrap_or_default();
+    format!("A {STONE}{at} whispered:")
+}
+
+fn keep_red(rows: &[String]) -> String {
+    let mut open: bool = false;
+    let mut out: Vec<String> = Vec::new();
+    for r in rows {
+        let head: &str = if open { RED } else { "" };
+        open = match (r.rfind(RED), r.rfind(OFF)) {
+            (None, None) => open,
+            (on, off) => on > off,
+        };
+        out.push(format!("{head}{r}{}", if open { OFF } else { "" }));
+    }
+    out.join("\n")
+}
+
+fn quote(text: &str, width: usize) -> String {
+    keep_red(&wrap_to(&format!("\"{text}\""), width))
 }
 
 fn heading(t: &Told) -> String {
-    let at: String = match t.place.strip_prefix(OUTSIDE) {
-        Some(x) => format!(" outside {x}"),
-        None => within(&t.place),
+    let (word, place): (&str, &str) = match t.place.strip_prefix(OUTSIDE) {
+        Some(x) => ("outside", x),
+        None => (within(&t.place), &t.place),
     };
-    let item: String = if t.item.contains("Link") { "a hidden soul".to_string() } else { t.item.clone() };
-    let short: String = item.replace("Progressive ", "");
-    let fits = |s: &String| -> bool { s.chars().count() <= LINE_CHARS };
+    let at: String = format!(" {word} {}", red(place));
+    let name: &str = if t.item.contains("Link") { "a hidden soul" } else { &t.item };
+    let (item, short): (String, String) = (red(name), red(&name.replace("Progressive ", "")));
+    let fits = |s: &String| -> bool { visible(s) <= LINE_CHARS };
     [format!("Find {item}{at}"), format!("Find {short}{at}")].into_iter().find(fits).unwrap_or_else(|| format!("Find {short}"))
 }
 
@@ -311,20 +328,20 @@ fn show_until(c: &mut Card, active: String, seen: &str, got: String) {
     c.unlock = Some(active);
 }
 
-fn plain(text: &str) -> Res<String> {
-    let text_of = |t: Tok| -> Option<String> { if let Tok::Text(x) = t { Some(x) } else { None } };
-    Ok(from_markup(text)?.into_iter().filter_map(text_of).collect())
+fn only_colors(text: &str) -> Res<String> {
+    let kept: Vec<Tok> = from_markup(text)?.into_iter().filter(|t| matches!(t, Tok::Text(_) | Tok::Code { grp: 0, kind: 3, .. })).collect();
+    Ok(to_markup(&kept))
 }
 
 fn owl_body(text: &str) -> Res<String> {
-    let text: String = plain(text)?;
+    let text: String = only_colors(text)?;
     let pages: Vec<&str> = text.split('|').collect();
     let room: usize = BODY_ROWS - 1;
-    let quote = |p: &[&str]| -> Vec<String> { wrap(&format!("\"{}\"", p.join(" "))) };
+    let rows_of = |p: &[&str]| -> Vec<String> { wrap(&format!("\"{}\"", p.join(" "))) };
     let told: &[&str] = pages.get(1..).filter(|p| !p.is_empty()).unwrap_or(&pages);
     let fits = |r: &Vec<String>| -> bool { r.len() <= room };
-    let rows: Vec<String> = [quote(&pages), quote(told)].into_iter().find(fits).unwrap_or_else(|| quote(&told[..1]).into_iter().take(room).collect());
-    Ok(format!("{OWL_NAME} Gaebora said:\n{}", rows.join("\n")))
+    let rows: Vec<String> = [rows_of(&pages), rows_of(told)].into_iter().find(fits).unwrap_or_else(|| rows_of(&told[..1]).into_iter().take(room).collect());
+    Ok(format!("{OWL_NAME} Gaebora said:\n{}", keep_red(&rows)))
 }
 
 pub fn owl_cards(links: &[Link]) -> Res<Vec<Card>> {
@@ -354,6 +371,7 @@ pub fn cards(said: &[(String, Said)], src: &Source) -> Res<Made> {
             [one] => Some(area(&said[*one].0)?),
             _ => None,
         };
+        c.body = intro(place);
         let got: Option<String> = match s {
             Said::Item(t) => {
                 let got: Option<String> = watch(&mut c, t.locations.iter().map(|l| (l, &t.raw)), src)?;
@@ -361,14 +379,15 @@ pub fn cards(said: &[(String, Said)], src: &Source) -> Res<Made> {
                     continue;
                 }
                 (c.title, c.heading) = (title(place), heading(t));
+                c.body = format!("{}\n{}", c.body, quote(&s.colored(), WIDTH));
                 got
             }
             Said::Hero(a) => {
-                (c.title, c.heading) = (title(Some(a)), HERO.to_string());
+                (c.title, c.heading) = (title(Some(a)), quote(&s.colored(), HEADING_CHARS));
                 watch_hero(&mut c, a, src)?
             }
             Said::Fool(a) => {
-                (c.title, c.heading) = (title(Some(a)), FOOL.to_string());
+                (c.title, c.heading) = (title(Some(a)), quote(&s.colored(), HEADING_CHARS));
                 None
             }
             Said::Joke(_) => continue,
@@ -377,7 +396,6 @@ pub fn cards(said: &[(String, Said)], src: &Source) -> Res<Made> {
             Some(got) => show_until(&mut c, format!("{ACTIVE}{n:02}_Exp"), &seen, got),
             None => c.unlock = Some(seen.clone()),
         }
-        c.body = body(place, &s.text());
         for i in at {
             made.stones.insert(u32::try_from(i).map_err(|_| E::Format("key log: too many gossip stones"))?, seen.clone());
         }
@@ -484,9 +502,20 @@ pub fn patch(b: &mut Bf, cards: &[Card], stones: &BM<u32, String>) -> Res<()> {
 
 #[cfg(test)]
 pub mod tests {
-    use super::super::card::{check_all, BODY_CHARS, BODY_ROWS, TITLE_CHARS};
+    use super::super::card::{check_all, BODY_CHARS, BODY_ROWS, HEADING_ROWS, TITLE_CHARS};
     use super::*;
     use crate::hints::SKIP;
+
+    fn bare(text: &str) -> String {
+        text.replace(RED, "").replace(OFF, "").replace('\n', " ")
+    }
+
+    fn assert_fits(text: &str, rows: usize, chars: usize) {
+        assert!(text.lines().count() <= rows && text.lines().all(|r| visible(r) <= chars), "{text}");
+        assert!(text.contains(RED) && text.lines().all(|r| r.matches(RED).count() == r.matches(OFF).count() && r.rfind(RED) <= r.rfind(OFF)), "{text}");
+        assert_eq!(to_markup(&from_markup(text).unwrap()), text);
+        assert!(!bare(text).contains(['{', '}', '|']), "{text}");
+    }
 
     pub const CHESTS: [&str; 4] = ["KF Midos Top Left Chest", "KF Midos Top Right Chest", "KF Midos Bottom Left Chest", "KF Midos Bottom Right Chest"];
     const POT: &str = "LLR Talons House Pot 1";
@@ -563,8 +592,8 @@ pub mod tests {
         assert!(m.cards.iter().all(|c| c.kind == Ck::Single && c.done.is_none() && c.quiet_done && is_hint(c) && c.lines.is_empty()));
         assert_eq!((one.id.as_str(), one.title.as_str(), one.unlock.as_deref()), ("OOTRR_Hint_01", "Hint: Gossip Stone", Some("OOTRR_HintActive_01_Exp")));
         assert_eq!(one.any, [AnyOf { unset: vec![chest_flag(&d, CHESTS[0])], ..AnyOf::all("OOTRR_HintActive_01_Exp", &[&seen(1)]) }]);
-        assert_eq!(one.body, "A Gossip Stone whispered:\n\"They say that a grappling tool lies in Kokiri Forest.\"");
-        assert_eq!(one.heading, "Find a grappling tool in Kokiri Forest");
+        assert_eq!(one.body, "A Gossip Stone whispered:\n\"They say that {0.3:0000}a grappling tool{0.3:ffff} lies in {0.3:0000}Kokiri Forest{0.3:ffff}.\"");
+        assert_eq!(one.heading, "Find {0.3:0000}a grappling tool{0.3:ffff} in {0.3:0000}Kokiri Forest{0.3:ffff}");
         assert_eq!((two.id.as_str(), two.title.as_str()), ("OOTRR_Hint_02", "Hint: Sacred Meadow"));
         assert!(two.body.starts_with("A Gossip Stone in the Sacred Forest Meadow whispered:\n\"They say that "), "{}", two.body);
         assert_eq!((wants(one), wants(two)), (vec![chest_flag(&d, CHESTS[0])], vec![chest_flag(&d, CHESTS[2])]));
@@ -588,8 +617,8 @@ pub mod tests {
         let seen = |n: u32| -> String { format!("OOTRR_HintSeen_{n:02}") };
         assert_eq!(m.stones, BM::from([(0, seen(2)), (1, seen(2)), (2, seen(1))]), "an item hint keeps its number");
         let [_, c] = m.cards.as_slice() else { panic!("{} cards", m.cards.len()) };
-        assert_eq!((c.title.as_str(), c.heading.as_str(), c.unlock.as_deref()), ("Hint: Lost Woods", "Way of the Hero", Some("OOTRR_HintActive_02_Exp")));
-        assert_eq!(c.body, "A Gossip Stone whispered:\n\"They say that the Lost Woods is on the way of the\nhero.\"");
+        assert_eq!((c.title.as_str(), c.body.as_str(), c.unlock.as_deref()), ("Hint: Lost Woods", "A Gossip Stone whispered:", Some("OOTRR_HintActive_02_Exp")));
+        assert_eq!(c.heading, "\"They say that {0.3:0000}the Lost Woods{0.3:ffff} is on the way of the\nhero.\"");
         assert_eq!(wants(c), ["IsGet.Item_Hammer".to_string(), chest_flag(&d, CHESTS[0]), chest_flag(&d, CHESTS[1])]);
         for spots in [&[][..], &[(CHESTS[0], "Bow"), (POT, "Bottle")]] {
             let c: Card = made(spots).cards.remove(1);
@@ -598,7 +627,7 @@ pub mod tests {
         }
         assert_eq!(flags(&made(&[]).cards), [seen(1), seen(2)]);
         let one: Made = cards(&on(vec![("GOSSIP_GORON_CITY_01", hero())]), &source(&d, &l, &[], &[])).unwrap();
-        assert!(one.cards[0].body.starts_with("A Gossip Stone in Goron City whispered:\n"), "{}", one.cards[0].body);
+        assert_eq!(one.cards[0].body, "A Gossip Stone in Goron City whispered:");
         assert_eq!(one.cards[0].title, "Hint: Lost Woods");
     }
 
@@ -613,11 +642,12 @@ pub mod tests {
         assert_eq!(m.stones, BM::from([(0, seen(1)), (1, seen(1)), (2, seen(2))]));
         assert_eq!(flags(&m.cards), [seen(1), seen(2)]);
         for (c, n) in m.cards.iter().zip(1..) {
-            assert_eq!((c.heading.as_str(), &c.unlock, &c.done), ("Foolish Area", &Some(seen(n)), &None));
+            assert_eq!((&c.unlock, &c.done), (&Some(seen(n)), &None));
             assert!(c.any.is_empty() && is_hint(c));
         }
         assert_eq!(m.cards.iter().map(|c| c.title.as_str()).collect::<Vec<&str>>(), ["Hint: Training Ground", "Hint: Lake Hylia"]);
-        assert!(m.cards[0].body.starts_with("A Gossip Stone whispered:\n") && m.cards[1].body.starts_with("A Gossip Stone in Zora's River whispered:\n"));
+        assert_eq!(m.cards.iter().map(|c| c.body.as_str()).collect::<Vec<&str>>(), ["A Gossip Stone whispered:", "A Gossip Stone in Zora's River whispered:"]);
+        assert_eq!(m.cards[1].heading, "\"They say that clearing {0.3:0000}Lake Hylia{0.3:ffff} is a foolish\nchoice.\"");
     }
 
     #[test]
@@ -628,12 +658,20 @@ pub mod tests {
         assert!(titles.iter().all(|t| t.chars().count() <= TITLE_CHARS), "{titles:?}");
         for a in areas {
             for s in [Said::Hero(a.to_string()), Said::Fool(a.to_string())] {
-                for place in AREAS.iter().map(|(_, p)| Some(*p)).chain([None]) {
-                    let b: String = body(place, &s.text());
-                    assert!(b.lines().count() <= BODY_ROWS && b.lines().all(|r| r.chars().count() <= BODY_CHARS), "{b}");
-                }
+                let h: String = quote(&s.colored(), HEADING_CHARS);
+                assert_fits(&h, HEADING_ROWS, HEADING_CHARS);
+                assert_eq!(bare(&h), format!("\"{}\"", s.text()));
             }
         }
+    }
+
+    #[test]
+    fn feat_a_name_broken_over_two_rows_is_red_on_both() {
+        let s: Said = Said::Hero("the area outside Ganon's Castle and its moat".to_string());
+        assert_eq!(quote(&s.colored(), HEADING_CHARS), "\"They say that {0.3:0000}the area outside Ganon's Castle and its{0.3:ffff}\n{0.3:0000}moat{0.3:ffff} is on the way of the hero.\"");
+        let b: String = owl_body("Hoo!{5.0}|Know this: {0.3:0000}the Hover Boots{0.3:ffff} awaits you in {0.3:0000}the area outside Ganon's Castle{0.3:ffff}.").unwrap();
+        assert_fits(b.split_once('\n').unwrap().1,BODY_ROWS - 1, BODY_CHARS);
+        assert!(b.contains("{0.3:ffff}\n{0.3:0000}"), "{b}");
     }
 
     #[test]
@@ -647,13 +685,14 @@ pub mod tests {
             assert_eq!(c.any, [AnyOf { unset: vec![l.flag], ..AnyOf::all(&active, &[&format!("OOTRR_KaeporaSeen_{i:02}")]) }]);
             assert!(c.kind == Ck::Single && c.quiet_done && is_owl(c) && !is_hint(c));
         }
-        assert_eq!(v[0].heading, "Find the Boomerang in Zora's Domain");
-        assert_eq!(v[0].body.replace('\n', " "), "Kaepora Gaebora said: \"Hoo hoo! Heed my words, Link! Know this: the Boomerang awaits you in Zora's Domain. You will need it on your journey. Hoo hoo!\"");
+        assert_eq!(v[0].heading, "Find {0.3:0000}the Boomerang{0.3:ffff} in {0.3:0000}Zora's Domain{0.3:ffff}");
+        assert!(v[0].body.contains("{0.3:0000}the Boomerang{0.3:ffff}"), "{}", v[0].body);
+        assert_eq!(bare(&v[0].body), "Kaepora Gaebora said: \"Hoo hoo! Heed my words, Link! Know this: the Boomerang awaits you in Zora's Domain. You will need it on your journey. Hoo hoo!\"");
         assert!(owl_cards(&[]).unwrap().is_empty());
     }
 
     #[test]
-    fn feat_every_owl_text_fits_its_pane_without_markup() {
+    fn feat_every_owl_text_fits_its_pane_and_keeps_its_red_names() {
         use crate::kaepora::{guarded, told_for, FLAGS, REWARDS};
         let items: Vec<&str> = FLAGS.iter().map(|(i, _)| *i).chain(crate::enemy_souls::souls::all().chain(crate::boss_souls::all()).map(|b| b.item)).chain([crate::bombchu_bag::ITEM, crate::child_wallet::ITEM]).collect();
         let areas: Vec<&str> = crate::hints::area::AREAS.iter().map(|(a, _)| *a).collect();
@@ -662,12 +701,13 @@ pub mod tests {
                 let texts: Vec<String> = areas.iter().map(|to| told_for(item, place, to)).chain(REWARDS.iter().map(|r| guarded(item, place, r.2))).chain([crate::kaepora::told(item, place)]).collect();
                 for text in texts {
                     let b: String = owl_body(&text).unwrap();
-                    assert!(b.lines().count() <= BODY_ROWS && b.lines().all(|r| r.chars().count() <= BODY_CHARS), "{b}");
-                    assert!(!b.contains(['{', '}', '|']) && b.ends_with('"') && b.contains("Know this: "), "{b}");
-                    assert!(b.replace('\n', " ").contains(&format!("awaits you in {place}")), "{b}");
+                    assert_fits(&b, BODY_ROWS, BODY_CHARS);
+                    assert!(b.ends_with('"') && bare(&b).contains("Know this: "), "{b}");
+                    assert!(bare(&b).contains(&format!("awaits you in {place}")), "{b}");
                 }
                 let c: Card = owl_cards(&[Link { item: item.to_string(), place: place.to_string(), flag: "IsGet.Item_Hammer".to_string(), text: crate::kaepora::told(item, place) }]).unwrap().remove(0);
-                assert!(c.heading.starts_with("Find ") && c.heading.chars().count() <= LINE_CHARS && !c.heading.contains("Link"), "{}", c.heading);
+                assert_fits(&c.heading, 1, LINE_CHARS);
+                assert!(c.heading.starts_with("Find {0.3:0000}") && !c.heading.contains("Link"), "{}", c.heading);
             }
         }
     }
@@ -699,25 +739,26 @@ pub mod tests {
             for (place, _) in crate::hints::area::AREAS {
                 let t: Told = Told::wanted(raw, Hint::own(raw, place.to_string(), false), None);
                 let h: String = heading(&t);
-                assert!(h.chars().count() <= LINE_CHARS && h.starts_with("Find "), "{h}");
-                assert!(!h.contains("Link") && !h.to_lowercase().contains("forge") && !h.contains('/') && !h.contains("in the area"), "{h}");
-                for (_, at) in AREAS {
-                    let text: String = Said::Item(t.clone()).text();
-                    let b: String = body(Some(at), &text);
-                    assert!(b.lines().count() <= BODY_ROWS && b.lines().all(|r| r.chars().count() <= BODY_CHARS), "{b}");
-                    assert_eq!(b.split_once('\n').unwrap().1.replace('\n', " "), format!("\"{text}\""));
-                }
+                assert_fits(&h, 1, LINE_CHARS);
+                let words: String = bare(&h);
+                assert!(h.starts_with("Find {0.3:0000}"), "{h}");
+                assert!(!words.contains("Link") && !words.to_lowercase().contains("forge") && !words.contains('/') && !words.contains("in the area"), "{h}");
+                let s: Said = Said::Item(t);
+                let q: String = quote(&s.colored(), WIDTH);
+                assert_fits(&q, BODY_ROWS - 1, BODY_CHARS);
+                assert_eq!(bare(&q), format!("\"{}\"", s.text()));
             }
         }
+        assert!(AREAS.iter().all(|(_, a)| intro(Some(a)).chars().count() <= BODY_CHARS));
     }
 
     #[test]
     fn feat_a_hint_is_on_death_mountain_trail_and_in_every_other_area() {
         for (key, a) in AREAS {
             let word: &str = if key == "DEATH_MOUNTAIN_TRAIL" { "on" } else { "in" };
-            assert!(body(Some(a), "x").starts_with(&format!("A Gossip Stone {word} {a} whispered:\n")), "{a}");
+            assert_eq!(intro(Some(a)), format!("A Gossip Stone {word} {a} whispered:"));
         }
-        let find = |place: &str| -> String { heading(&Told::wanted("Bow", Hint { item: "the Bow".to_string(), place: place.to_string(), family: None }, None)) };
+        let find = |place: &str| -> String { bare(&heading(&Told::wanted("Bow", Hint { item: "the Bow".to_string(), place: place.to_string(), family: None }, None))) };
         assert!(find("Death Mountain Trail").ends_with(" on Death Mountain Trail"));
         assert!(find("Death Mountain Crater").ends_with(" in Death Mountain Crater"));
     }

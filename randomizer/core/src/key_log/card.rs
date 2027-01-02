@@ -19,6 +19,8 @@ pub const NEVER: &str = "OOTRR_Keys_Never_Exp";
 pub const ANY_FLAG: &str = "IsGet.Weapon_Sword_Kokiri";
 pub const BOX_SLOTS: usize = 5;
 pub const BODY_ROWS: usize = 4;
+pub const HEADING_ROWS: usize = 2;
+pub const HEADING_CHARS: usize = 54;
 pub const TITLE_CHARS: usize = 22;
 pub const LINE_CHARS: usize = 40;
 pub const BODY_CHARS: usize = 60;
@@ -134,8 +136,8 @@ fn widest(text: &str) -> Res<usize> {
     for t in from_markup(text)? {
         match t {
             Tok::Text(x) => s.push_str(&x),
+            Tok::Code { grp: 0, .. } | Tok::Close { .. } => {}
             Tok::Code { .. } => s.push_str(TAG_SHOWN),
-            Tok::Close { .. } => {}
         }
     }
     Ok(s.split('\n').map(|r| r.chars().count()).max().unwrap_or(0))
@@ -239,8 +241,8 @@ impl Card {
         if self.title.is_empty() || widest(&self.title)? > TITLE_CHARS {
             return bad("has no title or one too long for its pane");
         }
-        if self.heading.is_empty() || self.heading.contains('\n') {
-            return bad("needs a heading of one row");
+        if self.heading.split('\n').count() > HEADING_ROWS || self.heading.split('\n').any(str::is_empty) {
+            return bad("needs a heading of one or two rows");
         }
         if self.body.split('\n').count() > BODY_ROWS || widest(&self.body)? > BODY_CHARS {
             return bad("has a description too big for its pane");
@@ -418,7 +420,8 @@ mod tests {
     #[test]
     fn a_card_the_menu_cannot_show_is_refused_by_name() {
         type Break = fn(&mut Card);
-        let breaks: [(&str, Break); 15] = [
+        let breaks: [(&str, Break); 16] = [
+            ("heading", |c| c.heading = "a\nb\nc".to_string()),
             ("no number", |c| c.least = vec![AtLeast::new("OOTRR_Enough_Exp", "Count", 0)]),
             ("two different", |c| c.any = vec![AnyOf::new("OOTRR_Two_Exp", &["A"])]),
             ("no flag", |c| c.done = Some(Rule { wants: Vec::new() })),
@@ -446,6 +449,19 @@ mod tests {
         full.lines.extend([either("A"), either("B")]);
         assert_eq!(full.slots().len(), BOX_SLOTS);
         full.check().unwrap();
+    }
+
+    #[test]
+    fn feat_color_tags_take_no_room_and_a_heading_may_have_two_rows() {
+        let wide = |n: usize| -> String { format!("{{0.3:0000}}{}{{0.3:ffff}}", "x".repeat(n)) };
+        assert_eq!(widest(&wide(BODY_CHARS)).unwrap(), BODY_CHARS);
+        assert_eq!(widest(&format!("{}/5", number_tag("Count").unwrap())).unwrap(), 4);
+        let mut c: Card = card("A", Kind::Single);
+        c.heading = format!("{}\n{}", wide(HEADING_CHARS), wide(HEADING_CHARS));
+        c.body = wide(BODY_CHARS);
+        c.check().unwrap();
+        c.body = wide(BODY_CHARS + 1);
+        assert!(c.check().is_err());
     }
 
     #[test]

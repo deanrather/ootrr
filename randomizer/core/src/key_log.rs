@@ -2843,11 +2843,11 @@ mod tests {
             let stones: usize = said.iter().filter(|(_, s)| !matches!(s, Said::Joke(_)) && !matches!(s, Said::Item(t) if t.kind == crate::hints::HintKind::Junk)).count();
             assert!(hints.len() > 5 && hints.iter().all(rumors::is_hint), "{} cards", hints.len());
             assert!(with.stones.len() <= stones, "{} of {stones} stones", with.stones.len());
-            for (head, all) in [("Way of the Hero", said.iter().filter_map(|(_, s)| if let Said::Hero(a) = s { Some(a) } else { None }).collect::<BS<&String>>()), ("Foolish Area", said.iter().filter_map(|(_, s)| if let Said::Fool(a) = s { Some(a) } else { None }).collect())] {
-                let cards: Vec<&Card> = hints.iter().filter(|c| c.heading == head).collect();
+            for (head, all) in [("way of the hero", said.iter().filter_map(|(_, s)| if let Said::Hero(a) = s { Some(a) } else { None }).collect::<BS<&String>>()), ("foolish choice", said.iter().filter_map(|(_, s)| if let Said::Fool(a) = s { Some(a) } else { None }).collect())] {
+                let cards: Vec<&Card> = hints.iter().filter(|c| c.heading.replace('\n', " ").contains(head)).collect();
                 assert_eq!(cards.len(), all.len(), "{head}: {all:?}");
                 let leaving: usize = cards.iter().filter(|c| !c.any.is_empty()).count();
-                assert!(if head == "Foolish Area" { leaving == 0 } else { leaving > 0 }, "{head}: {leaving} of {}", cards.len());
+                assert!(if head == "foolish choice" { leaving == 0 } else { leaving > 0 }, "{head}: {leaving} of {}", cards.len());
             }
             let base: Vec<u8> = staged_list(&rf.read_zs(LIST).unwrap());
             let mut y: Byml = Byml::parse(&if souls { crate::enemy_souls::flags::add_flags_mode(&base, p.enemy_souls_mode, &[]).unwrap() } else { base }).unwrap();
