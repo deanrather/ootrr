@@ -27,6 +27,7 @@ pub const ELECTRIC: u32 = 702910523;
 pub const HIT: &str = "QuerySensorHitIsHitTgHookShot";
 pub const FREE_TYPES: [(i32, u32); 2] = [(10, 703722629), (2, 2226336372)];
 const HAMMER: i32 = 17;
+const LARGE_WEAPON: i32 = 3;
 const DAMAGE_KIND: &str = "QueryGetLastDamageTypeFromExternalDamageCalculator";
 const COUNTER: u32 = 3704741704;
 const STRONG: u32 = 2226336372;
@@ -249,11 +250,12 @@ pub fn watch(raw: &[u8], who: &str, attack_type: i32) -> Res<Vec<u8>> {
     let mut ask: Spec = Spec::node(HIT, "ootrr-elecshock#ask").prop(BOOL, "IsCheckPlayerAttackOnly", b(false)).prop(BOOL, "OutputOnlyOnEnter", b(false)).out(BOOL, "IsHit").out(BOOL, "IsHitHookShot");
     ask.role = QUERY;
     let ask: usize = a.add_node(&ask)?;
-    let hooked: usize = a.add_node(&Spec::query("QueryLogicalConjunction", "ootrr-elecshock#hooked").linked(BOOL, "ValueA", ask, 0).linked(BOOL, "ValueB", ask, 1).out(BOOL, "Result"))?;
-    let kind: usize = a.add_node(&Spec::query(DAMAGE_KIND, "ootrr-elecshock#kind").constant(S32, "DamageType", s32(HAMMER)).out(BOOL, "Bool"))?;
-    let hammered: usize = a.add_node(&Spec::query("QueryLogicalConjunction", "ootrr-elecshock#hammered").linked(BOOL, "ValueA", ask, 0).linked(BOOL, "ValueB", kind, 0).out(BOOL, "Result"))?;
-    let either: usize = a.add_node(&Spec::query("QueryLogicalDisjunction", "ootrr-elecshock#either").linked(BOOL, "ValueA", hooked, 0).linked(BOOL, "ValueB", hammered, 0).out(BOOL, "Result"))?;
-    let wait: usize = a.add_node(&Spec::node("ExecuteGenericBoolForceResult", "ootrr-elecshock#wait").prop(S32, "FalseResult", s32(0)).prop(S32, "TrueResult", s32(2)).linked(BOOL, "Bool", either, 0))?;
+    let hammer: usize = a.add_node(&Spec::query(DAMAGE_KIND, "ootrr-elecshock#hammer").constant(S32, "DamageType", s32(HAMMER)).out(BOOL, "Bool"))?;
+    let large: usize = a.add_node(&Spec::query(DAMAGE_KIND, "ootrr-elecshock#large").constant(S32, "DamageType", s32(LARGE_WEAPON)).out(BOOL, "Bool"))?;
+    let heavy: usize = a.add_node(&Spec::query("QueryLogicalDisjunction", "ootrr-elecshock#heavy").linked(BOOL, "ValueA", hammer, 0).linked(BOOL, "ValueB", large, 0).out(BOOL, "Result"))?;
+    let weapon: usize = a.add_node(&Spec::query("QueryLogicalDisjunction", "ootrr-elecshock#weapon").linked(BOOL, "ValueA", ask, 1).linked(BOOL, "ValueB", heavy, 0).out(BOOL, "Result"))?;
+    let hit: usize = a.add_node(&Spec::query("QueryLogicalConjunction", "ootrr-elecshock#hit").linked(BOOL, "ValueA", ask, 0).linked(BOOL, "ValueB", weapon, 0).out(BOOL, "Result"))?;
+    let wait: usize = a.add_node(&Spec::node("ExecuteGenericBoolForceResult", "ootrr-elecshock#wait").prop(S32, "FalseResult", s32(0)).prop(S32, "TrueResult", s32(2)).linked(BOOL, "Bool", hit, 0))?;
     let window: usize = count(&mut a, "ootrr-elecshock#window", WINDOW)?;
     let shock: usize = a.add_node(
         &Spec::node("ExecuteSensorHitSetupAttack", "ootrr-elecshock#shock")
@@ -623,7 +625,7 @@ mod tests {
             let before: Ainb = Ainb::parse(&sarc::get(&entries(&mut rf, &home), &at.graph).unwrap().data).unwrap();
             let after: Ainb = Ainb::parse(&sarc::get(&staged(&mut rf, &m, &home), &at.graph).unwrap().data).unwrap();
             assert!(crate::ainb::audit(&after).is_empty(), "{}", t.actor);
-            assert_eq!(after.els.len(), before.els.len() + 12, "{}", t.actor);
+            assert_eq!(after.els.len(), before.els.len() + 13, "{}", t.actor);
             let top: usize = root(&after).unwrap();
             let kids: Vec<usize> = after.params[top].group(2).iter().map(|g| g.a as usize).collect();
             assert_eq!((after.el_type(top), kids[0], kids.len()), (SIMULTANEOUS, root(&before).unwrap(), 2), "{}", t.actor);
@@ -646,7 +648,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_every_electric_enemy_graph_watches_hammer_hits_beside_hookshot() {
+    fn feat_every_electric_enemy_graph_watches_hammer_and_large_sword_beside_hookshot() {
         let Some(mut rf) = game() else { return };
         let boss: &Target = TARGETS.iter().find(|t| t.actor == "Enemy_DungeonBoss_Barinade").unwrap();
         let stock: Vec<Entry> = entries(&mut rf, &pk::pack_of(boss.actor));
@@ -664,22 +666,22 @@ mod tests {
             let after: Ainb = Ainb::parse(&sarc::get(&staged(&mut rf, &m, &home), &at.graph).unwrap().data).unwrap();
             assert!(crate::ainb::audit(&after).is_empty(), "{}", t.actor);
             let ask: usize = after.find_els(HIT)[0];
-            let kinds: Vec<usize> = after.find_els(DAMAGE_KIND).into_iter().filter(|&i| damage_kind(&after, i) == s32(HAMMER)).collect();
-            assert_eq!(kinds.len(), 1, "{}", t.actor);
-            assert_eq!(pins(&after, kinds[0]), vanilla, "{}", t.actor);
+            let hammers: Vec<usize> = after.find_els(DAMAGE_KIND).into_iter().filter(|&i| damage_kind(&after, i) == s32(HAMMER)).collect();
+            let larges: Vec<usize> = after.find_els(DAMAGE_KIND).into_iter().filter(|&i| damage_kind(&after, i) == s32(LARGE_WEAPON)).collect();
+            assert_eq!((hammers.len(), larges.len()), (1, 1), "{}", t.actor);
+            assert_eq!((pins(&after, hammers[0]), pins(&after, larges[0])), (vanilla.clone(), vanilla.clone()), "{}", t.actor);
             let cycle: usize = after.params[root(&after).unwrap()].group(2)[1].a as usize;
             let wait: usize = after.params[cycle].group(2)[0].a as usize;
             assert_eq!(after.el_name(wait), "ExecuteGenericBoolForceResult", "{}", t.actor);
-            let (either, plug): (usize, i16) = feeds(&after, wait, "Bool");
-            assert_eq!((after.el_name(either), plug), ("QueryLogicalDisjunction", 0), "{}", t.actor);
-            let (hooked, hook_plug): (usize, i16) = feeds(&after, either, "ValueA");
-            let (hammered, hammer_plug): (usize, i16) = feeds(&after, either, "ValueB");
-            assert_eq!((hook_plug, hammer_plug), (0, 0), "{}", t.actor);
-            for both in [hooked, hammered] {
-                assert_eq!(after.el_name(both), "QueryLogicalConjunction", "{}", t.actor);
-            }
-            assert_eq!((feeds(&after, hooked, "ValueA"), feeds(&after, hooked, "ValueB")), ((ask, 0), (ask, 1)), "{}", t.actor);
-            assert_eq!((feeds(&after, hammered, "ValueA"), feeds(&after, hammered, "ValueB")), ((ask, 0), (kinds[0], 0)), "{}", t.actor);
+            let (hit, hit_plug): (usize, i16) = feeds(&after, wait, "Bool");
+            assert_eq!((after.el_name(hit), hit_plug), ("QueryLogicalConjunction", 0), "{}", t.actor);
+            assert_eq!(feeds(&after, hit, "ValueA"), (ask, 0), "{}", t.actor);
+            let (weapon, weapon_plug): (usize, i16) = feeds(&after, hit, "ValueB");
+            assert_eq!((after.el_name(weapon), weapon_plug), ("QueryLogicalDisjunction", 0), "{}", t.actor);
+            assert_eq!(feeds(&after, weapon, "ValueA"), (ask, 1), "{}", t.actor);
+            let (heavy, heavy_plug): (usize, i16) = feeds(&after, weapon, "ValueB");
+            assert_eq!((after.el_name(heavy), heavy_plug), ("QueryLogicalDisjunction", 0), "{}", t.actor);
+            assert_eq!((feeds(&after, heavy, "ValueA"), feeds(&after, heavy, "ValueB")), ((hammers[0], 0), (larges[0], 0)), "{}", t.actor);
         }
     }
 
