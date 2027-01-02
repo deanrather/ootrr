@@ -10,7 +10,6 @@
       "values": {
         "key": "OotrrKnightWake",
         "mode": "awake",
-        "radius": 9.0,
         "bone_name": "Spine_2",
         "init_val": false
       }
@@ -29,16 +28,47 @@
       "id": "perception",
       "card": "perception_tuning",
       "values": {
-        "force_system_range": false,
-        "use_sight": true,
-        "sight_occlusion": true,
-        "discover_range": 16.0,
-        "discover_angle": 180.0,
-        "vert_min": -5.0,
-        "vert_max": 5.0,
-        "use_intuition": true,
-        "intuition_range": 4.5,
-        "intuition_track_range": 16.0
+        "force_system_range": true,
+        "system_range": 9.0,
+        "use_sight": false,
+        "use_intuition": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "room_gate",
+      "card": "knuckle_room_gate",
+      "values": {
+        "enabled": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "detach_anchor",
+      "card": "detach_room_anchor",
+      "values": {
+        "enabled": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "roam",
+      "card": "knuckle_roam",
+      "values": {
+        "enabled": true,
+        "roam_radius": 4.0,
+        "leash_distance": 18.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "battle_bgm",
+      "card": "battle_bgm",
+      "values": {
+        "bgm_name": "BGM_MiddleBoss",
+        "range_radius": 16.0,
+        "finish_offset": 10.0,
+        "manual": true
       }
     }
   ],

@@ -21,6 +21,7 @@ mod ground_field;
 mod guay;
 #[cfg(test)]
 mod keese;
+mod knuckle_roam;
 mod mask_drop;
 mod miniboss;
 mod overhead;
@@ -219,7 +220,7 @@ const BUBBLE_FREE_FLIGHT_AI_PARAMS: &[ParamDef] = &[
 
 const KNIGHT_WAKE_PARAMS: &[ParamDef] = &[
     ParamDef { key: "key", title: "Wake Blackboard Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("OotrrKnightWake"), tried: Tried::Yes, choices: &[], note: "" },
-    ParamDef { key: "mode", title: "Wake Mode", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("awake"), tried: Tried::Yes, choices: &[ParamDefault::Str("awake"), ParamDefault::Str("asleep")], note: "awake = wakes immediately, asleep = stays seated until Link enters Wake Radius." },
+    ParamDef { key: "mode", title: "Wake Mode", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("awake"), tried: Tried::Yes, choices: &[ParamDefault::Str("awake"), ParamDefault::Str("seated_until_near"), ParamDefault::Str("perception")], note: "awake = wakes immediately, seated_until_near = wakes in Wake Radius sphere, perception = falls through to vanilla Sit perception wake." },
     ParamDef { key: "radius", title: "Wake Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(9.0), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "bone_name", title: "Center Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Spine_2"), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "init_val", title: "Default Awake", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
@@ -268,6 +269,21 @@ const STATIONARY_MOVEMENT_PARAMS: &[ParamDef] = &[
 
 const QUIET_BGM_PARAMS: &[ParamDef] = &[
     ParamDef { key: "enabled", title: "Silence Battle Music", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+];
+
+const BEAMOS_ROOM_GATE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "enabled", title: "Gate Perception By Dungeon Room", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+];
+
+const KNUCKLE_ROOM_GATE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "enabled", title: "Gate Battle By Dungeon Room", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+];
+
+const BATTLE_BGM_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "bgm_name", title: "Battle BGM Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("BGM_MiddleBoss"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "range_radius", title: "Start Range Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "finish_offset", title: "Finish Range Offset", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "manual", title: "Start And Stop From The AI Graph", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Needs OneShotManualSetBattlePresentation in the AI graph." },
 ];
 
 const SHIELD_STORAGE_AI_PARAMS: &[ParamDef] = &[
@@ -518,6 +534,20 @@ pub const CARDS: &[BehaviorCardDef] = &[
         heap_extra: 0,
     },
     BehaviorCardDef {
+        id: "beamos_room_gate",
+        name: "Beamos Dungeon Room Gate",
+        summary: "Block Beamos sight and target retention across dungeon rooms so it never fires into an adjacent room.",
+        params: BEAMOS_ROOM_GATE_PARAMS,
+        heap_extra: 0,
+    },
+    BehaviorCardDef {
+        id: "knuckle_room_gate",
+        name: "Iron Knuckle Dungeon Room Gate",
+        summary: "Gate Iron Knuckle search and battle by dungeon room so it disengages when Link leaves the room.",
+        params: KNUCKLE_ROOM_GATE_PARAMS,
+        heap_extra: 0,
+    },
+    BehaviorCardDef {
         id: "harmless_attack",
         name: "Attack Power & Multiplier",
         summary: "Set BaseAttackPower and override every AttackParams DamageMultiplier in AttackParam.",
@@ -543,6 +573,13 @@ pub const CARDS: &[BehaviorCardDef] = &[
         name: "Silence Battle Music",
         summary: "Replace BattlePresentationParam with a silent copy so the enemy does not trigger battle music.",
         params: QUIET_BGM_PARAMS,
+        heap_extra: 0,
+    },
+    BehaviorCardDef {
+        id: "battle_bgm",
+        name: "Range-Bound Battle Music",
+        summary: "Clone EnemyCommon BattlePresentationParam with a custom BgmName and range-bound finish conditions so music stops after leaving combat.",
+        params: BATTLE_BGM_PARAMS,
         heap_extra: 0,
     },
     BehaviorCardDef {
@@ -916,6 +953,7 @@ pub const CARDS: &[BehaviorCardDef] = &[
     overhead::CARD,
     action_cap::CARD,
     attack_ward::CARD,
+    knuckle_roam::CARD,
     flying_aggression::CARD,
     ground_field::CARD,
     selector_row::CARD,
@@ -997,7 +1035,7 @@ pub fn can_feint(es: &[Entry], r: &crate::fight::recipe::Recipe) -> bool {
 }
 
 pub fn category_of(id: &str) -> &'static str {
-    if id.contains("perception") || id.contains("sight") || id.contains("indoor") || id.contains("daytime") || id.contains("visible") {
+    if id.contains("perception") || id.contains("sight") || id.contains("indoor") || id.contains("daytime") || id.contains("visible") || id.contains("room_gate") {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") || id == "skull_kid_leash" {
         "Movement & Terrain"
@@ -1228,10 +1266,14 @@ pub(super) fn apply(
         "system_range_perception" => apply_system_range_perception(def, base_pack, n, st, at, values),
         "sight_cone" => apply_sight_cone(def, base_pack, n, st, at, values),
         "beamos_statue_sleep" => apply_beamos_statue_sleep(def, base_pack, rf, n, st, at, values),
+        "beamos_room_gate" => apply_beamos_room_gate(def, base_pack, rf, n, st, at, values),
+        "knuckle_room_gate" => apply_knuckle_room_gate(def, base_pack, rf, n, st, at, values),
+        "knuckle_roam" => knuckle_roam::apply(base_pack, rf, n, st, at, values),
         "harmless_attack" => apply_harmless_attack(def, base_pack, n, st, at, values),
         "restraint_grip" => apply_restraint_grip(def, base_pack, n, st, at, values),
         "stationary_movement" => apply_stationary_movement(def, base_pack, n, st, at, values, notes),
         "quiet_bgm" => apply_quiet_bgm(def, base_pack, n, st, at, values, notes),
+        "battle_bgm" => apply_battle_bgm(def, base_pack, n, st, at, values),
         "shield_storage_ai" => apply_shield_storage_ai(def, base_pack, n, st, at, values),
         "perception_tuning" => apply_perception_tuning(def, base_pack, n, st, at, values),
         "free_roam_home" => apply_free_roam_home(def, base_pack, n, st, at, values),
@@ -1983,8 +2025,9 @@ fn apply_knight_wake(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: 
     let wake_mode: wake::Wake = match mode_str.as_str() {
         "awake" => wake::Wake::Awake,
         "seated_until_near" => wake::Wake::SeatedUntilNear,
+        "perception" => wake::Wake::Perception,
         _ => {
-            return Err(Refusal::new(Kind::BadValue, format!("behavior knight_wake.mode must be awake or seated_until_near, got {mode_str}"))
+            return Err(Refusal::new(Kind::BadValue, format!("behavior knight_wake.mode must be awake, seated_until_near, or perception, got {mode_str}"))
                 .at_change(at)
                 .at_card(def.id)
                 .into());
@@ -2432,12 +2475,16 @@ fn apply_beamos_statue_sleep(
     let wake_on_damage: bool = param_bool(def, values, "wake_on_damage", at)?;
 
     let global: Vec<Entry> = read_global(rf, st)?;
-    let ai_raw: &[u8] = &find_entry(&global, BEAMOS_AI_FILE)?.data;
-    st.add_peer(BEAMOS_AI_FILE.to_string(), ai_raw.len());
+    let orig_raw: &[u8] = &find_entry(&global, BEAMOS_AI_FILE)?.data;
+    st.add_peer(BEAMOS_AI_FILE.to_string(), orig_raw.len());
+    let cur_raw: Vec<u8> = match st.ainbs.get(BEAMOS_AI_FILE) {
+        Some((_, cur)) => cur.write()?,
+        None => orig_raw.to_vec(),
+    };
     let ai_dst: String = format!("AI/{}.root.ainb", n.enemy);
     let ai_title: String = format!("{}.root", n.enemy);
     let patched: Vec<u8> = patch_beamos_statue_ai(
-        ai_raw,
+        &cur_raw,
         &ai_title,
         &statue_key,
         &woken_key,
@@ -2469,6 +2516,224 @@ fn apply_beamos_statue_sleep(
             bools.push(bb_bool_row(k, inst));
         }
     }
+    Ok(())
+}
+
+const BEAMOS_NODE_SIGHT_SEARCH: usize = 6;
+const BEAMOS_NODE_SIGHT_SEL: usize = 14;
+const BEAMOS_NODE_SIGHT_DUMMY: usize = 43;
+const BEAMOS_NODE_TARGET_SEL: usize = 44;
+const BEAMOS_NODE_TARGET_SET: usize = 51;
+const BEAMOS_NODE_TARGET_CLEAR: usize = 53;
+const BEAMOS_NODE_ANY_SEL: usize = 133;
+const BEAMOS_NODE_ANY_SEARCH: usize = 134;
+const BEAMOS_NODE_ANY_DUMMY: usize = 135;
+
+fn room_bool_switch(a: &mut Ainb, seed: &str, cond: usize, blocked_dst: usize, allow_dst: usize) -> Res<usize> {
+    let mut spec: Spec<'_> = Spec::composite(7, seed)
+        .prop(0, "CalculateTiming", i_bytes(0))
+        .prop(1, "ChildFrameSync", b_bytes(false))
+        .prop(1, "InputValue", b_bytes(false))
+        .prop(1, "IsNoSelectWhenChildBusy", b_bytes(false))
+        .linked(1, "Input", cond, 0)
+        .kid(blocked_dst, "True")
+        .kid(allow_dst, "False");
+    spec.link_extra = 8;
+    a.add_node(&spec)
+}
+
+fn add_dungeon_room_blocked_query(a: &mut Ainb, prefix: &str) -> Res<usize> {
+    let q_room_check: usize = a.add_node(
+        &Spec::query("QueryIsDungeonRoomCheck", &format!("{prefix}#check"))
+            .out(1, "IsValue"),
+    )?;
+    let q_self_out: usize = a.add_node(
+        &Spec::query("QueryVolumeStatsIsOutSideOfRoom", &format!("{prefix}#self_out"))
+            .constant(1, "ForEnemySearch", b_bytes(true))
+            .out(1, "IsOutsideRoom"),
+    )?;
+    let q_player_out: usize = a.add_node(
+        &Spec::query("QueryVolumeStatsIsPlayerOutSideOfRoom", &format!("{prefix}#player_out"))
+            .constant(1, "ForEnemySearch", b_bytes(true))
+            .out(1, "IsOutRoomPlayer"),
+    )?;
+    let q_any_out: usize = a.add_node(
+        &Spec::query("QueryLogicalDisjunction", &format!("{prefix}#any_out"))
+            .linked(1, "ValueA", q_self_out, 0)
+            .linked(1, "ValueB", q_player_out, 0)
+            .out(1, "Result"),
+    )?;
+    a.add_node(
+        &Spec::query("QueryLogicalConjunction", &format!("{prefix}#blocked"))
+            .linked(1, "ValueA", q_room_check, 0)
+            .linked(1, "ValueB", q_any_out, 0)
+            .out(1, "Result"),
+    )
+}
+
+fn patch_beamos_room_gate(a: &mut Ainb) -> Res<()> {
+    if a.els.len() <= BEAMOS_NODE_ANY_DUMMY {
+        return Err(E::Format("beamos_room_gate: Beamos AI graph is smaller than expected"));
+    }
+    if a.el_name(BEAMOS_NODE_SIGHT_SEL) != "SelectorChangeChildOnInputBoolTrue"
+        || a.el_name(BEAMOS_NODE_SIGHT_SEARCH) != "EnemyCommmon.PerceptionTargetSearchAndSet.module"
+        || a.el_name(BEAMOS_NODE_ANY_SEARCH) != "EnemyCommmon.PerceptionTargetSearchAndSet.module"
+    {
+        return Err(E::Format("beamos_room_gate: Beamos perception nodes moved"));
+    }
+    let p14: &[Plug] = &a.params[BEAMOS_NODE_SIGHT_SEL].plugs;
+    let p133: &[Plug] = &a.params[BEAMOS_NODE_ANY_SEL].plugs;
+    let p44: &[Plug] = &a.params[BEAMOS_NODE_TARGET_SEL].plugs;
+    if p14.is_empty()
+        || p14[0].a as usize != BEAMOS_NODE_SIGHT_SEARCH
+        || p133.len() < 3
+        || p133[2].a as usize != BEAMOS_NODE_ANY_SEARCH
+        || p44.len() < 3
+        || p44[2].a as usize != BEAMOS_NODE_TARGET_SET
+    {
+        return Err(E::Format("beamos_room_gate: Beamos perception plugs changed"));
+    }
+    let q_blocked: usize = add_dungeon_room_blocked_query(a, "beamos_room")?;
+    let s_sight: usize = room_bool_switch(a, "beamos_room#s_sight", q_blocked, BEAMOS_NODE_SIGHT_DUMMY, BEAMOS_NODE_SIGHT_SEARCH)?;
+    let s_any: usize = room_bool_switch(a, "beamos_room#s_any", q_blocked, BEAMOS_NODE_ANY_DUMMY, BEAMOS_NODE_ANY_SEARCH)?;
+    let s_target: usize = room_bool_switch(a, "beamos_room#s_target", q_blocked, BEAMOS_NODE_TARGET_CLEAR, BEAMOS_NODE_TARGET_SET)?;
+    a.params[BEAMOS_NODE_SIGHT_SEL].plugs[0].a = s_sight as u32;
+    a.params[BEAMOS_NODE_ANY_SEL].plugs[2].a = s_any as u32;
+    a.params[BEAMOS_NODE_TARGET_SEL].plugs[2].a = s_target as u32;
+    let bad: Vec<String> = audit(a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("beamos_room_gate: {}", bad.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params || back.ins != a.ins {
+        return Err(E::Format("beamos_room_gate: the written AI graph does not read back"));
+    }
+    Ok(())
+}
+
+const KNUCKLE_NODE_SEARCH: usize = 5;
+const KNUCKLE_NODE_SEARCH_NONE: usize = 6;
+const KNUCKLE_NODE_SEARCH_SEQ: usize = 7;
+const KNUCKLE_NODE_STORE_MEM: usize = 12;
+const KNUCKLE_NODE_BATTLE_PAR: usize = 13;
+const KNUCKLE_NODE_DUMMY: usize = 18;
+
+fn patch_knuckle_room_gate(a: &mut Ainb) -> Res<()> {
+    if a.els.len() <= KNUCKLE_NODE_DUMMY {
+        return Err(E::Format("knuckle_room_gate: Iron Knuckle brain graph is smaller than expected"));
+    }
+    if a.el_name(KNUCKLE_NODE_SEARCH) != "EnemyCommmon.PerceptionTargetSearchAndSet.module"
+        || a.el_name(KNUCKLE_NODE_SEARCH_NONE) != "ExecuteGenericSetResultNone"
+        || a.el_name(KNUCKLE_NODE_STORE_MEM) != "EnemyCommon.StoreBattleTargetsToMemory.module.module"
+        || a.el_name(KNUCKLE_NODE_DUMMY) != "ExecuteGenericDummyAction"
+    {
+        return Err(E::Format("knuckle_room_gate: Iron Knuckle brain nodes moved"));
+    }
+    let p7: &[Plug] = &a.params[KNUCKLE_NODE_SEARCH_SEQ].plugs;
+    let p13: &[Plug] = &a.params[KNUCKLE_NODE_BATTLE_PAR].plugs;
+    if p7.len() < 2
+        || p7[1].a as usize != KNUCKLE_NODE_SEARCH
+        || p13.len() < 5
+        || p13[0].a as usize != KNUCKLE_NODE_STORE_MEM
+    {
+        return Err(E::Format("knuckle_room_gate: Iron Knuckle brain plugs changed"));
+    }
+    let q_blocked: usize = add_dungeon_room_blocked_query(a, "knuckle_room")?;
+    let s_search: usize = room_bool_switch(a, "knuckle_room#s_search", q_blocked, KNUCKLE_NODE_SEARCH_NONE, KNUCKLE_NODE_SEARCH)?;
+    let s_store: usize = room_bool_switch(a, "knuckle_room#s_store", q_blocked, KNUCKLE_NODE_DUMMY, KNUCKLE_NODE_STORE_MEM)?;
+    let clear_slot0: usize = a.add_node(
+        &Spec::node("OneShotTargetClearSlotInfo", "knuckle_room#clear_slot0")
+            .prop(1, "ExecuteEveryFrame", b_bytes(false))
+            .constant(0, "TargetSlot", i_bytes(0)),
+    )?;
+    let set_wait: usize = a.add_node(
+        &Spec::node("OneShotBSABrainVerbSetter", "knuckle_room#set_wait")
+            .prop(0, "BrainVerb", i_bytes(1))
+            .prop(1, "ExecuteEveryFrame", b_bytes(false))
+            .constant(1, "ForceActionSequenceChange", b_bytes(true)),
+    )?;
+    let disengage_seq: usize = a.add_node(
+        &Spec::composite(2, "knuckle_room#disengage")
+            .prop(0, "BusyPolicy", i_bytes(0))
+            .prop(0, "NumLoop", i_bytes(0))
+            .prop(0, "PlayPolicy", i_bytes(0))
+            .prop(0, "ResultPolicy", i_bytes(0))
+            .prop(1, "IsDelayJudge", b_bytes(false))
+            .prop(1, "IsLoop", b_bytes(false))
+            .prop(1, "IsUpdateNextInFrame", b_bytes(true))
+            .kid(clear_slot0, "")
+            .kid(set_wait, ""),
+    )?;
+    let s_battle: usize = room_bool_switch(a, "knuckle_room#s_battle", q_blocked, disengage_seq, KNUCKLE_NODE_DUMMY)?;
+    a.params[KNUCKLE_NODE_SEARCH_SEQ].plugs[1].a = s_search as u32;
+    a.params[KNUCKLE_NODE_BATTLE_PAR].plugs[0].a = s_store as u32;
+    let empty_name: u32 = a.pool.add("");
+    let par_len: usize = a.params[KNUCKLE_NODE_BATTLE_PAR].group(2).len();
+    a.params[KNUCKLE_NODE_BATTLE_PAR].add_plug(2, par_len, Plug { a: s_battle as u32, b: empty_name, extra: Vec::new() })?;
+    let bad: Vec<String> = audit(a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("knuckle_room_gate: {}", bad.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params || back.ins != a.ins {
+        return Err(E::Format("knuckle_room_gate: the written brain graph does not read back"));
+    }
+    Ok(())
+}
+
+fn apply_knuckle_room_gate(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    if !param_bool(def, values, "enabled", at)? {
+        return Ok(());
+    }
+    let (brain_key, _): (String, String) = ensure_bsa_slot_ainb(base_pack, rf, n, st, "BrainAinPath", at, def.id)?;
+    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&brain_key).ok_or(E::Format("knuckle_room_gate: brain graph missing"))?;
+    patch_knuckle_room_gate(a)?;
+    Ok(())
+}
+
+fn apply_beamos_room_gate(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    if !param_bool(def, values, "enabled", at)? {
+        return Ok(());
+    }
+    if !st.ainbs.contains_key(BEAMOS_AI_FILE) {
+        let global: Vec<Entry> = read_global(rf, st)?;
+        let ai_raw: &[u8] = &find_entry(&global, BEAMOS_AI_FILE)?.data;
+        st.add_peer(BEAMOS_AI_FILE.to_string(), ai_raw.len());
+        let mut a: Ainb = Ainb::parse(ai_raw)?;
+        let title: String = format!("{}.root", n.enemy);
+        retitle(&mut a, &title);
+        let ai_dst: String = format!("AI/{}.root.ainb", n.enemy);
+        st.ainbs.insert(BEAMOS_AI_FILE.to_string(), (ai_dst, a));
+
+        let actor: String = pk::actor_file(&n.base);
+        let ai_info_old: String = refd_opt(base_pack, &actor, &format!("Components/{AI_INFO_REF}"))
+            .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} has no AIInfo", n.base)).at_change(at).at_card(def.id))?;
+        let ai_info_new: String = st.ensure_byml(base_pack, &ai_info_old, n.new(&ai_info_old))?;
+        if let Some((_, by)) = st.bymls.get_mut(&ai_info_old) {
+            by.root.set("RootAIRef", Nd::Str(format!("Work/AI/Root/{}.root.ain", n.enemy)));
+        }
+        st.set_actor_ref(AI_INFO_REF, &ai_info_new);
+    }
+    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(BEAMOS_AI_FILE).ok_or(E::Format("beamos_room_gate: Beamos AI missing"))?;
+    patch_beamos_room_gate(a)?;
     Ok(())
 }
 
@@ -2566,6 +2831,54 @@ fn apply_quiet_bgm(
     }
     let dst: String = format!("{}{}.game__component__BattlePresentationParam.bgyml", bgm::DIR, n.enemy);
     st.bymls.insert(QUIET_PRES.to_string(), (dst.clone(), by));
+    st.set_actor_ref(bgm::REF, &dst);
+    Ok(())
+}
+
+const COMMON_PRES: &str = "Component/BattlePresentationParam/EnemyCommon.game__component__BattlePresentationParam.bgyml";
+const BGM_START_COMMON: u32 = 2960915967;
+const BGM_START_MANUAL: u32 = 126410507;
+
+fn apply_battle_bgm(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let bgm_name: String = param_str(def, values, "bgm_name", at)?;
+    let range_radius: f32 = param_f32(def, values, "range_radius", at)?;
+    let finish_offset: f32 = param_f32(def, values, "finish_offset", at)?;
+    let manual: bool = param_bool(def, values, "manual", at)?;
+    let e: &Entry = find_entry(base_pack, COMMON_PRES)?;
+    let mut by: By = By::parse(&e.data)?;
+    if bgm_name.is_empty() {
+        if let Nd::Map(m) = &mut by.root {
+            m.retain(|(k, _)| k != bgm::BGM);
+        }
+    } else {
+        by.root.set(bgm::BGM, Nd::Str(bgm_name));
+    }
+    if let Some(list) = by.root.get_mut("BattlePresentationConditionList").and_then(Nd::as_arr_mut) {
+        if manual {
+            let start: &mut Nd = list
+                .iter_mut()
+                .find(|c| c.get("Type") == Some(&Nd::U32(BGM_START_COMMON)))
+                .ok_or(E::Format("battle_bgm: EnemyCommon has no start condition to make manual"))?;
+            start.set("Type", Nd::U32(BGM_START_MANUAL));
+        }
+        for cond in list.iter_mut() {
+            cond.set("IsUseStartConditionOnly", Nd::Bool(false));
+            cond.set("IsSkipActivceBattleGroup", Nd::Bool(false));
+            if let Some(rc) = cond.get_mut("RangeCondition") {
+                rc.set("RangeRadius", Nd::F32(range_radius));
+                rc.set("FinishRangeRadiusOffset", Nd::F32(finish_offset));
+            }
+        }
+    }
+    let dst: String = format!("{}{}.game__component__BattlePresentationParam.bgyml", bgm::DIR, n.enemy);
+    st.bymls.insert(COMMON_PRES.to_string(), (dst.clone(), by));
     st.set_actor_ref(bgm::REF, &dst);
     Ok(())
 }
@@ -4311,10 +4624,17 @@ mod tests {
         assert_eq!(find("system_range_perception").unwrap().params.len(), 6);
         assert_eq!(find("sight_cone").unwrap().params.len(), 2);
         assert_eq!(find("beamos_statue_sleep").unwrap().params.len(), 10);
+        assert_eq!(find("beamos_room_gate").unwrap().params.len(), 1);
+        assert_eq!(category_of("beamos_room_gate"), "Perception & Detection");
+        assert_eq!(find("knuckle_room_gate").unwrap().params.len(), 1);
+        assert_eq!(category_of("knuckle_room_gate"), "Perception & Detection");
         assert_eq!(find("harmless_attack").unwrap().params.len(), 2);
         assert_eq!(find("restraint_grip").unwrap().params.len(), 2);
         assert_eq!(find("stationary_movement").unwrap().params.len(), 1);
         assert_eq!(find("quiet_bgm").unwrap().params.len(), 1);
+        assert_eq!(find("battle_bgm").unwrap().params.len(), 4);
+        assert_eq!(find("knuckle_roam").unwrap().params.len(), 3);
+        assert_eq!(category_of("knuckle_roam"), "Movement & Terrain");
         assert_eq!(find("shield_storage_ai").unwrap().params.len(), 7);
         assert_eq!(find("perception_tuning").unwrap().params.len(), 21);
         assert_eq!(find("free_roam_home").unwrap().params.len(), 6);
@@ -5445,5 +5765,131 @@ mod tests {
         }
         assert_eq!(found.len(), 2, "found commands: {found:?}");
         assert_eq!(ap.extra_packs.len(), 1, "expected only the cloned field pack");
+    }
+
+    #[test]
+    fn bug_beamos_room_gate_blocks_cross_room_perception_and_composes() {
+        let Some(mut rf) = game() else { return };
+        let base_pack: Vec<Entry> = pack_of(&mut rf, "Enemy_Beamos");
+        let beamos_json: &str = include_str!("../../../../../data/behaviors/Enemy_Beamos.json");
+        let long_json: &str = include_str!("../../../../../data/behaviors/Enemy_C_BeamosLongRange.json");
+        let base_r: Recipe = crate::fight::recipe::parse(beamos_json).unwrap();
+        let long_r: Recipe = crate::fight::recipe::parse(long_json).unwrap();
+        for (label, recipe, enhanced) in [
+            ("Enemy_Beamos normal", &base_r, false),
+            ("Enemy_Beamos enhanced", &base_r, true),
+            ("Enemy_C_BeamosLongRange normal", &long_r, false),
+            ("Enemy_C_BeamosLongRange enhanced", &long_r, true),
+        ] {
+            let mut layers: crate::fight::recipe::Layers = crate::fight::recipe::Layers::default();
+            layers.enhanced = enhanced;
+            let resolved: Recipe = layers.resolve(recipe).unwrap();
+            let ap: Applied = apply_recipe(&base_pack, &resolved, &mut rf).unwrap_or_else(|e| panic!("{label}: {e}"));
+            let ai_entry: &Entry = ap.entries.iter().find(|e| e.name.ends_with(".root.ainb")).unwrap_or_else(|| panic!("{label}: missing root ainb"));
+            let a: Ainb = Ainb::parse(&ai_entry.data).unwrap();
+            assert!(audit(&a).is_empty(), "{label}: audit failed: {:?}", audit(&a));
+            assert!((0..a.els.len()).any(|i| a.el_name(i) == "QueryIsDungeonRoomCheck"), "{label}: missing QueryIsDungeonRoomCheck");
+            assert!((0..a.els.len()).any(|i| a.el_name(i) == "QueryVolumeStatsIsOutSideOfRoom"), "{label}: missing QueryVolumeStatsIsOutSideOfRoom");
+            assert!((0..a.els.len()).any(|i| a.el_name(i) == "QueryVolumeStatsIsPlayerOutSideOfRoom"), "{label}: missing QueryVolumeStatsIsPlayerOutSideOfRoom");
+            assert_ne!(a.params[BEAMOS_NODE_SIGHT_SEL].plugs[0].a as usize, BEAMOS_NODE_SIGHT_SEARCH, "{label}: sight search not gated");
+            assert_ne!(a.params[BEAMOS_NODE_ANY_SEL].plugs[2].a as usize, BEAMOS_NODE_ANY_SEARCH, "{label}: fallback search not gated");
+            assert_ne!(a.params[BEAMOS_NODE_TARGET_SEL].plugs[2].a as usize, BEAMOS_NODE_TARGET_SET, "{label}: target retention not gated");
+        }
+    }
+
+    #[test]
+    fn bug_lizalfos_family_uses_occluded_bounded_sight() {
+        let Some(mut rf) = game() else { return };
+        let cases: [(&str, &str); 5] = [
+            ("Enemy_Lizalfos", include_str!("../../../../../data/behaviors/Enemy_Lizalfos.json")),
+            ("Enemy_MiddleBoss_Lizalfos", include_str!("../../../../../data/behaviors/Enemy_MiddleBoss_Lizalfos.json")),
+            ("Enemy_C_MiddleBossLizalfos", include_str!("../../../../../data/behaviors/Enemy_C_MiddleBossLizalfos.json")),
+            ("Enemy_Dinolfos", include_str!("../../../../../data/behaviors/Enemy_Dinolfos.json")),
+            ("Enemy_C_Dinolfos", include_str!("../../../../../data/behaviors/Enemy_C_Dinolfos.json")),
+        ];
+        for (name, raw) in cases {
+            let r: Recipe = crate::fight::recipe::parse(raw).unwrap();
+            let base_pack: Vec<Entry> = pack_of(&mut rf, &r.base);
+            let resolved: Recipe = crate::fight::recipe::Layers::default().resolve(&r).unwrap();
+            let ap: Applied = apply_recipe(&base_pack, &resolved, &mut rf).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let actor_path: String = pk::actor_file(&r.enemy);
+            let actor_by: By = By::parse(&find_entry(&ap.entries, &actor_path).unwrap().data).unwrap();
+            let pref: &str = actor_by.root.get("Components").and_then(|c| c.get("PerceptionReceiverRef")).and_then(Nd::as_str).unwrap();
+            let pfile: &str = pref.trim_start_matches('?');
+            let pby: By = By::parse(&find_entry(&ap.entries, pfile).unwrap().data).unwrap();
+            assert_eq!(pby.root.get("IsForceSystemRange"), Some(&Nd::Bool(false)), "{name}: IsForceSystemRange");
+            assert_eq!(pby.root.get("UseSight"), Some(&Nd::Bool(true)), "{name}: UseSight");
+            assert_eq!(pby.root.get("UseIntuition"), Some(&Nd::Bool(true)), "{name}: UseIntuition");
+            let sight: &Nd = pby.root.get("SightParam").unwrap();
+            assert_eq!(sight.get("IsCastRayForSightOcclusion"), Some(&Nd::Bool(true)), "{name}: IsCastRayForSightOcclusion");
+            assert_eq!(sight.get("DiscoverHorizontalRange"), Some(&Nd::F32(12.0)), "{name}: DiscoverHorizontalRange");
+            assert_eq!(sight.get("DiscoverAngle"), Some(&Nd::F32(60.0)), "{name}: DiscoverAngle");
+            assert_eq!(sight.get("IsAlertEnabled"), Some(&Nd::Bool(false)), "{name}: IsAlertEnabled");
+            let intui: &Nd = pby.root.get("IntuitionParam").unwrap();
+            assert_eq!(intui.get("Range"), Some(&Nd::F32(3.5)), "{name}: IntuitionParam.Range");
+        }
+    }
+
+    #[test]
+    fn bug_knuckle_room_gate_perception_and_battle_bgm_hysteresis() {
+        let Some(mut rf) = game() else { return };
+        let cases: [(&str, &str); 3] = [
+            ("Enemy_C_KnuckleBlack", include_str!("../../../../../data/behaviors/Enemy_C_KnuckleBlack.json")),
+            ("Enemy_C_KnuckleSilver", include_str!("../../../../../data/behaviors/Enemy_C_KnuckleSilver.json")),
+            ("Enemy_C_KnuckleWhite", include_str!("../../../../../data/behaviors/Enemy_C_KnuckleWhite.json")),
+        ];
+        for (name, raw) in cases {
+            let r: Recipe = crate::fight::recipe::parse(raw).unwrap();
+            let base_pack: Vec<Entry> = pack_of(&mut rf, &r.base);
+            for enhanced in [false, true] {
+                let mut layers: crate::fight::recipe::Layers = crate::fight::recipe::Layers::default();
+                layers.enhanced = enhanced;
+                let resolved: Recipe = layers.resolve(&r).unwrap();
+                let ap: Applied = apply_recipe(&base_pack, &resolved, &mut rf).unwrap_or_else(|e| panic!("{name} enhanced={enhanced}: {e}"));
+                let actor_path: String = pk::actor_file(&r.enemy);
+                let actor_by: By = By::parse(&find_entry(&ap.entries, &actor_path).unwrap().data).unwrap();
+                let comps: &Nd = actor_by.root.get("Components").unwrap();
+                let bsa_file: &str = comps.get("BSARef").and_then(Nd::as_str).unwrap().trim_start_matches('?');
+                let bsa_by: By = By::parse(&find_entry(&ap.entries, bsa_file).unwrap().data).unwrap();
+                let brain_ain: &str = bsa_by.root.get("BrainAinPath").and_then(Nd::as_str).unwrap();
+                let brain_stem: &str = brain_ain.rsplit('/').next().unwrap().trim_end_matches(".ain");
+                let brain_file: String = format!("AI/{brain_stem}.ainb");
+                assert_ne!(brain_file, "AI/Enemy_IronKnuckle.brain.root.ainb", "{name}: brain graph not cloned");
+                let brain_entry: &Entry = find_entry(&ap.entries, &brain_file).unwrap_or_else(|_| panic!("{name}: missing cloned brain {brain_file}"));
+                let a: Ainb = Ainb::parse(&brain_entry.data).unwrap();
+                assert!(audit(&a).is_empty(), "{name}: brain audit failed: {:?}", audit(&a));
+                if a.repl.len() >= 6 {
+                    let cut: i16 = i16::from_le_bytes([a.repl[4], a.repl[5]]);
+                    assert!(cut < 0, "{name}: debug cutoff {cut} would skip appended room-gate nodes");
+                }
+                assert!((0..a.els.len()).any(|i| a.el_name(i) == "QueryIsDungeonRoomCheck"), "{name}: missing QueryIsDungeonRoomCheck");
+                assert!((0..a.els.len()).any(|i| a.el_name(i) == "QueryVolumeStatsIsOutSideOfRoom"), "{name}: missing QueryVolumeStatsIsOutSideOfRoom");
+                assert!((0..a.els.len()).any(|i| a.el_name(i) == "QueryVolumeStatsIsPlayerOutSideOfRoom"), "{name}: missing QueryVolumeStatsIsPlayerOutSideOfRoom");
+                assert_ne!(a.params[KNUCKLE_NODE_SEARCH_SEQ].plugs[1].a as usize, KNUCKLE_NODE_SEARCH, "{name}: search not room-gated");
+                assert_ne!(a.params[KNUCKLE_NODE_BATTLE_PAR].plugs[0].a as usize, KNUCKLE_NODE_STORE_MEM, "{name}: battle memory store not room-gated");
+                assert_eq!(a.params[KNUCKLE_NODE_BATTLE_PAR].group(2).len(), 7, "{name}: battle parallel missing disengage gate or music switch");
+
+                let pfile: &str = comps.get("PerceptionReceiverRef").and_then(Nd::as_str).unwrap().trim_start_matches('?');
+                let pby: By = By::parse(&find_entry(&ap.entries, pfile).unwrap().data).unwrap();
+                assert_eq!(pby.root.get("IsForceSystemRange"), Some(&Nd::Bool(true)), "{name}: IsForceSystemRange");
+                assert_eq!(pby.root.get("ForceSystemRange"), Some(&Nd::F32(9.0)), "{name}: ForceSystemRange");
+                assert_eq!(pby.root.get("UseSight"), Some(&Nd::Bool(false)), "{name}: UseSight");
+                assert_eq!(pby.root.get("UseIntuition"), Some(&Nd::Bool(false)), "{name}: UseIntuition");
+
+                let bfile: &str = comps.get(bgm::REF).and_then(Nd::as_str).unwrap().trim_start_matches('?');
+                let bby: By = By::parse(&find_entry(&ap.entries, bfile).unwrap().data).unwrap();
+                assert_eq!(bby.root.get(bgm::BGM), Some(&Nd::Str("BGM_MiddleBoss".to_string())), "{name}: BgmName");
+                let conds: &[Nd] = bby.root.get("BattlePresentationConditionList").and_then(Nd::as_arr).unwrap();
+                assert_eq!(conds.iter().filter(|c| c.get("Type") == Some(&Nd::U32(BGM_START_MANUAL))).count(), 1, "{name}: Manual start condition");
+                assert!(conds.iter().all(|c| c.get("Type") != Some(&Nd::U32(BGM_START_COMMON))), "{name}: vanilla start condition left");
+                for c in conds {
+                    assert_eq!(c.get("IsUseStartConditionOnly"), Some(&Nd::Bool(false)));
+                    assert_eq!(c.get("IsSkipActivceBattleGroup"), Some(&Nd::Bool(false)));
+                    let rc: &Nd = c.get("RangeCondition").unwrap();
+                    assert_eq!(rc.get("RangeRadius"), Some(&Nd::F32(16.0)));
+                    assert_eq!(rc.get("FinishRangeRadiusOffset"), Some(&Nd::F32(10.0)));
+                }
+            }
+        }
     }
 }

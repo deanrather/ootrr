@@ -358,6 +358,12 @@ impl Ainb {
         }
         self.els.push(e);
         self.params.push(p);
+        if self.repl.len() >= 6 {
+            let cut: i16 = i16::from_le_bytes([self.repl[4], self.repl[5]]);
+            if cut >= 0 && id >= cut as usize {
+                self.repl[4..6].copy_from_slice(&(-1i16).to_le_bytes());
+            }
+        }
         Ok(id)
     }
 
