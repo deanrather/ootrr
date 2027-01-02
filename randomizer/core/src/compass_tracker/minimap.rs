@@ -157,7 +157,7 @@ mod tests {
     use crate::compass_tracker::menu::{BOTH_NODE, TEXT_NODE};
     use crate::compass_tracker::pins::live::{self, IDLE};
     use crate::compass_tracker::pins::places::{FIELD, IN_FIELD};
-    use crate::compass_tracker::pins::{hide_flag, Pin};
+    use crate::compass_tracker::pins::{hide_flag, Job, Pin};
     use crate::compass_tracker::plan::CheckFlag as Cf;
     use crate::flair::gameover::{patch_hud_toggle_ainb, patch_main_update_ainb, HUD_AINBS};
     use crate::map_tracker::menu::{BOOL_SELECTOR, MAP_AINB};
@@ -351,8 +351,8 @@ mod tests {
     #[test]
     fn feat_real_romfs_the_play_gate_works_in_every_order_with_pins_archipelago_and_flair() {
         let Some(rf) = romfs() else { return };
-        let pin: Pin = Pin { id: 7, loc: "x".to_string(), compass: "C".to_string(), flag: Cf::Bool("A".to_string()), souls: Vec::new(), key: false };
-        let rooms: BM<&str, Vec<&Pin>> = BM::from([("FireTemple", vec![&pin])]);
+        let pin: Pin = Pin { id: 7, loc: "x".to_string(), compass: "C".to_string(), map_flag: "M".to_string(), flag: Cf::Bool("A".to_string()), souls: Vec::new(), key: false, chest: false };
+        let rooms: BM<String, Vec<Job>> = BM::from([("FireTemple".to_string(), vec![Job::Hide(&pin)])]);
         let step = |k: usize, raw: Vec<u8>| -> Vec<u8> {
             match k {
                 0 => play(&raw).unwrap(),

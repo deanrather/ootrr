@@ -1,9 +1,12 @@
-use std::collections::{BTreeMap as BM, BTreeSet as BS};
+use std::collections::BTreeMap as BM;
 
 use crate::byml::{Byml, Node};
 use crate::compass_tracker::pins::places::{vec3, At};
-use crate::compass_tracker::pins::{instance, show_flag, Plan, Spot, WHO};
+use crate::compass_tracker::pins::{instance, show_flag, tally_flag, tally_instance, Plan, Spot, WHO};
 use crate::error::{Error as E, Res};
+use crate::slice::dungeon_items::MAP_DUNGEONS;
+
+pub type Place = (String, Option<usize>, At);
 
 pub const DOOR_POOL: usize = 100;
 pub const COLLECT_POOL: usize = 50;
@@ -12,6 +15,7 @@ pub const DOOR: &str = "Door";
 pub const HEART: &str = "CollectHeart";
 pub const SIGN: &str = "CollectSign";
 pub const CHEST: &str = "TBox";
+pub const COLOSSUS: [&str; 2] = ["DesertColossus_Child", "DesertColossus_Adult"];
 const MARKS: [&str; 5] = [DOOR, CHEST, SIGN, "EntranceAnchor", "Facility"];
 const BOSS: &str = "IsBossRoom";
 const TYPE_FLAG: i32 = 2;
@@ -55,8 +59,23 @@ pub fn door_ids(y: &Byml) -> Res<Vec<u64>> {
     Ok(maps(y)?.iter().flat_map(|(_, m)| parts(m)).flat_map(|p| rows(p, DOOR)).filter_map(id_of).collect())
 }
 
-pub fn chest_ids(y: &Byml) -> Res<BS<u64>> {
-    Ok(maps(y)?.iter().flat_map(|(_, m)| parts(m)).flat_map(|p| rows(p, CHEST)).filter_map(id_of).collect())
+pub fn converted(map: &str) -> bool {
+    MAP_DUNGEONS.contains(&map) || COLOSSUS.contains(&map)
+}
+
+pub fn chests(y: &Byml) -> Res<Vec<(u64, Place)>> {
+    let mut out: Vec<(u64, Place)> = Vec::new();
+    for (name, m) in maps(y)? {
+        for (i, part) in parts(m).enumerate() {
+            for r in rows(part, CHEST) {
+                let (Some(id), Some(at)) = (id_of(r), vec3(r.get("Trans"))) else {
+                    return Err(E::Msg(format!("{WHO}: a chest of {name} has no number or place")));
+                };
+                out.push((id, (name.clone(), i.checked_sub(1), at)));
+            }
+        }
+    }
+    Ok(out)
 }
 
 pub fn heart_spots(y: &Byml) -> Res<BM<String, Vec<(String, At)>>> {
@@ -76,10 +95,15 @@ pub fn heart_spots(y: &Byml) -> Res<BM<String, Vec<(String, At)>>> {
 pub fn room(map: &Node) -> usize {
     let floors: &[Node] = rows(map, FLOOR);
     if floors.is_empty() {
-        COLLECT_POOL.saturating_sub(rows(map, SIGN).len())
+        COLLECT_POOL.saturating_sub(rows(map, SIGN).len()) / 2
     } else {
         DOOR_POOL.saturating_sub(floors.iter().map(|f| rows(f, DOOR).len()).sum())
     }
+}
+
+pub fn tallies(map: &Node) -> usize {
+    let floors: &[Node] = rows(map, FLOOR);
+    if floors.is_empty() { room(map) } else { COLLECT_POOL.saturating_sub(floors.iter().map(|f| rows(f, SIGN).len() + rows(f, HEART).len()).sum()) }
 }
 
 fn low(f: &Node) -> f32 {
@@ -128,14 +152,25 @@ fn door(base: &Node, s: &Spot) -> Node {
     r
 }
 
-fn heart(base: &Node, s: &Spot) -> Node {
+fn heart(base: &Node, s: &Spot, unseen: bool) -> Node {
+    let (flag, id): (String, u64) = if unseen { (tally_flag(s.pin, s.floor.is_some()), tally_instance(s)) } else { (show_flag(s.pin), instance(s)) };
     let mut r: Node = base.clone();
     r.set("ActorHash", Node::U64(0));
-    r.set("GameDataHashName", Node::Str(show_flag(s.pin)));
-    r.set("InstanceID", Node::U64(instance(s)));
-    r.set("IsInvisible", Node::Bool(false));
+    r.set("GameDataHashName", Node::Str(flag));
+    r.set("InstanceID", Node::U64(id));
+    r.set("IsInvisible", Node::Bool(unseen));
     r.set("Trans", trans(s.at));
     r
+}
+
+fn clear(m: &mut Node) -> Res<()> {
+    if m.get(CHEST).is_some() {
+        rows_mut(m, CHEST)?.clear();
+    }
+    if m.get(FLOOR).is_some() {
+        rows_mut(m, FLOOR)?.iter_mut().filter_map(|f| f.get_mut(CHEST)).filter_map(Node::as_arr_mut).for_each(Vec::clear);
+    }
+    Ok(())
 }
 
 pub fn patch(raw: &[u8], p: &Plan) -> Res<Vec<u8>> {
@@ -156,19 +191,27 @@ pub fn patch(raw: &[u8], p: &Plan) -> Res<Vec<u8>> {
                 });
             }
         }
+        if converted(name) {
+            clear(m)?;
+        }
         let own: Vec<&Spot> = p.spots.iter().filter(|s| s.map == *name).collect();
-        if own.len() > room(m) {
-            return Err(E::Msg(format!("{WHO}: {name} has {} pins and room for {}", own.len(), room(m))));
+        let counted: usize = own.iter().filter(|s| s.counted).count();
+        if own.len() > room(m) || counted > tallies(m) {
+            return Err(E::Msg(format!("{WHO}: {name} has {} pins and {counted} counted, and room for {} and {}", own.len(), room(m), tallies(m))));
         }
         if rows(m, FLOOR).is_empty() {
             if m.get(HEART).is_some() || !own.is_empty() {
-                *rows_mut(m, HEART)? = own.iter().map(|s| heart(&shown, s)).collect();
+                let unseen = own.iter().filter(|s| s.counted).map(|s| heart(&shown, s, true));
+                *rows_mut(m, HEART)? = own.iter().map(|s| heart(&shown, s, false)).chain(unseen).collect();
             }
             continue;
         }
         for s in own {
             let f: &mut Node = s.floor.and_then(|i| rows_mut(m, FLOOR).ok()?.get_mut(i)).ok_or_else(|| E::Msg(format!("{WHO}: {name} lacks a floor")))?;
             rows_mut(f, DOOR)?.push(door(&locked, s));
+            if s.counted {
+                rows_mut(f, HEART)?.push(heart(&shown, s, true));
+            }
         }
     }
     y.write()

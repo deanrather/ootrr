@@ -6,8 +6,9 @@ use crate::ainb::start::SET_FLAG;
 use crate::ainb::{Ainb, Plug};
 use crate::compass_tracker::layout::{CLEARED_ANIM, LOCKED_ANIM, READY_ANIM};
 use crate::compass_tracker::logic::{CompiledLogic as Cl, Expr, ExprId, Leaf, PinLogic};
-use crate::compass_tracker::pins::{hide_flag, Pin};
+use crate::compass_tracker::pins::Job;
 use crate::compass_tracker::plan::CheckFlag as Cf;
+use crate::dungeon_grant::Kind as Dk;
 use crate::error::{Error as E, Res};
 use crate::flair::gameover::{check_and_write, str_val};
 use crate::map_tracker::menu::{add_gate, add_visit_member, add_visit_struct, open_spot, EITHER_NODE, MEMBER_NODE, SCREEN, STOP_NODE, STRUCT_NODE, VISIT, WORLD_PART};
@@ -32,7 +33,7 @@ const F32: usize = 2;
 const STR: usize = 3;
 const STR_LINKS: usize = 4;
 const S32_LINKS: usize = 5;
-const HIDES_PER_NODE: usize = 200;
+const JOBS_PER_NODE: usize = 200;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Sig {
@@ -300,18 +301,18 @@ impl Net {
         self.add(&Spec::node(SET_FLAG, &seed).prop(BOOL, "ExecuteEveryFrame", on(false)).idle(S32, "GameDataIndex", none()).constant(BOOL, "Value", on(v)).constant(STR, "GameDataFullName", full))
     }
 
-    pub(super) fn hide(&mut self, pin: &Pin) -> Res<usize> {
-        let got: Sig = self.collected(&pin.flag)?;
-        let mut need: Vec<Sig> = vec![self.flag(&pin.compass)?, self.not(got)?];
-        for s in &pin.souls {
-            need.push(self.flag(s)?);
+    pub(super) fn job(&mut self, job: Job) -> Res<usize> {
+        let got: Sig = self.collected(&job.pin().flag)?;
+        let mut need: Vec<Sig> = vec![self.not(got)?];
+        for f in job.needs() {
+            need.push(self.flag(f)?);
         }
-        let (shown, name): (Sig, String) = (self.fold(Op::And, need)?, hide_flag(pin.id));
-        let input: usize = match shown {
-            Sig::Is(v) => return self.write(&name, !v),
+        let (open, name, set): (Sig, String, bool) = (self.fold(Op::And, need)?, job.name(), job.when_open());
+        let input: usize = match open {
+            Sig::Is(v) => return self.write(&name, v == set),
             Sig::At(i) => i,
         };
-        let (yes, no): (usize, usize) = (self.write(&name, false)?, self.write(&name, true)?);
+        let (yes, no): (usize, usize) = (self.write(&name, set)?, self.write(&name, !set)?);
         let seed: String = self.seed();
         add_gate(&mut self.a, &seed, input, yes, no)
     }
@@ -348,18 +349,27 @@ pub fn dungeon_of(pin: &str) -> Res<Option<&'static str>> {
     Ok(MAP_DUNGEONS.iter().find(|d| **d == at).copied())
 }
 
-pub fn compass_flag(pin: &str) -> Res<String> {
-    if let Some(d) = dungeon_of(pin)? {
-        return Ok(crate::dungeon_credit::flag(d, crate::dungeon_grant::Kind::Compass.member()));
+pub fn area_flag(folder: &str, map: bool) -> Res<String> {
+    let kind: Dk = if map { Dk::Map } else { Dk::Compass };
+    if MAP_DUNGEONS.contains(&folder) {
+        return Ok(crate::dungeon_credit::flag(folder, kind.member()));
     }
-    folder_group(folder(pin)?).and_then(|g| of_group(g, false)).map(|a| a.flag.to_string()).ok_or_else(|| E::Msg(format!("compass tracker: no Compass covers {pin}")))
+    folder_group(folder).and_then(|g| of_group(g, map)).map(|a| a.flag.to_string()).ok_or_else(|| E::Msg(format!("compass tracker: no {kind:?} covers {folder}")))
+}
+
+pub fn compass_flag(pin: &str) -> Res<String> {
+    area_flag(folder(pin)?, false)
+}
+
+pub fn map_flag(pin: &str) -> Res<String> {
+    area_flag(folder(pin)?, true)
 }
 
 pub fn anim_path(pin: &str, anim: &str) -> String {
     format!("{WORLD_PART}/{pin}/{anim}")
 }
 
-pub fn patch(raw: &[u8], logic: &Cl, hides: &[&Pin]) -> Res<Vec<u8>> {
+pub fn patch(raw: &[u8], logic: &Cl, jobs: &[Job]) -> Res<Vec<u8>> {
     let a: Ainb = Ainb::parse(raw)?;
     if a.find_els(STOP_NODE).into_iter().any(|i| a.in_str(i, "ScreenName") == Some(SCREEN) && a.in_str(i, "AnimationName") == Some(ANIMS[0])) {
         return Ok(raw.to_vec());
@@ -387,8 +397,8 @@ pub fn patch(raw: &[u8], logic: &Cl, hides: &[&Pin]) -> Res<Vec<u8>> {
         let when: Sig = n.fold(Op::Or, all)?;
         gates.push(n.drive(anim, when)?);
     }
-    for some in hides.chunks(HIDES_PER_NODE) {
-        let kids: Vec<usize> = some.iter().map(|pin| n.hide(pin)).collect::<Res<Vec<usize>>>()?;
+    for some in jobs.chunks(JOBS_PER_NODE) {
+        let kids: Vec<usize> = some.iter().map(|j| n.job(*j)).collect::<Res<Vec<usize>>>()?;
         gates.push(n.together(&kids)?);
     }
     let mut a: Ainb = n.a;
@@ -412,6 +422,7 @@ pub(super) mod tests {
     use crate::compass_tracker::logic::tests::{l1, real, spread, widest, Real, Save, CHILD};
     use crate::compass_tracker::logic::Dag;
     use crate::compass_tracker::minimap::{menu_show, HUDS, PRO_NODE};
+    use crate::compass_tracker::pins::tests::opens;
     use crate::flair::gameover::MASTER_NODE;
     use crate::map_tracker::menu::{BOOL_SELECTOR, MAP_AINB, OPEN_NODE};
     use crate::map_tracker::Badge;
@@ -710,21 +721,22 @@ pub(super) mod tests {
         let Some(mut rf) = romfs() else { return };
         let r: Real = real(&crate::compass_tracker::pins::tests::full(), "PINSFULL");
         let plan: crate::compass_tracker::pins::Plan = crate::compass_tracker::pins::Plan::new(&mut rf, &r.d, &r.seed, &r.pr.p, &r.areas).unwrap();
-        let hides: Vec<&Pin> = plan.hides().collect();
+        let jobs: Vec<Job> = plan.jobs();
         let raw: Vec<u8> = rf.read(MAP_AINB).unwrap();
-        let (bare, out): (Vec<u8>, Vec<u8>) = (patch(&raw, &r.out, &[]).unwrap(), patch(&raw, &r.out, &hides).unwrap());
+        let (bare, out): (Vec<u8>, Vec<u8>) = (patch(&raw, &r.out, &[]).unwrap(), patch(&raw, &r.out, &jobs).unwrap());
         let a: Ainb = Ainb::parse(&out).unwrap();
         assert!(audit(&a).is_empty() && a.write().unwrap() == out);
         no_query_is_asked_twice(&a, Ainb::parse(&raw).unwrap().els.len());
         let kb = |b: &[u8]| crate::compass_tracker::heap_growth_kb(b.len()).unwrap();
-        println!("PINS graph {} -> {} bytes for {} hide flags, {} with souls, heaps +{} -> +{} KB", bare.len(), out.len(), hides.len(), hides.iter().filter(|p| !p.souls.is_empty()).count(), kb(&bare), kb(&out));
-        assert!(kb(&out) > kb(&bare) && hides.iter().any(|p| !p.souls.is_empty()));
+        let count = |fits: fn(&Job) -> bool| -> usize { jobs.iter().filter(|j| fits(j)).count() };
+        println!("PINS graph {} -> {} bytes, {} nodes, {} hide flags, {} count flags, {} with souls, heaps +{} -> +{} KB", bare.len(), out.len(), a.els.len(), count(|j| !j.when_open()), count(|j| j.when_open()), count(|j| !j.pin().souls.is_empty()), kb(&bare), kb(&out));
+        assert!(kb(&out) > kb(&bare) && jobs.iter().any(|j| !j.pin().souls.is_empty()));
         let root: usize = a.parent_of(a.find_els(OPEN_NODE)[0]).unwrap().0;
         let mut gates: BM<String, (usize, usize, usize)> = BM::new();
         let first: usize = Ainb::parse(&raw).unwrap().els.len();
         let kids_of = |i: usize| a.params[i].group(2).iter().map(|k| k.a as usize).collect::<Vec<usize>>();
         let groups: Vec<usize> = kids_of(root).into_iter().filter(|g| *g >= first && a.el_type(*g) == SIMULTANEOUS).collect();
-        assert_eq!(groups.len(), hides.len().div_ceil(HIDES_PER_NODE));
+        assert_eq!(groups.len(), jobs.len().div_ceil(JOBS_PER_NODE));
         for g in groups.into_iter().flat_map(kids_of) {
             let kids: Vec<(&str, usize)> = a.params[g].group(2).iter().map(|k| (a.s(k.b), k.a as usize)).collect();
             let [("True", yes), ("False", no)] = kids[..] else { panic!("{kids:?}") };
@@ -732,19 +744,20 @@ pub(super) mod tests {
             assert_eq!((a.el_type(g), a.el_name(yes), a.el_name(no), a.in_str(no, "GameDataFullName")), (BOOL_SELECTOR, SET_FLAG, SET_FLAG, Some(name)));
             assert!(gates.insert(name.to_string(), (src(&a, g, "Input"), yes, no)).is_none(), "{name} is set twice");
         }
-        assert_eq!(gates.len(), hides.len());
+        assert_eq!(gates.len(), jobs.len());
+        let maps: BS<&str> = jobs.iter().map(|j| j.pin().map_flag.as_str()).collect();
         let mut rng: Rng = Rng::from_text("pins");
         let mut seen: [usize; 2] = [0, 0];
         for _ in 0..40 {
-            let st: State = roll(&r.out, &mut rng);
+            let mut st: State = roll(&r.out, &mut rng);
+            st.save.on.extend(maps.iter().filter(|_| rng.below(4) > 0).map(|m| m.to_string()));
             let mut memo: BM<usize, bool> = BM::new();
-            for p in &hides {
-                let (input, yes, no): (usize, usize, usize) = gates[&hide_flag(p.id)];
+            for j in &jobs {
+                let (input, yes, no): (usize, usize, usize) = gates[&j.name()];
                 let set: usize = if value(&a, input, &st, &mut memo) { yes } else { no };
-                let hidden: bool = slot(&a, set, "Value").val[0] == 1;
-                let want: bool = !st.save.on.contains(&p.compass) || st.save.shows(&p.flag) || p.souls.iter().any(|s| !st.save.on.contains(s));
-                assert_eq!(hidden, want, "{}", p.loc);
-                seen[usize::from(hidden)] += 1;
+                let open: bool = opens(*j, &st.save);
+                assert_eq!(slot(&a, set, "Value").val[0] == 1, open == j.when_open(), "{}", j.pin().loc);
+                seen[usize::from(!open)] += 1;
             }
         }
         println!("PINS states compared: {} shown, {} hidden", seen[0], seen[1]);
@@ -872,7 +885,7 @@ pub(super) mod tests {
             println!("COMPASS size entry of {} {was} -> {now} for {} bytes", x.path, x.new);
             assert!(u64::from(now) >= u64::from(was) + grown + 65536);
         }
-        assert!(o.z == menu_show(&patch(&rf.read(MAP_AINB).unwrap(), &r.out, &pins.hides().collect::<Vec<&Pin>>()).unwrap()).unwrap(), "the build reads other logic than the seed was made with");
+        assert!(o.z == menu_show(&patch(&rf.read(MAP_AINB).unwrap(), &r.out, &pins.jobs()).unwrap()).unwrap(), "the build reads other logic than the seed was made with");
         let heap: &Out = outs.iter().find(|o| o.path == crate::compass_tracker::HEAP_DEF).unwrap();
         let sizes = |raw: &[u8]| -> Vec<i64> {
             let y: Byml = Byml::parse(raw).unwrap();

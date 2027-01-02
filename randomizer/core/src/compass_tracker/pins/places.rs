@@ -164,7 +164,7 @@ pub fn want(d: &Data, loc: &str, flag: &Cf, pin: &str) -> Res<Option<Want>> {
     Ok(Some(Want { hashes: hashes(d, enemy_data()?, loc)?, kinds: kinds(d, loc)?, flags, home }))
 }
 
-fn folder(base: &str) -> &str {
+pub fn folder(base: &str) -> &str {
     AGES.iter().find_map(|a| base.split_once(a)).map_or(base, |x| x.0)
 }
 

@@ -64,15 +64,15 @@ fn graphs() -> impl Iterator<Item = &'static str> {
 
 pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, d: &Data, seed: &Sf, p: &Sp, areas: &BM<&'static str, Vec<TrackedCheck>>) -> Res<()> {
     let marks: pins::Plan = pins::Plan::new(rf, d, seed, p, areas)?;
-    let hides: Vec<&pins::Pin> = marks.hides().collect();
+    let jobs: Vec<pins::Job> = marks.jobs();
     let lay: Option<Ly> = crate::shops::seed::layout(seed)?;
     let owned: Option<Data> = lay.as_ref().map(|l| crate::shops::logic::data_with(d, l)).transpose()?;
     let logic: CompiledLogic = logic::compile(d, owned.as_ref().unwrap_or(d), seed, areas)?;
     hud::stage_bntx(rf, work, outs)?;
     marks.stage(rf, work, outs)?;
     edit_zs(rf, work, outs, hud::BLARC_PATH, layout::patch_blarc)?;
-    edit_staged(rf, outs, work, MAP_AINB, false, |raw: &[u8]| minimap::menu_show(&menu::patch(raw, &logic, &hides)?))?;
-    let live: BM<&str, Vec<&pins::Pin>> = marks.live();
+    edit_staged(rf, outs, work, MAP_AINB, false, |raw: &[u8]| minimap::menu_show(&menu::patch(raw, &logic, &jobs)?))?;
+    let live: BM<String, Vec<pins::Job>> = marks.live();
     edit_staged(rf, outs, work, MAIN, false, |raw: &[u8]| minimap::play(&pins::live::patch(raw, &live)?))?;
     for path in minimap::HUDS {
         edit_staged(rf, outs, work, path, false, minimap::hud)?;

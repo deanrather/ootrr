@@ -1,11 +1,12 @@
+use std::collections::HashMap as HM;
 use std::path::PathBuf as PB;
 
-use super::table::{chest_ids, door_ids, floor_of, id_of, maps, room, rows, COLLECT_POOL, DOOR, DOOR_POOL, FLOOR, HEART, SIGN};
+use super::table::{door_ids, floor_of, id_of, maps, room, rows, tallies, COLLECT_POOL, DOOR, DOOR_POOL, FLOOR, HEART, SIGN};
 use super::*;
 use crate::ainb::Ainb;
-use crate::bool_exp::{row_hash, tok, OP_BOOL};
+use crate::bool_exp::{row_hash, tok, OP_AND, OP_BOOL, OP_NOT, OP_OR};
 use crate::chest_slot::{member, LIST};
-use crate::compass_tracker::logic::tests::{real, widest, Real};
+use crate::compass_tracker::logic::tests::{real, spread, widest, Real, Save};
 use crate::settings::model::Value as V;
 use crate::settings::Settings as St;
 use crate::slice::edit::{build, Built};
@@ -45,15 +46,90 @@ fn is(r: &Node, k: &str) -> bool {
     r.get(k) == Some(&Node::Bool(true))
 }
 
+fn pooled<'a>(m: &'a Node, k: &str) -> Vec<&'a Node> {
+    rows(m, k).iter().chain(rows(m, FLOOR).iter().flat_map(|f| rows(f, k))).collect()
+}
+
+pub(crate) fn opens(j: Job, save: &Save) -> bool {
+    !save.shows(&j.pin().flag) && j.needs().into_iter().all(|n| save.on.contains(n))
+}
+
+struct Look {
+    map: Byml,
+    exps: HM<u64, Vec<Node>>,
+    hides: HM<u64, String>,
+}
+
+impl Look {
+    fn new(rf: &mut Romfs, p: &Plan) -> Look {
+        let doors: Vec<u64> = door_ids(&rf.read_byml(MAP_PARAM).unwrap()).unwrap();
+        let map: Byml = Byml::parse(&table::patch(&rf.read_zs(MAP_PARAM).unwrap(), p).unwrap()).unwrap();
+        let list: Byml = Byml::parse(&flags::patch(&rf.read_zs(LIST).unwrap(), p, &doors).unwrap()).unwrap();
+        let exps: HM<u64, Vec<Node>> = table(&list, "BoolExp").iter().map(|e| (row_hash(e).unwrap(), rows(e, "Values").to_vec())).collect();
+        let names: HM<u32, String> = p.hides().map(|x| (hash_name(&hide_flag(x.id)), hide_flag(x.id))).collect();
+        let hides: HM<u64, String> = p.spots.iter().filter(|s| s.floor.is_some()).map(|s| (instance(s), names[&slot::flag_in(&list, flags::DOOR_OPEN, instance(s)).unwrap()].clone())).collect();
+        Look { map, exps, hides }
+    }
+
+    fn of(&self, p: &Plan, save: &Save) -> BM<String, (usize, usize)> {
+        let driven: BM<String, bool> = p.jobs().into_iter().map(|j| (j.name(), opens(j, save) == j.when_open())).collect();
+        let on: BS<u64> = save.on.iter().chain(driven.iter().filter(|x| *x.1).map(|x| x.0)).map(|n| u64::from(hash_name(n))).collect();
+        let lit = |r: &Node| -> bool { run(&self.exps[&u64::from(hash_name(r.get("GameDataHashName").and_then(Node::as_str).unwrap()))], &on) };
+        let mut out: BM<String, (usize, usize)> = BM::new();
+        for (k, m) in maps(&self.map).unwrap() {
+            let hearts: Vec<&Node> = pooled(m, HEART).into_iter().filter(|r| lit(r)).collect();
+            let doors: usize = pooled(m, DOOR).into_iter().filter_map(|r| self.hides.get(&id_of(r).unwrap())).filter(|n| !driven[*n]).count();
+            let chests: usize = if table::converted(k) { pooled(m, table::CHEST).len() } else { 0 };
+            out.insert(k.clone(), (chests + doors + hearts.iter().filter(|r| !is(r, "IsInvisible")).count(), hearts.len()));
+        }
+        out
+    }
+}
+
+fn run(v: &[Node], on: &BS<u64>) -> bool {
+    let mut st: Vec<bool> = Vec::new();
+    for t in v {
+        match t.as_arr().unwrap() {
+            [Node::U64(OP_BOOL), Node::U64(h)] => st.push(on.contains(h)),
+            [Node::U64(OP_NOT)] => {
+                let x: bool = st.pop().unwrap();
+                st.push(!x);
+            }
+            [Node::U64(op)] if [OP_AND, OP_OR].contains(op) => {
+                let (x, z): (bool, bool) = (st.pop().unwrap(), st.pop().unwrap());
+                st.push(if *op == OP_AND { x && z } else { x || z });
+            }
+            _ => panic!("{t:?}"),
+        }
+    }
+    assert_eq!(st.len(), 1);
+    st[0]
+}
+
+fn owned(p: &Plan, compass: bool, map: bool) -> Save {
+    let mut out: Save = Save::default();
+    for x in &p.pins {
+        out.on.extend(x.souls.iter().cloned());
+        out.on.extend([(&x.compass, compass), (&x.map_flag, map)].into_iter().filter(|f| f.1).map(|f| f.0.clone()));
+    }
+    out
+}
+
 pub(crate) fn sound(map: &Byml, list: &Byml, vanilla: &Byml, whole: bool) -> (BM<String, usize>, BM<String, usize>) {
     let (bools, exps): (BS<u64>, &[Node]) = (hashes(list, "Bool"), table(list, "BoolExp"));
     let open: &Node = table(list, "Struct").iter().find(|s| row_hash(s) == Some(u64::from(hash_name(flags::DOOR_OPEN)))).unwrap();
     let was: BS<u64> = door_ids(vanilla).unwrap().into_iter().collect();
-    let chests: BS<u64> = chest_ids(vanilla).unwrap();
-    assert_eq!(chest_ids(map).unwrap(), chests);
-    for (_, m) in maps(map).unwrap() {
+    let kept: Vec<(u64, table::Place)> = table::chests(vanilla).unwrap().into_iter().filter(|c| !table::converted(&c.1.0)).collect();
+    assert_eq!(table::chests(map).unwrap(), kept, "a converted map still lists a chest of the game");
+    for (k, m) in maps(map).unwrap() {
         let n: usize = rows(m, FLOOR).iter().map(|f| rows(f, DOOR).len()).sum();
-        assert!(n <= DOOR_POOL && rows(m, HEART).len() + rows(m, SIGN).len() <= COLLECT_POOL);
+        let hearts: usize = pooled(m, HEART).len();
+        assert!(n <= DOOR_POOL && hearts + pooled(m, SIGN).len() <= COLLECT_POOL, "{k}");
+        let unseen: Vec<bool> = rows(m, HEART).iter().map(|r| is(r, "IsInvisible")).collect();
+        assert!(unseen.windows(2).all(|w| w[0] <= w[1]), "{k} lists a counter row before a pin");
+        assert!(rows(m, FLOOR).iter().flat_map(|f| rows(f, HEART)).all(|r| is(r, "IsInvisible")), "{k}");
+        let was: usize = maps(vanilla).unwrap().iter().filter(|x| x.0 == *k).map(|x| pooled(&x.1, SIGN).len()).sum();
+        assert_eq!(pooled(m, SIGN).len(), was, "{k} lost a Skulltula sign");
     }
     let mut seen: BS<u64> = BS::new();
     let (mut inside, mut outside): (BM<String, usize>, BM<String, usize>) = (BM::new(), BM::new());
@@ -73,8 +149,10 @@ pub(crate) fn sound(map: &Byml, list: &Byml, vanilla: &Byml, whole: bool) -> (BM
         *inside.entry(format!("{k} {floor}")).or_default() += 1;
     }
     for (k, m) in maps(map).unwrap() {
-        for r in rows(m, HEART) {
-            let Some(name) = r.get("GameDataHashName").and_then(Node::as_str).filter(|n| n.starts_with("Ootrr_Pin_")) else { continue };
+        for r in pooled(m, HEART) {
+            assert!(seen.insert(id_of(r).unwrap()), "a row number of {k} is used twice");
+            let Some(name) = r.get("GameDataHashName").and_then(Node::as_str).filter(|n| n.starts_with("Ootrr_")) else { continue };
+            assert_eq!(is(r, "IsInvisible"), name.starts_with("Ootrr_Tally"), "{name}");
             let hit: Vec<&Node> = exps.iter().filter(|e| row_hash(e) == Some(u64::from(hash_name(name)))).collect();
             assert_eq!((hit.len(), r.get("Type")), (1, Some(&Node::I32(2))), "{name}");
             for t in hit[0].get("Values").and_then(Node::as_arr).unwrap() {
@@ -82,7 +160,7 @@ pub(crate) fn sound(map: &Byml, list: &Byml, vanilla: &Byml, whole: bool) -> (BM
                 assert!(tok(OP_BOOL, Some(*h)) == *t && *op == Node::U64(OP_BOOL));
                 assert!(!whole || bools.contains(h), "{name} reads {h:#x}, which is not in the flag list");
             }
-            *outside.entry(k.clone()).or_default() += 1;
+            *outside.entry(k.clone()).or_default() += usize::from(!is(r, "IsInvisible"));
         }
     }
     (inside, outside)
@@ -143,11 +221,14 @@ fn feat_real_romfs_a_full_seed_fills_every_map_to_its_pool_with_key_items_first(
     let r: Real = real(&full(), "PINSFULL");
     let p: Plan = Plan::new(&mut rf, &r.d, &r.seed, &r.pr.p, &r.areas).unwrap();
     let vanilla: Byml = rf.read_byml(MAP_PARAM).unwrap();
-    let chests: BS<u64> = chest_ids(&vanilla).unwrap();
     let all: BM<&str, &Node> = maps(&vanilla).unwrap().iter().map(|(k, m)| (k.as_str(), m)).collect();
     let by_id: BM<usize, &Pin> = p.pins.iter().map(|x| (x.id, x)).collect();
     let tracked: usize = r.areas.values().map(Vec::len).sum();
-    println!("PINS {tracked} tracked, {} pinned on {} spots, {} vanilla chest pins, {} moved, cut {:?}", p.pins.len(), p.spots.len(), p.chests.len(), p.moved.len(), p.cut);
+    println!("PINS {tracked} tracked, {} pinned on {} spots, {} vanilla chest pins, {} moved, cut {:?}", p.pins.len(), p.spots.len(), p.pins.iter().filter(|x| x.chest).count(), p.moved.len(), p.cut);
+    for (map, m) in &all {
+        let own: Vec<&Spot> = p.spots.iter().filter(|s| s.map == *map).collect();
+        println!("PINS {map}: {} pins of {}, {} counted of {}", own.len(), room(m), own.iter().filter(|s| s.counted).count(), tallies(m));
+    }
     println!("PINS no place: {:?}", p.unplaced);
     for (map, n) in &p.cut {
         let own: Vec<&Spot> = p.spots.iter().filter(|s| s.map == *map).collect();
@@ -156,16 +237,79 @@ fn feat_real_romfs_a_full_seed_fills_every_map_to_its_pool_with_key_items_first(
         assert!(keys.windows(2).all(|w| w[0] >= w[1]), "{map} puts junk before a key item");
     }
     assert!(!p.cut.is_empty() && p.pins.iter().any(|x| x.key) && p.pins.iter().any(|x| !x.key));
+    let mut opened: BS<&str> = BS::new();
     for x in &p.pins {
         if let Cf::Bool(f) = &x.flag
-            && let Some(h) = f.strip_prefix("IsTreasureBoxOpen.")
+            && f.starts_with("IsTreasureBoxOpen.")
         {
-            assert!(!chests.contains(&h.parse::<u64>().unwrap()), "{} has two pins", x.loc);
+            assert!(opened.insert(f), "{} has two pins", x.loc);
         }
     }
     let mut once: BS<(usize, &str)> = BS::new();
     assert!(p.spots.iter().all(|s| once.insert((s.pin, s.map.as_str()))));
     assert!(p.unplaced.len() * 20 < tracked, "{} of {tracked} checks have no place", p.unplaced.len());
+}
+
+#[test]
+fn feat_real_romfs_pins_need_the_map_and_the_compass_and_the_counter_only_the_compass() {
+    let Some(mut rf) = romfs() else { return };
+    let mut plain: Vec<(&str, V)> = full();
+    plain.extend([("shuffle_chests", V::s("overworld")), (crate::enemy_souls::SETTING, V::Bool(false))]);
+    for (sets, seed, least) in [(full(), "PINSFULL", 0), (plain, "PINSPLAIN", 80)] {
+        let r: Real = real(&sets, seed);
+        let p: Plan = Plan::new(&mut rf, &r.d, &r.seed, &r.pr.p, &r.areas).unwrap();
+        let still: usize = p.pins.iter().filter(|x| x.loc.starts_with(slot::OPEN)).count();
+        assert!(still >= least, "{seed}: {still} chests are no check");
+        let look: Look = Look::new(&mut rf, &p);
+        let sum = |save: &Save| -> (usize, usize) { look.of(&p, save).values().fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1)) };
+        let (compass, both): (Save, Save) = (owned(&p, true, false), owned(&p, true, true));
+        assert_eq!([sum(&owned(&p, false, false)), sum(&owned(&p, false, true))], [(0, 0); 2], "{seed}");
+        let (one, all): (BM<String, (usize, usize)>, BM<String, (usize, usize)>) = (look.of(&p, &compass), look.of(&p, &both));
+        let mut short: Vec<String> = Vec::new();
+        for (map, (pins, count)) in &all {
+            let own: Vec<&Spot> = p.spots.iter().filter(|s| s.map == *map).collect();
+            assert_eq!((*pins, *count), (own.len(), own.iter().filter(|s| s.counted).count()), "{seed} {map}");
+            assert_eq!(one[map], (0, *count), "{seed} {map}");
+            if pins != count {
+                short.push(format!("{map} {count} of {pins}"));
+            }
+        }
+        println!("PINS {seed}: {} on all maps with both, counter short on {short:?}", sum(&both).0);
+        assert!(sum(&both).0 > 50);
+        assert!(short.len() < 8 && short.iter().all(|s| !s.contains("_Child") && !s.contains("_Adult")), "{short:?}");
+        for (at, s) in p.spots.iter().enumerate().filter(|(i, _)| i % 37 == 0) {
+            let x: &Pin = p.pins.iter().find(|x| x.id == s.pin).unwrap();
+            for start in [&compass, &both] {
+                let mut save: Save = start.clone();
+                spread(&x.flag, &mut save.on, &mut save.num);
+                let (was, now): ((usize, usize), (usize, usize)) = (look.of(&p, start)[&s.map], look.of(&p, &save)[&s.map]);
+                let gone: usize = p.spots.iter().filter(|o| o.map == s.map && p.pins.iter().any(|y| y.id == o.pin && save.shows(&y.flag))).count();
+                let counted: usize = p.spots.iter().filter(|o| o.map == s.map && o.counted && p.pins.iter().any(|y| y.id == o.pin && save.shows(&y.flag))).count();
+                assert!(gone > 0 && (!x.chest || gone == 1), "{at} {}", x.loc);
+                assert_eq!(now, (was.0.saturating_sub(gone), was.1 - counted), "{} on {}", x.loc, s.map);
+            }
+        }
+    }
+}
+
+#[test]
+fn feat_real_romfs_every_chest_of_a_converted_map_becomes_one_pin_on_its_own_floor() {
+    let Some(mut rf) = romfs() else { return };
+    let (vanilla, list): (Byml, Byml) = (rf.read_byml(MAP_PARAM).unwrap(), rf.read_byml(LIST).unwrap());
+    let was: Vec<(u64, table::Place)> = table::chests(&vanilla).unwrap().into_iter().filter(|c| table::converted(&c.1.0)).collect();
+    assert_eq!(was.iter().map(|c| c.1.0.as_str()).collect::<BS<&str>>().len(), 12);
+    assert!(was.iter().all(|(id, _)| slot::flag_of(&list, *id) == Some(hash_name(&slot::flag_name(*id)))), "a chest keeps its opened state under another name");
+    let r: Real = real(&full(), "PINSFULL");
+    let p: Plan = Plan::new(&mut rf, &r.d, &r.seed, &r.pr.p, &r.areas).unwrap();
+    for (id, (map, floor, at)) in &was {
+        let own: Vec<&Pin> = p.spots.iter().filter(|s| s.map == *map && s.floor == *floor && s.at == *at).filter_map(|s| p.pins.iter().find(|x| x.id == s.pin && x.chest)).collect();
+        assert_eq!(own.len(), 1, "{map} {id}");
+        assert_eq!(own[0].flag, Cf::Bool(slot::flag_name(*id)), "{}", own[0].loc);
+        let need: [String; 2] = if floor.is_some() { ["IsGetCompass", "IsGetMap"].map(|m| format!("DungeonInfo.{map}.{m}")) } else { ["Compass", "Map"].map(|m| format!("Ootrr_Area{m}_Gerudo")) };
+        assert_eq!([own[0].compass.clone(), own[0].map_flag.clone()], need, "{map} {id}");
+    }
+    assert_eq!(p.spots.iter().filter(|s| p.pins.iter().any(|x| x.id == s.pin && x.chest)).count(), was.len());
+    println!("PINS {} chest rows converted, no tracked check: {:?}", was.len(), p.pins.iter().filter(|x| x.loc.starts_with(slot::OPEN)).map(|x| (&x.loc, &x.compass)).collect::<Vec<(&String, &String)>>());
 }
 
 #[test]
@@ -311,5 +455,5 @@ fn feat_real_romfs_a_build_without_gold_compasses_keeps_the_map_table_and_the_ic
     }
     let y: Byml = Byml::parse(&rf.zs.decompress(&list.unwrap()).unwrap()).unwrap();
     let have: BS<u64> = hashes(&y, "Bool").into_iter().chain(hashes(&y, "BoolExp")).collect();
-    assert!((0..2000).all(|i| !have.contains(&u64::from(hash_name(&hide_flag(i)))) && !have.contains(&u64::from(hash_name(&show_flag(i))))));
+    assert!((0..2000).all(|i| [hide_flag(i), show_flag(i), count_flag(i), tally_flag(i, true), tally_flag(i, false)].iter().all(|n| !have.contains(&u64::from(hash_name(n))))));
 }

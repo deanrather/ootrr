@@ -5,7 +5,7 @@ use crate::ainb::graft::{root, set_root, SEQUENTIAL};
 use crate::ainb::start::SET_FLAG;
 use crate::ainb::Ainb;
 use crate::compass_tracker::menu::{Net, Sig};
-use crate::compass_tracker::pins::{hide_flag, Pin, WHO};
+use crate::compass_tracker::pins::{Job, WHO};
 use crate::error::{Error as E, Res};
 use crate::flair::gameover::check_and_write;
 use crate::map_tracker::menu::add_gate;
@@ -46,9 +46,9 @@ pub(in crate::compass_tracker) fn stay(n: &mut Net) -> Res<usize> {
     )
 }
 
-pub fn patch(raw: &[u8], rooms: &BM<&str, Vec<&Pin>>) -> Res<Vec<u8>> {
+pub fn patch(raw: &[u8], rooms: &BM<String, Vec<Job>>) -> Res<Vec<u8>> {
     let a: Ainb = Ainb::parse(raw)?;
-    let own = |name: &str| rooms.values().flatten().any(|p| hide_flag(p.id) == name);
+    let own = |name: &str| rooms.values().flatten().any(|j| j.name() == name);
     if rooms.is_empty() || a.find_els(SET_FLAG).into_iter().filter_map(|i| a.in_str(i, "GameDataFullName")).any(own) {
         return Ok(raw.to_vec());
     }
@@ -56,11 +56,11 @@ pub fn patch(raw: &[u8], rooms: &BM<&str, Vec<&Pin>>) -> Res<Vec<u8>> {
     let mut n: Net = Net::new(a);
     let banc: usize = n.banc()?;
     let mut all: Vec<usize> = vec![old];
-    for (map, pins) in rooms {
+    for (map, jobs) in rooms {
         let Sig::At(here) = n.inside(banc, map)? else {
             return Err(E::Msg(format!("{WHO}: {map} cannot be told from other maps")));
         };
-        let mut kids: Vec<usize> = pins.iter().map(|p| n.hide(p)).collect::<Res<Vec<usize>>>()?;
+        let mut kids: Vec<usize> = jobs.iter().map(|j| n.job(*j)).collect::<Res<Vec<usize>>>()?;
         kids.push(stay(&mut n)?);
         let (yes, no): (usize, usize) = (n.together(&kids)?, idle(&mut n)?);
         let seed: String = n.seed();
@@ -81,7 +81,9 @@ mod tests {
     use crate::ap::watch::{add_dispatch, MAIN};
     use crate::compass_tracker::logic::tests::{real, Real};
     use crate::compass_tracker::menu::tests::{roll, romfs, slot, src, value, State};
-    use crate::compass_tracker::pins::{tests::full, Plan};
+    use crate::compass_tracker::pins::places::folder;
+    use crate::compass_tracker::pins::tests::{full, opens};
+    use crate::compass_tracker::pins::{hide_flag, Pin, Plan};
     use crate::compass_tracker::plan::CheckFlag as Cf;
     use crate::flair::gameover::patch_main_update_ainb;
     use crate::map_tracker::menu::BOOL_SELECTOR;
@@ -123,10 +125,6 @@ mod tests {
         out
     }
 
-    fn hidden(p: &Pin, st: &State) -> bool {
-        !st.save.on.contains(&p.compass) || st.save.shows(&p.flag) || p.souls.iter().any(|s| !st.save.on.contains(s))
-    }
-
     fn finish(f: &Cf, st: &mut State) {
         match f {
             Cf::Bool(n) => {
@@ -144,7 +142,7 @@ mod tests {
         let Some(mut rf) = romfs() else { return };
         let r: Real = real(&full(), "PINSFULL");
         let plan: Plan = Plan::new(&mut rf, &r.d, &r.seed, &r.pr.p, &r.areas).unwrap();
-        let rooms: BM<&str, Vec<&Pin>> = plan.live();
+        let rooms: BM<String, Vec<Job>> = plan.live();
         let raw: Vec<u8> = rf.read(MAIN).unwrap();
         let out: Vec<u8> = patch(&raw, &rooms).unwrap();
         let (was, a): (Ainb, Ainb) = (Ainb::parse(&raw).unwrap(), Ainb::parse(&out).unwrap());
@@ -156,21 +154,26 @@ mod tests {
         let top: Vec<usize> = kids(&a, root(&a).unwrap());
         assert_eq!((top[0], top.len()), (root(&was).unwrap(), rooms.len() + 1));
         assert!(kids(&a, top[0]) == kids(&was, top[0]));
-        assert!(rooms.len() > 8 && rooms.keys().all(|m| rf.has_dir(&format!("Banc/{m}")).unwrap()), "{:?}", rooms.keys());
+        assert!(rooms.len() > 8 && rooms.keys().all(|m| rf.has_dir(&format!("Banc/{}", folder(m))).unwrap()),"{:?}", rooms.keys());
         let floors: BS<String> = plan.spots.iter().filter(|s| s.floor.is_some()).map(|s| hide_flag(s.pin)).collect();
-        assert_eq!(rooms.values().flatten().map(|p| hide_flag(p.id)).collect::<BS<String>>(), floors);
+        let outside: BS<usize> = plan.spots.iter().filter(|s| s.floor.is_none()).map(|s| s.pin).collect();
+        let (hides, counts): (Vec<Job>, Vec<Job>) = rooms.values().flatten().copied().partition(|j| !j.when_open());
+        assert_eq!(hides.iter().map(|j| j.name()).collect::<BS<String>>(), floors);
+        assert_eq!(counts.iter().map(|j| j.name()).collect::<BS<String>>(), plan.counts().filter(|p| outside.contains(&p.id)).map(|p| Job::Count(p).name()).collect::<BS<String>>());
+        let maps: BS<&str> = hides.iter().map(|j| j.pin().map_flag.as_str()).collect();
         let mut rng: Rng = Rng::from_text("live pins");
         let mut gone: usize = 0;
         for _ in 0..6 {
             let mut st: State = roll(&r.out, &mut rng);
+            st.save.on.extend(maps.iter().filter(|_| rng.below(4) > 0).map(|m| m.to_string()));
             for (map, own) in &rooms {
                 st.scene = map.to_string();
-                let want: BM<String, bool> = own.iter().map(|p| (hide_flag(p.id), hidden(p, &st))).collect();
+                let want: BM<String, bool> = own.iter().map(|j| (j.name(), opens(*j, &st.save) == j.when_open())).collect();
                 let have: BM<String, bool> = written(&a, &top[1..], &st);
                 assert_eq!(have, want, "{map}");
-                if let Some(p) = own.iter().find(|p| !hidden(p, &st)) {
-                    finish(&p.flag, &mut st);
-                    assert!(written(&a, &top[1..], &st)[&hide_flag(p.id)], "{} keeps its pin", p.loc);
+                if let Some(j) = own.iter().find(|j| opens(**j, &st.save)) {
+                    finish(&j.pin().flag, &mut st);
+                    assert_eq!(written(&a, &top[1..], &st)[&j.name()], !j.when_open(), "{} keeps its pin", j.pin().loc);
                     gone += 1;
                 }
             }
@@ -183,8 +186,8 @@ mod tests {
     #[test]
     fn feat_real_romfs_live_pins_share_the_play_graph_with_archipelago_and_flair() {
         let Some(rf) = romfs() else { return };
-        let pin: Pin = Pin { id: 7, loc: "x".to_string(), compass: "C".to_string(), flag: Cf::Bool("A".to_string()), souls: Vec::new(), key: false };
-        let rooms: BM<&str, Vec<&Pin>> = BM::from([("FireTemple", vec![&pin])]);
+        let pin: Pin = Pin { id: 7, loc: "x".to_string(), compass: "C".to_string(), map_flag: "M".to_string(), flag: Cf::Bool("A".to_string()), souls: Vec::new(), key: false, chest: false };
+        let rooms: BM<String, Vec<Job>> = BM::from([("FireTemple".to_string(), vec![Job::Hide(&pin)])]);
         let pins = |raw: Vec<u8>| patch(&raw, &rooms).unwrap();
         let ap = |raw: Vec<u8>| {
             let mut a: Ainb = Ainb::parse(&raw).unwrap();
