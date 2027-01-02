@@ -3659,7 +3659,7 @@
   },
   "Enemy_C_SkullKid": {
     "name": "Custom Skull Kid",
-    "rank": 5,
+    "rank": 9,
     "source": "custom",
     "type": "ordinary",
     "base": "Enemy_SkullKid",

@@ -18,7 +18,8 @@ pub const DEATH: &str = "Component/DeathParam/Enemy_SkullKid.game__component__De
 pub const DEATH_NEW: &str = "Component/DeathParam/Enemy_C_SkullKid.game__component__DeathParam.bgyml";
 pub const DEATH_PROC: &str = "System/CombinationDataTableData/SkullKid_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml";
 pub const DEATH_PROC_NEW: &str = "System/CombinationDataTableData/Enemy_C_SkullKid_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml";
-const IGNORE_DEATH: &str = "IsIgnoreThisDeathReason";
+pub const EXIT_DONOR: &str = "Enemy_BabyDodongo";
+const IGNORE_DEATH: &str ="IsIgnoreThisDeathReason";
 const ENABLE_DEATHS: [&str; 4] = ["FallIntoAbyss___Data", "Exploded___Data", "Burned___Data", "Crushed___Data"];
 const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_SkullKid.json");
 
@@ -86,7 +87,7 @@ mod tests {
     use crate::difficulty::size_shapes::unwork;
     use std::path::PathBuf as PB;
 
-    const WAIT_ACTION: u32 = 3229853217;
+    const DISAPPEAR_ACTION: u32 = 3114405272;
     const DISAPPEAR_BRAIN: i32 = 39;
     const BATTLE_BRAIN: i32 = 12;
     const VERB_SETTER: &str = "OneShotBSABrainVerbSetter";
@@ -119,7 +120,7 @@ mod tests {
     }
 
     #[test]
-    fn skull_kid_copy_disables_all_disappear_triggers_and_passes_audit() {
+    fn feat_skull_kid_copy_vanishes_only_on_his_leash_and_passes_audit() {
         let Some(mut rf) = game() else {
             return;
         };
@@ -179,7 +180,7 @@ mod tests {
         let Nd::Arr(seqs) = bu.root.get("ActionSeqs").unwrap() else {
             panic!("missing ActionSeqs");
         };
-        assert_eq!(seqs[0].get("ActionVerb"), Some(&Nd::U32(WAIT_ACTION)));
+        assert_eq!(seqs[0].get("ActionVerb"), Some(&Nd::U32(DISAPPEAR_ACTION)));
 
         let dp: By = By::parse(&made.iter().find(|e| e.name == death_path).unwrap().data).unwrap();
         assert_eq!(dp.root.get("DeathProcedures").and_then(Nd::as_str), Some(pk::work(DEATH_PROC_NEW).as_str()));
@@ -194,7 +195,7 @@ mod tests {
         let common_path: &str = gpt.root.get("Components").and_then(|c| c.get("EnemyCommonParam")).and_then(Nd::as_str).unwrap().strip_prefix('?').unwrap();
         let common: By = By::parse(&made.iter().find(|e| e.name == common_path).unwrap().data).unwrap();
         assert_eq!(common.root.get("IsEnableOutRoomHomePos"), Some(&Nd::Bool(true)));
-        assert_eq!(common.root.get("IsReturnToHomePosition"), Some(&Nd::Bool(false)));
+        assert_eq!(common.root.get("IsReturnToHomePosition"), Some(&Nd::Bool(true)));
 
         let perc: By = By::parse(&made.iter().find(|e| e.name == perc_path).unwrap().data).unwrap();
         assert_eq!(perc.root.get("DisableIfInsideEnemyForbidArea"), Some(&Nd::Bool(false)));
@@ -238,11 +239,10 @@ mod tests {
         let sel_g: usize = ah.find_in(sel_el, 1, "Input").unwrap();
         assert_eq!(ah.input(1, sel_g).map(|x| (x.src, x.val[0])), Some((-1, 0)));
 
-        for f in [battle_file, dmg_file] {
+        for (f, vanishes) in [(battle_file, 2), (dmg_file, 0)] {
             let a: Ainb = Ainb::parse(&made.iter().find(|e| e.name == format!("AI/{f}")).unwrap().data).unwrap();
-            for i in a.find_els(VERB_SETTER) {
-                assert_ne!(a.prop_s32(i, "BrainVerb"), Some(DISAPPEAR_BRAIN), "{f} node {i}");
-            }
+            let n: usize = a.find_els(VERB_SETTER).into_iter().filter(|&i| a.prop_s32(i, "BrainVerb") == Some(DISAPPEAR_BRAIN)).count();
+            assert_eq!(n, vanishes, "{f}");
         }
         let ut: Ainb = Ainb::parse(&made.iter().find(|e| e.name == util_root_path).unwrap().data).unwrap();
         let anch_el: usize = ut.find_els("ExecuteSetHomePosFromRoomAnchor")[0];

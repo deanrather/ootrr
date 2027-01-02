@@ -2165,7 +2165,7 @@ mod tests {
             (include_str!("../../../../data/behaviors/Enemy_C_StalchildBig.json"), 4),
             (include_str!("../../../../data/behaviors/Enemy_C_GuayFlock.json"), 5),
             (include_str!("../../../../data/behaviors/Enemy_C_GuayBoss.json"), 5),
-            (include_str!("../../../../data/behaviors/Enemy_C_SkullKid.json"), 5),
+            (include_str!("../../../../data/behaviors/Enemy_C_SkullKid.json"), 7),
             (include_str!("../../../../data/behaviors/Enemy_C_FloormasterMini.json"), 5),
             (include_str!("../../../../data/behaviors/Enemy_C_Wallmaster.json"), 4),
         ];

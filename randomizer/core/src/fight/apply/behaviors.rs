@@ -21,6 +21,7 @@ mod ground_field;
 mod guay;
 #[cfg(test)]
 mod keese;
+mod mask_drop;
 mod miniboss;
 mod overhead;
 mod poe;
@@ -29,6 +30,7 @@ mod retreat;
 mod selector_equalize;
 mod selector_row;
 mod shabom;
+mod skull_kid_leash;
 mod skulltula;
 mod spike;
 mod spin;
@@ -918,6 +920,8 @@ pub const CARDS: &[BehaviorCardDef] = &[
     ground_field::CARD,
     selector_row::CARD,
     selector_equalize::CARD,
+    mask_drop::CARD,
+    skull_kid_leash::CARD,
     taunt_lure::CARD,
     donor_selector::CARD,
     turn::CARD,
@@ -995,7 +999,7 @@ pub fn can_feint(es: &[Entry], r: &crate::fight::recipe::Recipe) -> bool {
 pub fn category_of(id: &str) -> &'static str {
     if id.contains("perception") || id.contains("sight") || id.contains("indoor") || id.contains("daytime") || id.contains("visible") {
         "Perception & Detection"
-    } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
+    } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") || id == "skull_kid_leash" {
         "Movement & Terrain"
     } else if id == "feint" || id == "timed_action" || id == "selector_row" || id == "selector_equalize" || id == "taunt_lure" || id == "element_immunity" || id == "paralyze_sprint" || id == "arrow_dodge" || id == "overhead_strike" || id == "flying_aggression" || id == "ground_field" || id == "weapon_vfx" || id == "retreat_on_hit" || id == "spike_arsenal" || id == "flying_pot_antics" || id == "armos_tactics" || id == "no_reaction_actions" || id == "donor_selector" || id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
@@ -1162,6 +1166,8 @@ pub(super) fn apply(
         "ground_field" => ground_field::apply(base_pack, rf, n, st, at, values),
         "selector_row" => selector_row::apply(base_pack, rf, n, st, at, values),
         "selector_equalize" => selector_equalize::apply(base_pack, n, st, at, values),
+        "mask_rupee_drop" => mask_drop::apply(base_pack, rf, n, st, at, values),
+        "skull_kid_leash" => skull_kid_leash::apply(base_pack, rf, n, st, at, values),
         "weapon_vfx" => weapon_vfx::apply(base_pack, rf, n, st, at, values),
         "taunt_lure" => taunt_lure::apply(base_pack, rf, n, st, at, values),
         "donor_selector" => donor_selector::apply(base_pack, rf, n, st, at, values),
@@ -4245,7 +4251,11 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 108);
+        assert_eq!(all.len(), 110);
+        assert_eq!(find("skull_kid_leash").unwrap().params.len(), 3);
+        assert_eq!(category_of("skull_kid_leash"), "Movement & Terrain");
+        assert_eq!(find("mask_rupee_drop").unwrap().params.len(), 2);
+        assert_eq!(category_of("mask_rupee_drop"), "Combat & Attacks");
         assert_eq!(find("weapon_vfx").unwrap().params.len(), 6);
         assert_eq!(category_of("weapon_vfx"), "Combat & Attacks");
         assert_eq!(find("timed_action").unwrap().params.len(), 5);

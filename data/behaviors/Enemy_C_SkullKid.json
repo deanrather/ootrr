@@ -22,7 +22,7 @@
       "card": "free_roam_home",
       "values": {
         "enable_out_room_home_pos": true,
-        "return_to_home": false
+        "return_to_home": true
       }
     },
     {
@@ -48,7 +48,7 @@
       "card": "skull_kid_stay_in_fight",
       "values": {
         "force_not_disappear": true,
-        "breaking_up_action": "Wait",
+        "breaking_up_action": "Disappear",
         "disappear_brain_verb": 39,
         "replacement_brain_verb": 12,
         "lost_sight_brain_verb": 12,
@@ -56,6 +56,25 @@
         "wait_sense_type": 1,
         "disable_hit_dodge": true,
         "enable_environmental_deaths": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "leash",
+      "card": "skull_kid_leash",
+      "values": {
+        "walk_weight": 3.0,
+        "warp_weight": 1.0,
+        "fade_in_frames": 15
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "mask_drop",
+      "card": "mask_rupee_drop",
+      "values": {
+        "drop_actor": "Obj_Rupee_Green",
+        "table_name": "SkullKid_OneRupee"
       }
     }
   ]
