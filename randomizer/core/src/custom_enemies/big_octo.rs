@@ -167,7 +167,7 @@ mod tests {
         assert_eq!(row.get("InitVal"), Some(&Nd::F32(ORBIT_RADIUS)));
         assert_eq!(row.get("IsInstanceParam"), Some(&Nd::Bool(false)));
         let perc: By = By::parse(&es.iter().find(|e| e.name == pk::perception_file(CLASS)).unwrap().data).unwrap();
-        assert_eq!(perc.root.get(USE_INTUITION), Some(&Nd::Bool(true)));
+        assert_eq!(perc.root.get(USE_INTUITION), Some(&Nd::Bool(false)));
         assert_eq!(perc.root.get(SIGHT_PARAM).and_then(|s| s.get(DISCOVER_ANGLE)), Some(&Nd::F32(FULL_ANGLE)));
         let perc_file: String = pk::perception_file(CLASS);
         for p in [perc_file.as_str(), BRAIN_NEW, BB_TABLE_NEW, BB_INFO_NEW, BSA_NEW, RUN_NEW, ACTION_ROOT_NEW] {

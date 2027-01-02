@@ -2,7 +2,20 @@
   "format": 2,
   "enemy": "Enemy_Bubble_Red",
   "base": "Enemy_Bubble_Red",
-  "changes": [],
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": false,
+        "force_system_range": false,
+        "use_intuition": false,
+        "sight_occlusion": true,
+        "alert_enabled": false
+      }
+    }
+  ],
   "enhanced": [
     {
       "op": "behavior",

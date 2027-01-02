@@ -145,7 +145,7 @@ mod tests {
     const ANCHOR_HOME: &str = "ExecuteSetHomePosFromRoomAnchor";
     const LIFE_PARAMS_FILE: &str = "Life/LifeParameters/Enemy_Leever.game__life__LifeParameters.bgyml";
     const ATTACK_FILE: &str = "GameBalance/AttackParam/Enemy_Leever.game__gamebalance__AttackParam.bgyml";
-    const SYSTEM_RANGE: f32 = 45.0;
+    const SIGHT_RANGE: f32 = 12.0;
 
     fn dump() -> Option<std::path::PathBuf> {
         let p: std::path::PathBuf = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from)?;
@@ -253,9 +253,10 @@ mod tests {
             }
             let perc: Byml = Byml::parse(&get(&es, perc_ref).data).unwrap();
             assert_eq!(perc.root.get("IsForceNormalCalcMethod"), Some(&Node::Bool(true)));
-            assert_eq!(perc.root.get("IsForceSystemRange"), Some(&Node::Bool(true)));
-            assert_eq!(perc.root.get("ForceSystemRange"), Some(&Node::F32(SYSTEM_RANGE)));
-            assert_eq!(perc.root.get("UseSight"), Some(&Node::Bool(false)));
+            assert_eq!(perc.root.get("IsForceSystemRange"), Some(&Node::Bool(false)));
+            assert_eq!(perc.root.get("SightParam").and_then(|s| s.get("DiscoverHorizontalRange")), Some(&Node::F32(SIGHT_RANGE)));
+            assert_eq!(perc.root.get("SightParam").and_then(|s| s.get("IsCastRayForSightOcclusion")), Some(&Node::Bool(true)));
+            assert_eq!(perc.root.get("UseSight"), Some(&Node::Bool(true)));
             assert_eq!(perc.root.get("UseIntuition"), Some(&Node::Bool(false)));
             assert_eq!(perc.root.get("DisableIfInsideEnemyForbidArea"), Some(&Node::Bool(false)));
             assert_eq!(perc.root.get("NoReceiveEmitInEnemyForbidArea"), Some(&Node::Bool(false)));
@@ -263,7 +264,7 @@ mod tests {
             let brain: Ainb = Ainb::parse(&get(&es, &brain_path).data).unwrap();
             assert!(audit(&brain).is_empty(), "{class} brain audit: {:?}", audit(&brain));
             let ts: usize = brain.find_els(TARGET_SEARCH)[0];
-            assert_eq!(brain.in_s32(ts, "SenseType"), Some(0));
+            assert_eq!(brain.in_s32(ts, "SenseType"), Some(1));
             assert_eq!(brain.in_s32(ts, "TargetSlot"), Some(0));
 
             let util: Ainb = Ainb::parse(&get(&es, &util_path).data).unwrap();
@@ -372,7 +373,8 @@ mod tests {
         let o: crate::difficulty::Opts = crate::difficulty::Opts { gates: true, ..crate::difficulty::Opts::default() };
         let outs: Vec<Out> = crate::difficulty::stage(&mut rf, &o, &none, "seed").unwrap();
         assert!(!outs.is_empty());
-        assert!(outs.iter().all(|x| !vanilla.contains(&x.path)));
+        let written: Vec<&str> = outs.iter().map(|x| x.path.as_str()).filter(|p| vanilla.iter().any(|v| v == p)).collect();
+        assert!(written.is_empty(), "vanilla packs written: {written:?}");
     }
 
     #[test]

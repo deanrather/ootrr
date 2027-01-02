@@ -2,7 +2,21 @@
   "format": 2,
   "enemy": "Enemy_Poe",
   "base": "Enemy_Poe",
-  "changes": [],
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": false,
+        "force_system_range": false,
+        "use_intuition": false,
+        "sight_occlusion": true,
+        "alert_enabled": false
+      }
+    },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "CustomSightParam/DamagedWhenNoBattleTarget/DiscoverHorizontalRange", "to": 12.0 }
+  ],
   "enhanced": [
     {
       "op": "behavior",

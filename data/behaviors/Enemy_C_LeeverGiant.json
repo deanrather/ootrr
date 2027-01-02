@@ -10,10 +10,25 @@
       "values": {
         "ignore_forbid_area": true,
         "force_normal_calc": true,
-        "force_system_range": true,
-        "system_range": 45.0,
-        "use_sight": false,
+        "force_system_range": false,
+        "use_sight": true,
+        "sight_occlusion": true,
+        "discover_range": 12.0,
+        "discover_angle": 180.0,
+        "alert_enabled": false,
+        "vert_close_min": -5.0,
+        "vert_close_max": 5.0,
+        "vert_min": -5.0,
+        "vert_max": 5.0,
         "use_intuition": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "search_sense",
+      "card": "search_sense",
+      "values": {
+        "sense": 1
       }
     },
     {
@@ -43,7 +58,7 @@
         "wait_result_policy": 0,
         "selector_calc_timing": 1,
         "target_slot": 0,
-        "brain_sense_type": 0,
+        "brain_sense_type": 1,
         "disable_forbid_area": true,
         "enable_hit_bounce": true,
         "remap_run_to_rush": true

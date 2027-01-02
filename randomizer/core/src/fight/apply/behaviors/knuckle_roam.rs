@@ -26,7 +26,7 @@ const ASC_MOVE_SLOT: u32 = 3356264407;
 const ASC_SEQUENTIAL: u32 = 3780030154;
 const LABEL_MOVE: u32 = 3426873474;
 const LABEL_PAUSE: u32 = 3024116570;
-const ARRIVE_DISTANCE: f32 = 1.0;
+const ARRIVE_DISTANCE: f32 = 1.8;
 const RUN_DISTANCE: f32 = 20.0;
 const PAUSE_FRAMES: f32 = 60.0;
 const PAUSE_RANDOM_FRAMES: f32 = 60.0;
@@ -45,11 +45,11 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     heap_extra: 0x4000,
 };
 
-fn kid(a: &Ainb, el: usize, at: usize) -> Option<usize> {
+pub(super) fn kid(a: &Ainb, el: usize, at: usize) -> Option<usize> {
     a.params[el].group(2).get(at).map(|p| p.a as usize)
 }
 
-fn set_kid(a: &mut Ainb, el: usize, at: usize, to: usize) {
+pub(super) fn set_kid(a: &mut Ainb, el: usize, at: usize, to: usize) {
     let base: usize = a.params[el].pl[2][1] as usize;
     a.params[el].plugs[base + at].a = to as u32;
 }
@@ -89,11 +89,11 @@ fn room_disengage(a: &Ainb) -> Res<(usize, usize)> {
     Ok((sel, blocked))
 }
 
-fn parallel(seed: &str) -> Spec<'_> {
+pub(super) fn parallel(seed: &str) -> Spec<'_> {
     Spec::composite(SIM_TY, seed).prop(0, "EndPolicy", i_bytes(0)).prop(0, "ResultPolicy", i_bytes(0))
 }
 
-fn manual_bgm(a: &mut Ainb, seed: &str, on: bool) -> Res<usize> {
+pub(super) fn manual_bgm(a: &mut Ainb, seed: &str, on: bool) -> Res<usize> {
     a.add_node(&Spec::node(MANUAL_BGM, seed).prop(1, "ExecuteEveryFrame", b_bytes(false)).constant(1, "Bool", b_bytes(on)))
 }
 
@@ -117,7 +117,7 @@ fn roam_point(a: &mut Ainb, roam_radius: f32) -> Res<usize> {
             .constant(1, "UseStartPosition", b_bytes(true))
             .linked(VEC3, "GoalPosition", goal, 0)
             .linked(VEC3, "StartPosition", home, 0)
-            .spare(1, "HasLineOfSight")
+            .out(1, "HasLineOfSight")
             .spare(1, "IsValidActualGoalPos")
             .spare(1, "IsValidActualStartPos")
             .out(1, "IsValidFinalPos")
@@ -127,9 +127,15 @@ fn roam_point(a: &mut Ainb, roam_radius: f32) -> Res<usize> {
             .out(VEC3, "FinalPos")
             .spare(VEC3, "HitPos"),
     )?;
+    let clear: usize = a.add_node(
+        &Spec::query("QueryLogicalConjunction", "knuckle_roam#clear")
+            .linked(1, "ValueA", reach, 0)
+            .linked(1, "ValueB", reach, 3)
+            .out(1, "Result"),
+    )?;
     a.add_node(
         &Spec::query("QuerySelectVector3fByBool", "knuckle_roam#point")
-            .linked(1, "Bool", reach, 3)
+            .linked(1, "Bool", clear, 0)
             .linked(VEC3, "A", reach, 2)
             .linked(VEC3, "B", home, 0)
             .out(VEC3, "Vector"),
@@ -147,15 +153,16 @@ fn set_move_target(a: &mut Ainb, seed: &str, point: usize) -> Res<usize> {
     )
 }
 
-fn beyond_leash(a: &mut Ainb, leash: f32) -> Res<usize> {
-    let own: usize = a.add_node(&Spec::query("QueryActorGetPosition", "knuckle_roam#own_pos").out(VEC3, "Position"))?;
+pub(super) fn beyond_leash(a: &mut Ainb, prefix: &str, leash: f32) -> Res<usize> {
+    let own: usize = a.add_node(&Spec::query("QueryActorGetPosition", &format!("{prefix}#own_pos")).out(VEC3, "Position"))?;
     let link: usize = a.add_node(
-        &Spec::query("QueryDungeonGetPlayerPos", "knuckle_roam#player_pos")
+        &Spec::query("QueryDungeonGetPlayerPos", &format!("{prefix}#player_pos"))
             .out(VEC3, "Position")
             .spare(VEC3, "Speed")
             .spare_ptr("Rot", ROTATION),
     )?;
-    let mut measure: Spec<'_> = Spec::node("QueryMathCalcVectorDistance", "knuckle_roam#distance")
+    let measure_seed: String = format!("{prefix}#distance");
+    let mut measure: Spec<'_> = Spec::node("QueryMathCalcVectorDistance", &measure_seed)
         .prop(1, "IsCalcSquareDistance", b_bytes(false))
         .prop(1, "IsCalcXZDistance", b_bytes(false))
         .prop(1, "OutputOnlyOnEnter", b_bytes(false))
@@ -165,7 +172,7 @@ fn beyond_leash(a: &mut Ainb, leash: f32) -> Res<usize> {
     measure.role = QUERY;
     let distance: usize = a.add_node(&measure)?;
     a.add_node(
-        &Spec::query("QueryMathLessF32", "knuckle_roam#far")
+        &Spec::query("QueryMathLessF32", &format!("{prefix}#far"))
             .constant(F32, "F32", f_bytes(leash))
             .linked(F32, "F32Base", distance, 0)
             .out(1, "Bool"),
@@ -210,7 +217,7 @@ fn patch_brain(a: &mut Ainb, roam_radius: f32, leash: f32) -> Res<()> {
     set_kid(a, NODE_FOUND_SEQ, 1, NODE_SET_BATTLE);
     a.force_bool(NODE_SET_BATTLE, "ForceActionSequenceChange", true)?;
 
-    let far: usize = beyond_leash(a, leash)?;
+    let far: usize = beyond_leash(a, "knuckle_roam", leash)?;
     let lost: usize = a.add_node(
         &Spec::query("QueryLogicalDisjunction", "knuckle_roam#lost")
             .linked(1, "ValueA", blocked, 0)
@@ -223,16 +230,7 @@ fn patch_brain(a: &mut Ainb, roam_radius: f32, leash: f32) -> Res<()> {
     let len: usize = a.params[KNUCKLE_NODE_BATTLE_PAR].group(2).len();
     a.params[KNUCKLE_NODE_BATTLE_PAR].add_plug(2, len, Plug { a: loud as u32, b: empty_name, extra: Vec::new() })?;
 
-    let bad: Vec<String> = audit(a);
-    if !bad.is_empty() {
-        return Err(E::Msg(format!("knuckle_roam: {}", bad.join("; "))));
-    }
-    let out: Vec<u8> = a.write()?;
-    let back: Ainb = Ainb::parse(&out)?;
-    if back.write()? != out || back.params != a.params || back.ins != a.ins {
-        return Err(E::Format("knuckle_roam: the written brain graph does not read back"));
-    }
-    Ok(())
+    check_graph(a, CARD.id)
 }
 
 fn without(step: &Nd, drop: &[&str]) -> Nd {
@@ -418,6 +416,27 @@ mod tests {
 
                 let area: usize = a.find_els("QueryMathCalcRandomPosInBox")[0];
                 assert_eq!(a.input(VEC3, a.find_in(area, VEC3, "RandArea").unwrap()).unwrap().val, v3_bytes([8.0, 0.0, 8.0]), "{name}: roam box");
+                let feed = |el: usize, kind: usize, input: &str| -> (usize, i16) {
+                    let x: crate::ainb::Input = a.input(kind, a.find_in(el, kind, input).unwrap()).unwrap();
+                    (usize::try_from(x.src).unwrap(), x.plug as i16)
+                };
+                let reach: usize = a.find_els("QueryPathfindingCheckLineOfSight")[0];
+                let home: usize = a.find_els("QueryActorGetHomePosition")[0];
+                let points: Vec<usize> = a.find_els("QuerySelectVector3fByBool").into_iter().filter(|&i| feed(i, VEC3, "A").0 == reach).collect();
+                let [point] = points.as_slice() else { panic!("{name}: roam point choices {points:?}") };
+                assert_eq!(feed(*point, VEC3, "B"), (home, 0), "{name}: blocked roam falls back to home");
+                let (clear, _): (usize, i16) = feed(*point, BOOL, "Bool");
+                assert_eq!(a.el_name(clear), "QueryLogicalConjunction", "{name}: roam point check");
+                assert_eq!(feed(clear, BOOL, "ValueA"), (reach, 0), "{name}: HasLineOfSight gate");
+                assert_eq!(feed(clear, BOOL, "ValueB"), (reach, 3), "{name}: IsValidFinalPos gate");
+                let first_out: usize = a.params[reach].ioe[BOOL][2] as usize;
+                for (at, label) in [(0, "HasLineOfSight"), (3, "IsValidFinalPos")] {
+                    let o: usize = (first_out + at) * 4;
+                    let word: u32 = u32::from_le_bytes(a.outs[BOOL][o..o + 4].try_into().unwrap());
+                    assert_eq!(a.s(word & 0x3fff_ffff), label, "{name}: reach output {at}");
+                    assert_ne!(word & crate::ainb::build::LINKED, 0, "{name}: {label} not linked");
+                }
+
                 let gate: usize = kid(&a, KNUCKLE_NODE_BATTLE_PAR, 5).unwrap();
                 let lost: usize = a.input(BOOL, a.find_in(gate, BOOL, "Input").unwrap()).unwrap().src as usize;
                 assert_eq!(a.el_name(lost), "QueryLogicalDisjunction", "{name}: disengage condition");
@@ -436,6 +455,7 @@ mod tests {
                 let steps: &[Nd] = asc.root.get("ActionSeqs").and_then(Nd::as_arr).unwrap();
                 let kinds: Vec<&str> = steps.iter().map(|s| text(s, "$type")).collect();
                 assert_eq!(kinds, vec!["game__bsa__ActionSeq_Timer", "game__bsa__ActionSeq_MoveToDefault"], "{name}");
+                assert_eq!(steps[1].get("DistanceEnd"), Some(&Nd::F32(1.8)), "{name}: arrive distance");
                 for s in steps {
                     assert!(![Some(&Nd::U32(ASC_SIT)), Some(&Nd::U32(ASC_STAND_UP))].contains(&s.get("ActionVerb")), "{name}: seated step left");
                 }

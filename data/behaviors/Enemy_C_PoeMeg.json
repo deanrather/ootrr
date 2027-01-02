@@ -9,20 +9,20 @@
       "card": "perception_tuning",
       "values": {
         "ignore_forbid_area": true,
-        "force_system_range": true,
+        "force_system_range": false,
         "default_filter": "PerceptionFilterNone",
         "sight_default_filter": "PerceptionFilterNone",
-        "use_intuition": true,
+        "use_intuition": false,
+        "sight_occlusion": true,
         "discover_angle": 180.0,
-        "discover_range": 20.0,
+        "discover_range": 12.0,
         "vert_close_min": -30.0,
         "vert_min": -30.0,
-        "intuition_range": 8.0,
-        "intuition_track_range": 8.0,
         "custom_sight_group": "Sleep,LandBattle,ForceBattle",
         "custom_sight_filter": "PerceptionFilterNone"
       }
     },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "CustomSightParam/DamagedWhenNoBattleTarget/DiscoverHorizontalRange", "to": 12.0 },
     {
       "op": "behavior",
       "id": "home",
@@ -60,10 +60,10 @@
       "id": "stay",
       "card": "poe_stay_in_fight",
       "values": {
-        "sense_type": 0,
+        "sense_type": 1,
         "track_target": true,
         "not_found_verb": -1,
-        "wait_system_check_verbs": "*",
+        "wait_system_check_verbs": "",
         "strip_land_verbs": "",
         "land_graph": "",
         "return_event_from_verb": 57,
@@ -75,7 +75,7 @@
       "id": "target_refresh",
       "card": "poe_meg_target_refresh",
       "values": {
-        "sense_type": 0,
+        "sense_type": 1,
         "target_slot": 0,
         "track_target": true,
         "diff_sense_update": 1,

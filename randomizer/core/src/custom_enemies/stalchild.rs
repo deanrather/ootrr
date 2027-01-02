@@ -174,15 +174,15 @@ mod tests {
             }
             let py: By = By::parse(&made.iter().find(|e| e.name == perc_path).unwrap().data).unwrap();
             assert_eq!(py.root.get("UseSight"), Some(&Nd::Bool(true)));
-            assert_eq!(py.root.get("UseIntuition"), Some(&Nd::Bool(true)));
+            assert_eq!(py.root.get("UseIntuition"), Some(&Nd::Bool(false)));
             assert_eq!(py.root.get("DisableIfInsideEnemyForbidArea"), Some(&Nd::Bool(false)));
             assert_eq!(py.root.get("NoReceiveEmitInEnemyForbidArea"), Some(&Nd::Bool(false)));
-            assert_eq!(py.root.get("IsForceSystemRange"), Some(&Nd::Bool(true)));
+            assert_eq!(py.root.get("IsForceSystemRange"), Some(&Nd::Bool(false)));
+            assert_eq!(py.root.get("SightParam").and_then(|s| s.get("DiscoverHorizontalRange")), Some(&Nd::F32(6.0)));
+            assert_eq!(py.root.get("SightParam").and_then(|s| s.get("IsCastRayForSightOcclusion")), Some(&Nd::Bool(true)));
             assert_eq!(py.root.get("SightParam").and_then(|s| s.get("DiscoverAngle")), Some(&Nd::F32(180.0)));
             assert_eq!(py.root.get("SightParam").and_then(|s| s.get("DiscoverVerticalCloseRangeMin")), Some(&Nd::F32(-10.0)));
             assert_eq!(py.root.get("SightParam").and_then(|s| s.get("DiscoverVerticalRangeMin")), Some(&Nd::F32(-20.0)));
-            assert_eq!(py.root.get("IntuitionParam").and_then(|s| s.get("Range")), Some(&Nd::F32(8.0)));
-            assert_eq!(py.root.get("IntuitionParam").and_then(|s| s.get("TrackRange")), Some(&Nd::F32(12.0)));
 
             let gpt: By = By::parse(&made.iter().find(|e| e.name == gpt_path).unwrap().data).unwrap();
             let com_path: &str = gpt.root.get("Components").and_then(|c| c.get("EnemyCommonParam")).and_then(Nd::as_str).unwrap().strip_prefix('?').unwrap();

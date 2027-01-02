@@ -28,10 +28,25 @@
       "id": "perception",
       "card": "perception_tuning",
       "values": {
-        "force_system_range": true,
-        "system_range": 9.0,
-        "use_sight": false,
+        "force_system_range": false,
+        "use_sight": true,
+        "sight_occlusion": true,
+        "discover_range": 9.0,
+        "discover_angle": 180.0,
+        "alert_enabled": false,
+        "vert_close_min": -5.0,
+        "vert_close_max": 5.0,
+        "vert_min": -5.0,
+        "vert_max": 5.0,
         "use_intuition": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "search_sense",
+      "card": "search_sense",
+      "values": {
+        "sense": 1
       }
     },
     {

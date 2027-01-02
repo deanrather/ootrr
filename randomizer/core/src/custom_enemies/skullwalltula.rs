@@ -97,14 +97,13 @@ mod tests {
         let perc_path: &str = comps.get("PerceptionReceiverRef").and_then(Nd::as_str).unwrap().strip_prefix('?').unwrap();
         let perc: By = By::parse(&made.iter().find(|e| e.name == perc_path).unwrap().data).unwrap();
         assert_eq!(perc.root.get("UseSight"), Some(&Nd::Bool(true)));
-        assert_eq!(perc.root.get("UseIntuition"), Some(&Nd::Bool(true)));
+        assert_eq!(perc.root.get("UseIntuition"), Some(&Nd::Bool(false)));
         assert_eq!(perc.root.get("IsForceSystemRange"), Some(&Nd::Bool(false)));
         assert_eq!(perc.root.get("DisableIfInsideEnemyForbidArea"), Some(&Nd::Bool(false)));
         let sight: &Nd = perc.root.get("SightParam").unwrap();
-        assert_eq!(sight.get("IsCastRayForSightOcclusion"), Some(&Nd::Bool(false)));
+        assert_eq!(sight.get("IsCastRayForSightOcclusion"), Some(&Nd::Bool(true)));
         assert_eq!(sight.get("IsAlertEnabled"), Some(&Nd::Bool(false)));
-        let intui: &Nd = perc.root.get("IntuitionParam").unwrap();
-        assert_eq!(intui.get("Range"), Some(&Nd::F32(10.0)));
+        assert_eq!(sight.get("DiscoverHorizontalRange"), Some(&Nd::F32(12.0)));
 
         let phys_path: &str = comps.get("PhysicsRef").and_then(Nd::as_str).unwrap().strip_prefix('?').unwrap();
         let phys: By = By::parse(&made.iter().find(|e| e.name == phys_path).unwrap().data).unwrap();

@@ -1254,11 +1254,13 @@ pub(crate) mod tests {
                 let path: String = pk::pack_of(enemy);
                 let file: PB = built.root.join("romfs").join(&path);
                 assert!(pack_supports_friendly_fire(&mut rf, enemy), "{enemy}");
+                let mut changes: Vec<crate::fight::recipe::Change> = ce::shipped_in_place().unwrap().into_iter().find(|r| r.enemy == enemy).unwrap().changes;
+                changes.push(friendly_fire_op());
                 let plain: Recipe = Recipe {
                     format: crate::fight::recipe::FORMAT_V2,
                     enemy: enemy.to_string(),
                     base: enemy.to_string(),
-                    changes: vec![friendly_fire_op()],
+                    changes,
                     enhanced: Vec::new(),
                     multiplayer: Vec::new(),
                     inherit_base_layers: true,

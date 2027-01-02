@@ -134,7 +134,13 @@
       "op": "data",
       "file": "PerceptionReceiverParam",
       "path": "SightParam/DiscoverHorizontalRange",
-      "to": 25
+      "to": 12
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "UseIntuition",
+      "to": false
     },
     {
       "op": "data",

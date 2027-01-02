@@ -10,13 +10,23 @@
       "values": {
         "ignore_forbid_area": true,
         "use_sight": true,
-        "use_intuition": true,
-        "force_system_range": true,
+        "use_intuition": false,
+        "force_system_range": false,
+        "sight_occlusion": true,
+        "discover_range": 6.0,
         "discover_angle": 180.0,
+        "alert_enabled": false,
         "vert_close_min": -10.0,
-        "vert_min": -20.0,
-        "intuition_range": 8.0,
-        "intuition_track_range": 12.0
+        "vert_close_max": 5.0,
+        "vert_min": -20.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "search_sense",
+      "card": "search_sense",
+      "values": {
+        "sense": 1
       }
     },
     {

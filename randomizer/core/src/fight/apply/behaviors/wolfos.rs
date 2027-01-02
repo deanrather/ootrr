@@ -227,16 +227,17 @@ fn feat_wolfos_enhanced_graphs_audit_clean_and_new_nodes_match_shipped_shapes() 
 }
 
 #[test]
-fn feat_wolfos_recipes_change_nothing_while_enhanced_enemies_is_off() {
+fn feat_wolfos_recipes_change_only_perception_while_enhanced_enemies_is_off() {
     let Some(mut rf) = romfs() else { return };
     for enemy in [GREY, WHITE] {
         let off: Recipe = recipe(enemy, false);
-        assert!(off.changes.is_empty(), "{enemy}");
+        assert_eq!(off.changes.len(), 1, "{enemy}");
         let es: Vec<Entry> = pack(&mut rf, enemy);
         let ap: Applied = crate::fight::apply::apply(&es, &off, &mut rf).unwrap();
-        assert!(ap.own.is_empty() && ap.extra_packs.is_empty(), "{enemy} {:?}", ap.own);
-        assert_eq!(ap.entries.len(), es.len(), "{enemy}");
-        for e in &es {
+        let actor: String = pk::actor_file(enemy);
+        assert!(ap.own.iter().all(|p| p.contains(SIGHT) || *p == actor) && ap.extra_packs.is_empty(), "{enemy} {:?}", ap.own);
+        assert!(ap.entries.iter().all(|x| ap.own.contains(&x.name) || es.iter().any(|e| e.name == x.name)), "{enemy}");
+        for e in es.iter().filter(|e| e.name != actor) {
             assert!(find_entry(&ap.entries, &e.name).unwrap().data == e.data, "{enemy} {}", e.name);
         }
     }

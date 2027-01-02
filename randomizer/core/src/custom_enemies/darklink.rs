@@ -24,8 +24,6 @@ pub const FORCE_RANGE: &str = "ForceSystemRange";
 pub const SIGHT: &str = "SightParam";
 pub const SIGHT_RANGE: &str = "DiscoverHorizontalRange";
 pub const SIGHT_ANGLE: &str = "DiscoverAngle";
-pub const RANGE: f32 = 30.0;
-pub const ANGLE: f32 = 45.0;
 pub const BOOL: usize = 1;
 pub const BOOL_PROP: usize = 12;
 const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_DarkLink.json");
@@ -110,7 +108,7 @@ mod tests {
     }
 
     #[test]
-    fn the_copy_pack_is_the_original_pack_with_exactly_the_perception_values_and_the_brain_check_changed() {
+    fn the_copy_pack_is_the_original_pack_with_exactly_the_perception_values_changed() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
@@ -140,7 +138,7 @@ mod tests {
         let i: usize = a0.find_els(MODULE)[0];
         let g: usize = (a0.params[i].pe[BOOL][0] as usize..(a0.params[i].pe[BOOL][0] + a0.params[i].pe[BOOL][1]) as usize).find(|g| a0.prop_name(BOOL, *g) == Some(SYSTEM)).unwrap();
         assert_eq!(a0.props[BOOL][g * BOOL_PROP + 8..g * BOOL_PROP + 12], 0u32.to_le_bytes());
-        assert_eq!(a1.props[BOOL][g * BOOL_PROP + 8..g * BOOL_PROP + 12], 1u32.to_le_bytes());
+        assert_eq!(a1.props[BOOL][g * BOOL_PROP + 8..g * BOOL_PROP + 12], 0u32.to_le_bytes());
         assert_eq!(a1.params, a0.params);
         assert!(audit(&a1).is_empty());
 
@@ -151,7 +149,18 @@ mod tests {
         assert_eq!(l0.len(), l1.len());
         let mut diff: Vec<(String, String, String)> = l0.iter().zip(&l1).filter(|(x, y)| x != y).map(|(x, y)| (x.0.clone(), x.1.clone(), y.1.clone())).collect();
         diff.sort();
-        let want: Vec<(&str, &str, &str)> = vec![("/ForceSystemRange", "F32(25.0)", "F32(30.0)"), ("/IsForceSystemRange", "Bool(false)", "Bool(true)"), ("/SightParam/DiscoverAngle", "F32(-1.0)", "F32(45.0)"), ("/SightParam/DiscoverHorizontalRange", "F32(6.0)", "F32(30.0)"), ("/UseSight", "Bool(true)", "Bool(false)")];
+        let want: Vec<(&str, &str, &str)> = vec![
+            ("/CustomSightParam/ReceiveAimTerror/IsCastRayForSightOcclusion", "Bool(false)", "Bool(true)"),
+            ("/ForceSystemRange", "F32(25.0)", "F32(12.0)"),
+            ("/SightParam/DiscoverAngle", "F32(-1.0)", "F32(180.0)"),
+            ("/SightParam/DiscoverHorizontalRange", "F32(6.0)", "F32(12.0)"),
+            ("/SightParam/DiscoverVerticalCloseRangeMax", "F32(4.0)", "F32(5.0)"),
+            ("/SightParam/DiscoverVerticalCloseRangeMin", "F32(-2.0)", "F32(-5.0)"),
+            ("/SightParam/DiscoverVerticalRangeMax", "F32(4.0)", "F32(5.0)"),
+            ("/SightParam/DiscoverVerticalRangeMin", "F32(-2.0)", "F32(-5.0)"),
+            ("/SightParam/IsAlertEnabled", "Bool(true)", "Bool(false)"),
+            ("/SightParam/IsCastRayForSightOcclusion", "Bool(false)", "Bool(true)"),
+        ];
         assert_eq!(diff.iter().map(|d| (d.0.as_str(), d.1.as_str(), d.2.as_str())).collect::<Vec<_>>(), want);
         assert_eq!(sarc::get(&was, &perception_file(BASE)).unwrap().data.len(), sarc::get(&now, &seen).unwrap().data.len());
         for p in [seen.as_str(), BRAIN_NEW, BSA_NEW] {

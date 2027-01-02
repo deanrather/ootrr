@@ -2,7 +2,9 @@
   "format": 2,
   "enemy": "Enemy_Bubble_Green",
   "base": "Enemy_Bubble_Green",
-  "changes": [],
+  "changes": [
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "CustomSightParam/Sub/DiscoverHorizontalRange", "to": 12.0 }
+  ],
   "enhanced": [
     {
       "op": "behavior",

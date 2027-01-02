@@ -2133,10 +2133,10 @@ mod tests {
     fn feat_wave2b_six_custom_enemies_open_cleanly_in_view() {
         let Some(mut rf) = game() else { return };
         let recipes: [(&str, usize); 6] = [
-            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleBlack.json"), 7),
-            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleSilver.json"), 7),
-            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleWhite.json"), 7),
-            (include_str!("../../../../data/behaviors/Enemy_C_DarkLink.json"), 1),
+            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleBlack.json"), 8),
+            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleSilver.json"), 8),
+            (include_str!("../../../../data/behaviors/Enemy_C_KnuckleWhite.json"), 8),
+            (include_str!("../../../../data/behaviors/Enemy_C_DarkLink.json"), 2),
             (include_str!("../../../../data/behaviors/Enemy_C_BeamosLongRange.json"), 3),
             (include_str!("../../../../data/behaviors/Enemy_C_LikeLikeStorage.json"), 5),
         ];
@@ -2161,10 +2161,10 @@ mod tests {
     fn feat_wave3a_seven_custom_enemies_open_cleanly_in_view() {
         let Some(mut rf) = game() else { return };
         let recipes: [(&str, usize); 7] = [
-            (include_str!("../../../../data/behaviors/Enemy_C_Stalchild.json"), 4),
-            (include_str!("../../../../data/behaviors/Enemy_C_StalchildBig.json"), 4),
-            (include_str!("../../../../data/behaviors/Enemy_C_GuayFlock.json"), 5),
-            (include_str!("../../../../data/behaviors/Enemy_C_GuayBoss.json"), 5),
+            (include_str!("../../../../data/behaviors/Enemy_C_Stalchild.json"), 5),
+            (include_str!("../../../../data/behaviors/Enemy_C_StalchildBig.json"), 5),
+            (include_str!("../../../../data/behaviors/Enemy_C_GuayFlock.json"), 6),
+            (include_str!("../../../../data/behaviors/Enemy_C_GuayBoss.json"), 6),
             (include_str!("../../../../data/behaviors/Enemy_C_SkullKid.json"), 7),
             (include_str!("../../../../data/behaviors/Enemy_C_FloormasterMini.json"), 5),
             (include_str!("../../../../data/behaviors/Enemy_C_Wallmaster.json"), 4),
@@ -2221,8 +2221,8 @@ mod tests {
         let Some(mut rf) = game() else { return };
         let recipes: [(&str, usize); 5] = [
             (include_str!("../../../../data/behaviors/Enemy_C_MoblinSpear.json"), 3),
-            (include_str!("../../../../data/behaviors/Enemy_C_Leever.json"), 4),
-            (include_str!("../../../../data/behaviors/Enemy_C_LeeverGiant.json"), 4),
+            (include_str!("../../../../data/behaviors/Enemy_C_Leever.json"), 5),
+            (include_str!("../../../../data/behaviors/Enemy_C_LeeverGiant.json"), 5),
             (include_str!("../../../../data/behaviors/Enemy_C_Gerudo.json"), 6),
             (include_str!("../../../../data/behaviors/Enemy_C_MoblinClub.json"), 1),
         ];

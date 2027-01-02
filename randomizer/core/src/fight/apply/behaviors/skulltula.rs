@@ -698,12 +698,13 @@ mod tests {
             let parsed: Recipe = crate::fight::recipe::parse(&raw).unwrap();
 
             let off: Recipe = Layers::enhanced(false).resolve(&parsed).unwrap();
-            assert!(off.changes.is_empty(), "{enemy}");
+            assert_eq!(off.changes.len(), 1, "{enemy}");
             let plain: Applied = apply_recipe(&es, &off, &mut rf).unwrap();
-            assert!(plain.own.is_empty(), "{enemy} off wrote {:?}", plain.own);
-            assert_eq!(plain.entries.len(), es.len(), "{enemy}");
-            for (x, y) in plain.entries.iter().zip(&es) {
-                assert!(x.name == y.name && x.data == y.data, "{enemy} off changed {}", y.name);
+            let actor: String = pk::actor_file(enemy);
+            assert!(plain.own.iter().all(|p| p.contains(SIGHT) || *p == actor), "{enemy} off wrote {:?}", plain.own);
+            assert!(plain.entries.iter().all(|x| plain.own.contains(&x.name) || es.iter().any(|y| y.name == x.name)), "{enemy}");
+            for y in es.iter().filter(|y| y.name != actor) {
+                assert!(find_entry(&plain.entries, &y.name).unwrap().data == y.data, "{enemy} off changed {}", y.name);
             }
 
             let on: Recipe = Layers::enhanced(true).resolve(&parsed).unwrap();

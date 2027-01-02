@@ -2,7 +2,10 @@
   "format": 2,
   "enemy": "Enemy_Gibdo",
   "base": "Enemy_Gibdo",
-  "changes": [],
+  "changes": [
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "IsForceSystemRange", "to": false },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "CustomSightParam/ReturnFromDamage/DiscoverHorizontalRange", "to": 12.0 }
+  ],
   "enhanced": [
     {
       "op": "behavior",

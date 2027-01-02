@@ -206,7 +206,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
 mod tests {
     use super::*;
     use crate::fight::apply::{apply as apply_recipe, Applied};
-    use crate::fight::recipe::{parse, Recipe};
+    use crate::fight::recipe::{parse, Change, Recipe};
 
     fn romfs() -> Option<Romfs> {
         let dir: std::path::PathBuf = ootrr_game::test_romfs::path();
@@ -275,7 +275,8 @@ mod tests {
             assert_eq!(cards, ["action_cap", "projectile_attack"], "{enemy}");
             assert_eq!(recipe.enhanced.len(), 2, "{enemy}");
             assert_eq!(raw.matches("\"donor_projectile\": \"SkullKid_Bullet\"").count(), 1, "{enemy}");
-            assert!(off.resolve(&recipe).unwrap().changes.is_empty(), "{enemy} default-off parity");
+            let plain: Recipe = off.resolve(&recipe).unwrap();
+            assert!(matches!(plain.changes.as_slice(), [Change::Behavior { card, .. }] if card == "perception_tuning"), "{enemy} default-off parity");
             let Some(mut rf) = romfs() else { continue };
             let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
             let resolved: Recipe = on.resolve(&recipe).unwrap();

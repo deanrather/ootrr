@@ -3,6 +3,8 @@
   "enemy": "Enemy_Amos",
   "base": "Enemy_Amos",
   "changes": [
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "CustomSightParam/Die/DiscoverHorizontalRange", "to": 12.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "CustomSightParam/InvestigateSuspiciousActivity/IsCastRayForSightOcclusion", "to": true },
     {
       "op": "behavior",
       "id": "can_hurt_other_enemies",

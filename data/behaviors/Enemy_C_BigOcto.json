@@ -9,9 +9,13 @@
       "card": "perception_tuning",
       "values": {
         "ignore_forbid_area": false,
-        "use_intuition": true,
+        "force_system_range": false,
+        "system_range": 12.0,
+        "use_intuition": false,
+        "sight_occlusion": true,
+        "alert_enabled": false,
         "discover_angle": 180.0,
-        "intuition_range": 4.0
+        "discover_range": 12.0
       }
     },
     {

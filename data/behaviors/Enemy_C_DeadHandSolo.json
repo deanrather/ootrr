@@ -154,6 +154,26 @@
         "class": "ExecuteGenericSetResultNone",
         "guid": "1a7811e1c7e79543bc4b1280ba42a34d"
       }
+    },
+    {
+      "op": "behavior",
+      "id": "disengage",
+      "card": "dead_hand_disengage",
+      "values": {
+        "enabled": true,
+        "leash_distance": 18.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "battle_bgm",
+      "card": "battle_bgm",
+      "values": {
+        "bgm_name": "BGM_MiddleBoss",
+        "range_radius": 16.0,
+        "finish_offset": 10.0,
+        "manual": true
+      }
     }
   ]
 }

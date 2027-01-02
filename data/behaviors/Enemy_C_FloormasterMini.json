@@ -11,16 +11,15 @@
         "ignore_forbid_area": true,
         "default_filter": "PerceptionFilterEnemy",
         "use_sight": true,
-        "use_intuition": true,
-        "force_system_range": true,
-        "system_range": 25.0,
+        "use_intuition": false,
+        "force_system_range": false,
+        "sight_occlusion": true,
+        "alert_enabled": false,
         "discover_angle": 180.0,
-        "discover_range": 20.0,
+        "discover_range": 12.0,
         "vert_close_min": -15.0,
         "vert_close_max": 15.0,
-        "vert_min": -15.0,
-        "intuition_range": 8.0,
-        "intuition_track_range": 12.0
+        "vert_min": -15.0
       }
     },
     {
@@ -50,7 +49,7 @@
         "disable_inside_territory_filter": true,
         "rewire_outside_to_inside": true,
         "switch_outside_room": false,
-        "check_target_by_system": true,
+        "check_target_by_system": false,
         "territory_outside_brain_verb": 12
       }
     },
