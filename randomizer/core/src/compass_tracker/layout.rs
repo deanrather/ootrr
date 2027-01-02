@@ -1,7 +1,7 @@
 use crate::error::{Error as E, Res};
 use crate::flair::buil::{self, NullPaneSpec as Nps, PaneView as Pv, PictureSpec as Pic, VisAnimSpec as Vas};
 use crate::flair::hud;
-use crate::map_tracker::layout::{region_group, LOCATION_BUIL};
+use crate::map_tracker::layout::{region_group_shift, LOCATION_BUIL};
 use crate::sarc::{self, Entry};
 
 pub const READY_RGBA: &[u8] = include_bytes!("assets/gold_compass.rgba");
@@ -36,6 +36,7 @@ pub(crate) const DUNGEON_CHAIN: [(&str, Named); 7] = [
 
 const BADGE_WH: (f32, f32) = (135.0, 135.0);
 const REGION_POS: (f32, f32) = (60.0, 0.0);
+const SINGLE_PILL_SHIFT_X: f32 = 130.0;
 const DUNGEON_POS: (f32, f32) = (-1780.0, 695.0);
 const COPIES: usize = 4;
 
@@ -86,7 +87,7 @@ pub fn patch_location(raw: &[u8]) -> Res<Vec<u8>> {
     if has_badges(raw)? {
         return Ok(raw.to_vec());
     }
-    let (grouped, group): (Vec<u8>, usize) = region_group(raw)?;
+    let (grouped, group): (Vec<u8>, usize) = region_group_shift(raw, SINGLE_PILL_SHIFT_X)?;
     add_badges(&grouped, &Host { picture: "P_TMelodyIconBG_00", anim: "IsPlayer", ancestors: &[0, 1, group], pos: REGION_POS })
 }
 

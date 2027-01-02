@@ -128,8 +128,7 @@ pub(crate) fn sound(map: &Byml, list: &Byml, vanilla: &Byml, whole: bool) -> (BM
         let unseen: Vec<bool> = rows(m, HEART).iter().map(|r| is(r, "IsInvisible")).collect();
         assert!(unseen.windows(2).all(|w| w[0] <= w[1]), "{k} lists a counter row before a pin");
         assert!(rows(m, FLOOR).iter().flat_map(|f| rows(f, HEART)).all(|r| is(r, "IsInvisible")), "{k}");
-        let was: usize = maps(vanilla).unwrap().iter().filter(|x| x.0 == *k).map(|x| pooled(&x.1, SIGN).len()).sum();
-        assert_eq!(pooled(m, SIGN).len(), was, "{k} lost a Skulltula sign");
+        assert!(pooled(m, SIGN).is_empty(), "{k} still lists a Skulltula sign");
     }
     let mut seen: BS<u64> = BS::new();
     let (mut inside, mut outside): (BM<String, usize>, BM<String, usize>) = (BM::new(), BM::new());

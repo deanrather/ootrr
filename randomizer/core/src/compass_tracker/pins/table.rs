@@ -95,7 +95,7 @@ pub fn heart_spots(y: &Byml) -> Res<BM<String, Vec<(String, At)>>> {
 pub fn room(map: &Node) -> usize {
     let floors: &[Node] = rows(map, FLOOR);
     if floors.is_empty() {
-        COLLECT_POOL.saturating_sub(rows(map, SIGN).len()) / 2
+        COLLECT_POOL / 2
     } else {
         DOOR_POOL.saturating_sub(floors.iter().map(|f| rows(f, DOOR).len()).sum())
     }
@@ -103,7 +103,7 @@ pub fn room(map: &Node) -> usize {
 
 pub fn tallies(map: &Node) -> usize {
     let floors: &[Node] = rows(map, FLOOR);
-    if floors.is_empty() { room(map) } else { COLLECT_POOL.saturating_sub(floors.iter().map(|f| rows(f, SIGN).len() + rows(f, HEART).len()).sum()) }
+    if floors.is_empty() { room(map) } else { COLLECT_POOL.saturating_sub(floors.iter().map(|f| rows(f, HEART).len()).sum()) }
 }
 
 fn low(f: &Node) -> f32 {
@@ -163,14 +163,18 @@ fn heart(base: &Node, s: &Spot, unseen: bool) -> Node {
     r
 }
 
-fn clear(m: &mut Node) -> Res<()> {
-    if m.get(CHEST).is_some() {
-        rows_mut(m, CHEST)?.clear();
+fn clear_key(m: &mut Node, key: &str) -> Res<()> {
+    if m.get(key).is_some() {
+        rows_mut(m, key)?.clear();
     }
     if m.get(FLOOR).is_some() {
-        rows_mut(m, FLOOR)?.iter_mut().filter_map(|f| f.get_mut(CHEST)).filter_map(Node::as_arr_mut).for_each(Vec::clear);
+        rows_mut(m, FLOOR)?.iter_mut().filter_map(|f| f.get_mut(key)).filter_map(Node::as_arr_mut).for_each(Vec::clear);
     }
     Ok(())
+}
+
+fn clear(m: &mut Node) -> Res<()> {
+    clear_key(m, CHEST)
 }
 
 pub fn patch(raw: &[u8], p: &Plan) -> Res<Vec<u8>> {
@@ -194,6 +198,8 @@ pub fn patch(raw: &[u8], p: &Plan) -> Res<Vec<u8>> {
         if converted(name) {
             clear(m)?;
         }
+        clear_key(m, SIGN)?;
+        clear_key(m, "CollectSignAll")?;
         let own: Vec<&Spot> = p.spots.iter().filter(|s| s.map == *name).collect();
         let counted: usize = own.iter().filter(|s| s.counted).count();
         if own.len() > room(m) || counted > tallies(m) {

@@ -1026,6 +1026,33 @@ pub fn append_move_x_target(raw: &[u8], anim: &str, like: &str, pane_idx: usize,
     Ok(out)
 }
 
+pub fn set_move_x_target(raw: &[u8], anim: &str, pane_idx: usize, dx: f32) -> Res<Vec<u8>> {
+    let target: [u8; 4] = pane_anim_target(pane_idx, MOVE_X_TARGET)?;
+    let mut out: Vec<u8> = raw.to_vec();
+    let da: Dict = read_dict(&out, ANIM)?;
+    let hdr: usize = anim_header(&out, &da, need(&out, &da, anim, "animation")?)?;
+    let mut hit: Option<usize> = None;
+    for t in anim_target_ptrs(&out, hdr)? {
+        if cbytes(&out, rd_addr(&out, t)?)? == target.as_slice() {
+            hit = Some(t);
+            break;
+        }
+    }
+    let tgt: usize = hit.ok_or_else(|| E::Msg(format!("flair buil: animation {anim} does not move pane {pane_idx}")))?;
+    let own: usize = usize::from(rd_u16(&out, tgt + 8)?);
+    let curve: usize = rd_addr(&out, rd_addr(&out, hdr + 0x18)? + own * 8)?;
+    let ks: Vec<(f32, f32)> = curve_keys(&out, curve)?;
+    if ks.len() != STEP_KEYS.len() || ks[0] != STEP_KEYS[0] || ks[1] != STEP_KEYS[1] || ks[2].0 != STEP_KEYS[2].0 {
+        return Err(E::Msg(format!("flair buil: animation {anim} does not move pane {pane_idx} in one step")));
+    }
+    let vals: usize = rd_addr(&out, curve + 8)?;
+    let shown: usize = rd_addr(&out, vals + 0x08)? + 0x10;
+    wr_f32(&mut out, vals, dx)?;
+    wr_f32(&mut out, shown, dx)?;
+    verify_buil(&out)?;
+    Ok(out)
+}
+
 #[cfg(test)]
 #[derive(Debug, PartialEq)]
 pub(crate) struct TargetView {

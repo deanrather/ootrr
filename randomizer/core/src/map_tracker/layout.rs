@@ -43,6 +43,11 @@ pub fn region_group(raw: &[u8]) -> Res<(Vec<u8>, usize)> {
     Ok((buil::append_move_x_target(&out, COLLECT_ANIM, COLLECT_PANE, group, COLLECT_SHIFT_X)?, group))
 }
 
+pub fn region_group_shift(raw: &[u8], shift_x: f32) -> Res<(Vec<u8>, usize)> {
+    let (out, group): (Vec<u8>, usize) = region_group(raw)?;
+    Ok((buil::set_move_x_target(&out, COLLECT_ANIM, group, shift_x)?, group))
+}
+
 pub fn patch_location(raw: &[u8]) -> Res<Vec<u8>> {
     let (mut out, group): (Vec<u8>, usize) = region_group(raw)?;
     let parent: u32 = u32::try_from(group).map_err(|_| E::Format("map tracker: pane index overflow"))?;
