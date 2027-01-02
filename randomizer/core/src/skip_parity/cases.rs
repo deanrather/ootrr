@@ -36,6 +36,10 @@ const BRIDGE_READY: &Set = &[("Step_Defeat_Ganon", "Step01")];
 const SWALLOW_READY: &Set = &[("Step_Get_StoneOfWater", "Step08"), ("Get_StoneOfWater_Animal_Fish_Blue", "true")];
 const COLOSSUS_READY: &Set = &[("Step_SageOfSpirit", "Step03")];
 const DEKU_READY: &Set = &[("Step_Get_StoneOfForest", "GoInside")];
+const FOREST_READY: &Set = &[("Step_SageOfForest", "Step04")];
+const WATERFALL_READY: &Set = &[("Zorariver_TheWaterfallsplits", "true")];
+const GATE_READY: &Set = &[("Step_SageOfWater", "Step04")];
+const KING_READY: &Set = &[("Step_Get_StoneOfWater", "Step06")];
 
 pub const ARRIVALS: [&Set; 3] = [ICE_READY, FIRE_READY, WATER_READY];
 
@@ -132,7 +136,7 @@ const fn dungeon(name: &'static str, flow: &'static str, patch: Patch, sets: &'s
     Case { name, flow, patch, sets, ops: dungeons }
 }
 
-pub const CASES: [Case; 56] = [
+pub const CASES: [Case; 61] = [
     story("Saria's bridge", sk::BRIDGE_FLOW, |_, _, b| sk::patch_bridge(b)),
     story("Saria's gift", "Dm_Kokiri_0155", |_, _, b| sk::patch_gift(b)),
     story("Field owl", sk::BRIDGE_FLOW, |_, _, b| sk::patch_field_owl(b)),
@@ -198,6 +202,11 @@ pub const CASES: [Case; 56] = [
     Case { name: "Jabu intro", flow: ARRIVAL_FLOWS[2], patch: |_, _, b| intro(b, "Dm_InsideJabu_Jabu_0000"), sets: &[SWALLOW_READY], ops: none },
     Case { name: "Desert Colossus intro", flow: ARRIVAL_FLOWS[0], patch: |_, _, b| intro(b, "Dm_DesertColossus_0000"), sets: &[COLOSSUS_READY], ops: none },
     Case { name: "Deku Tree intro", flow: ARRIVAL_FLOWS[0], patch: |_, _, b| intro(b, "Dm_Deku_0000"), sets: &[DEKU_READY], ops: none },
+    Case { name: "Forest Temple intro", flow: ai::FOREST, patch: |_, _, b| ai::patch_forest(b), sets: &[FOREST_READY], ops: none },
+    Case { name: "Waterfall", flow: by::WATERFALL.scene, patch: |_, _, b| by::patch_land(b, &by::WATERFALL), sets: &[WATERFALL_READY], ops: none },
+    Case { name: "Water Temple gate", flow: by::WATER_GATE.scene, patch: |_, _, b| by::patch_land(b, &by::WATER_GATE), sets: &[GATE_READY], ops: none },
+    Case { name: "Shadow Temple entrance", flow: by::SHADOW_GATE.scene, patch: |_, _, b| by::patch_land(b, &by::SHADOW_GATE), sets: &[], ops: none },
+    Case { name: "King Zora", flow: by::KING.flow, patch: |_, _, b| by::patch_king(b), sets: &[KING_READY], ops: none },
 ];
 
 fn intro(b: &mut Bf, scene: &str) -> Res<()> {
@@ -208,7 +217,7 @@ fn intro(b: &mut Bf, scene: &str) -> Res<()> {
 pub const PRESETS: [(&str, fn() -> Ops); 5] =
     [("Deku Tree at new game", sk::deku), ("Story at new game", sk::start), ("Zelda skip at new game", letter), ("Open fountain", ss::fountain), ("Dungeon scenes at new game", dungeons)];
 
-pub const ARRIVAL_FLOWS: [&str; 3] = ai::FLOWS;
+pub const ARRIVAL_FLOWS: [&str; 4] = ai::FLOWS;
 
 pub fn cut_arrivals(flow: &str, b: &mut Bf) -> Res<()> {
     ai::patch_flow(b, flow, true)

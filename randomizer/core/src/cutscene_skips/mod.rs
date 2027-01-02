@@ -40,7 +40,9 @@ pub(crate) fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, work: &P) -> Res<()> {
             let before: usize = outs.len();
             let mut skips: usize = 0;
             crate::story_skip::stage_late(rf, outs, work, &f, |b| {
-                skips = emit::patch(b, r.how)?;
+                if !b.flows.iter().any(crate::scene_bypass::bypassed) {
+                    skips = emit::patch(b, r.how)?;
+                }
                 Ok(())
             })?;
             if skips == 0 {

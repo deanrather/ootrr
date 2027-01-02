@@ -1,11 +1,12 @@
-use crate::bfevfl::{Bf, Cont, Event, Flow, Kind, Val};
+use crate::bfevfl::{Bf, Cont, Entry, Event, Flow, Kind, Val};
 use crate::error::{Error, Res};
-use crate::flow_ops::{action_of, ask, next_of, set_bool, set_next, text, NONE};
+use crate::flow_ops::{act, action_of, ask, chain, item, next_of, set_bool, set_next, text, NONE};
 use crate::start_state::CRATER_FIRST;
+use crate::story_skip::find_action;
 
 pub const SETTING: &str = "skip_area_intros";
 pub const NUM: u16 = 149;
-pub const NOTE: &str = "The short scene that shows off an area the first time you enter it is skipped, for the overworld areas and the dungeon entrances that only show the place. Scenes that start or advance a quest keep playing, except the Market, Zora's Domain, Lon Lon Ranch, Death Mountain Trail, Goron City, Deku Tree, Jabu-Jabu's Belly and Desert Colossus intros: on the first visit those write the scene's played flag and go straight to the quest step or flags the visit writes.";
+pub const NOTE: &str = "The short scene that shows off an area the first time you enter it is skipped, for the overworld areas and the dungeon entrances that only show the place. Scenes that start or advance a quest keep playing, except the Market, Zora's Domain, Lon Lon Ranch, Death Mountain Trail, Goron City, Deku Tree, Jabu-Jabu's Belly, Forest Temple and Desert Colossus intros: on the first visit those write the scene's played flag and go straight to the quest step or flags the visit writes.";
 
 pub const PLAYED: &str = "HavePlayedEvent.";
 pub const VISIT: &str = "IsVisitLocation.";
@@ -205,7 +206,8 @@ pub fn patch(b: &mut Bf, c: &Cut) -> Res<u16> {
 
 const ARRIVE_FLOW: &str = "Dm_SY_BancChangeArrive";
 const JABU_FLOW: &str = "Get_StoneOfWater";
-pub const FLOWS: [&str; 3] = [ARRIVE_FLOW, "Entry_LonLonRanch", JABU_FLOW];
+pub const FOREST: &str = "Dm_ForestTemple_0000";
+pub const FLOWS: [&str; 4] = [ARRIVE_FLOW, "Entry_LonLonRanch", JABU_FLOW, FOREST];
 const TRAINING: &str = "Goto_GerudoTrainingGround";
 const ICE_PREFIX: &str = "OOTRRIntroIceArrow";
 const ICE_ASKED: &str = "SubEvent_GetIceArrow_IsAfter_Step00_Exp";
@@ -239,7 +241,36 @@ fn patch_training(b: &mut Bf) -> Res<()> {
     set_next(&mut f.events[usize::from(later)].kind, guard)
 }
 
+pub fn patch_forest(b: &mut Bf) -> Res<()> {
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == FOREST).ok_or(Error::Format("area intros: the Forest Temple arrival is gone"))?;
+    if crate::scene_bypass::bypassed(f) {
+        return Err(Error::Format("area intros: the Forest Temple arrival is already patched"));
+    }
+    let step: usize = find_action(f, ("Event10", "ChallengeSystemActor.EventExecuteProgressChallengeStep"))?;
+    if text(&f.events[step], "ChallengeName") != Some("SageOfForest") || text(&f.events[step], "StepName") != Some("Step05") {
+        return Err(Error::Format("area intros: the Forest Temple arrival no longer asks for its step, the game files differ"));
+    }
+    let navi: usize = find_action(f, ("Event8", "Npc_Navi.EventNaviRequestBallonMessage"))?;
+    if next_of(&f.events[step].kind) != Some(idx(navi)?) {
+        return Err(Error::Format("area intros: Navi no longer speaks after the Forest Temple step, the game files differ"));
+    }
+    set_next(&mut f.events[navi].kind, NONE)?;
+    let kinds: Vec<Kind> = vec![
+        set_bool(f, &format!("{PLAYED}{FOREST}"), true)?,
+        set_bool(f, &format!("{VISIT}ForestTemple"), true)?,
+        Kind::Sub { next: NONE, params: None, flow: ARRIVE_FLOW.to_string(), entry: "EntryPoint0".to_string() },
+        act(f, BANNER.0, BANNER.1, vec![item("LocationName", Val::Str(location_file("ForestTemple")))])?,
+    ];
+    let start: u16 = chain(f, crate::scene_bypass::PREFIX, kinds, idx(step)?)?;
+    let e: &mut Entry = f.entries.iter_mut().find(|e| e.name == "EntryPoint0").ok_or(Error::Format("area intros: the Forest Temple arrival has no start"))?;
+    e.main = start;
+    Ok(())
+}
+
 pub fn patch_flow(b: &mut Bf, flow: &str, every: bool) -> Res<()> {
+    if every && flow == FOREST {
+        return patch_forest(b);
+    }
     for c in CUTS.iter().filter(|c| c.flow == flow && (every || OPENING.contains(&c.scene))) {
         patch(b, c)?;
     }
@@ -433,7 +464,7 @@ mod tests {
             (&arrive, ARRIVE_FLOW, "FromWasteland_ArriveColossus", "Dm_DesertColossus_0000", "DesertColossus", "SageOfSpirit:Step04", &[":Dm_SY_BancChangeArrive_DesertColossus_01"]),
             (&jabu, JABU_FLOW, "StoneOfWater_ArriveJabuJabuBelly", "Dm_InsideJabu_Jabu_0000", "InsideJabuJabuBelly", "Get_StoneOfWater:Step09", &[]),
         ] {
-            let (flags, steps, calls, scenes) = walk(b, flow, entry);
+            let (flags, steps, calls, scenes): (Vec<String>, Vec<String>, Vec<String>, Vec<String>) = walk(b, flow, entry);
             assert!(scenes.is_empty(), "{entry}: {scenes:?}");
             assert!([format!("{PLAYED}{scene}"), format!("{VISIT}{area}")].iter().all(|n| flags.contains(n)), "{entry}: {flags:?}");
             assert_eq!(steps, [step], "{entry}");
@@ -505,6 +536,32 @@ mod tests {
         assert!(has(to(1)));
         assert!(reach(f, to(1)).contains(&usize::from(to(0))));
         assert_eq!(Bf::parse(&b.write().unwrap()).unwrap(), b);
+    }
+
+    #[test]
+    fn feat_the_forest_temple_arrives_like_a_later_visit_and_keeps_its_step() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            return;
+        }
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&p).unwrap();
+        let scan: crate::entrances::Scan = crate::entrances::scan(&mut rf).unwrap();
+        let nexts: Vec<&str> = scan.ents.iter().filter(|e| e.init_ev == FOREST).map(|e| e.next.as_str()).collect();
+        assert!(!nexts.is_empty() && nexts.iter().all(|n| *n == ARRIVE_FLOW), "{nexts:?}");
+        let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{FOREST}.bfevfl.zs")).unwrap()).unwrap();
+        patch_flow(&mut b, FOREST, true).unwrap();
+        assert!(patch_forest(&mut b).is_err(), "a second patch must be refused");
+        assert_eq!(Bf::parse(&b.write().unwrap()).unwrap(), b);
+        let (flags, steps, calls, scenes): (Vec<String>, Vec<String>, Vec<String>, Vec<String>) = walk(&b, FOREST, "EntryPoint0");
+        assert_eq!(flags, ["HavePlayedEvent.Dm_ForestTemple_0000", "IsVisitLocation.ForestTemple"]);
+        assert_eq!(steps, ["SageOfForest:Step05"]);
+        assert_eq!(calls, ["Dm_SY_BancChangeArrive:EntryPoint0"]);
+        assert!(scenes.is_empty(), "{scenes:?}");
+        let f: &Flow = &b.flows[0];
+        let all: Vec<usize> = reach(f, f.entries.iter().find(|e| e.name == "EntryPoint0").unwrap().main);
+        assert_eq!(all.len(), 6);
+        assert!(all.iter().any(|i| text(&f.events[*i], "LocationName") == Some(&location_file("ForestTemple"))));
     }
 
     #[test]
