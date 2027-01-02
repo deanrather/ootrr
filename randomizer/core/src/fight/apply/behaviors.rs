@@ -2657,29 +2657,7 @@ fn patch_knuckle_room_gate(a: &mut Ainb) -> Res<()> {
     let q_blocked: usize = add_dungeon_room_blocked_query(a, "knuckle_room")?;
     let s_search: usize = room_bool_switch(a, "knuckle_room#s_search", q_blocked, KNUCKLE_NODE_SEARCH_NONE, KNUCKLE_NODE_SEARCH)?;
     let s_store: usize = room_bool_switch(a, "knuckle_room#s_store", q_blocked, KNUCKLE_NODE_DUMMY, KNUCKLE_NODE_STORE_MEM)?;
-    let clear_slot0: usize = a.add_node(
-        &Spec::node("OneShotTargetClearSlotInfo", "knuckle_room#clear_slot0")
-            .prop(1, "ExecuteEveryFrame", b_bytes(false))
-            .constant(0, "TargetSlot", i_bytes(0)),
-    )?;
-    let set_wait: usize = a.add_node(
-        &Spec::node("OneShotBSABrainVerbSetter", "knuckle_room#set_wait")
-            .prop(0, "BrainVerb", i_bytes(1))
-            .prop(1, "ExecuteEveryFrame", b_bytes(false))
-            .constant(1, "ForceActionSequenceChange", b_bytes(true)),
-    )?;
-    let disengage_seq: usize = a.add_node(
-        &Spec::composite(2, "knuckle_room#disengage")
-            .prop(0, "BusyPolicy", i_bytes(0))
-            .prop(0, "NumLoop", i_bytes(0))
-            .prop(0, "PlayPolicy", i_bytes(0))
-            .prop(0, "ResultPolicy", i_bytes(0))
-            .prop(1, "IsDelayJudge", b_bytes(false))
-            .prop(1, "IsLoop", b_bytes(false))
-            .prop(1, "IsUpdateNextInFrame", b_bytes(true))
-            .kid(clear_slot0, "")
-            .kid(set_wait, ""),
-    )?;
+    let disengage_seq: usize = knuckle_roam::disengage(a, "knuckle_room")?;
     let s_battle: usize = room_bool_switch(a, "knuckle_room#s_battle", q_blocked, disengage_seq, KNUCKLE_NODE_DUMMY)?;
     a.params[KNUCKLE_NODE_SEARCH_SEQ].plugs[1].a = s_search as u32;
     a.params[KNUCKLE_NODE_BATTLE_PAR].plugs[0].a = s_store as u32;
@@ -5786,7 +5764,7 @@ mod tests {
                 }
             }
         }
-        for fallback in ["shooter_move", "gamedata_int_gte", "search_sense"] {
+        for fallback in ["shooter_move", "gamedata_int_gte", "search_sense", "knuckle_room_gate"] {
             samples.entry(fallback.to_string()).or_insert_with(|| {
                 (
                     "Enemy_C_CardAudit".to_string(),
@@ -6225,25 +6203,27 @@ mod tests {
                 assert!(audit(&a).is_empty(), "{name}: brain audit failed: {:?}", audit(&a));
                 if a.repl.len() >= 6 {
                     let cut: i16 = i16::from_le_bytes([a.repl[4], a.repl[5]]);
-                    assert!(cut < 0, "{name}: debug cutoff {cut} would skip appended room-gate nodes");
+                    assert!(cut < 0, "{name}: debug cutoff {cut} would skip appended roam nodes");
                 }
-                assert!((0..a.els.len()).any(|i| a.el_name(i) == "QueryIsDungeonRoomCheck"), "{name}: missing QueryIsDungeonRoomCheck");
-                assert!((0..a.els.len()).any(|i| a.el_name(i) == "QueryVolumeStatsIsOutSideOfRoom"), "{name}: missing QueryVolumeStatsIsOutSideOfRoom");
-                assert!((0..a.els.len()).any(|i| a.el_name(i) == "QueryVolumeStatsIsPlayerOutSideOfRoom"), "{name}: missing QueryVolumeStatsIsPlayerOutSideOfRoom");
-                assert_ne!(a.params[KNUCKLE_NODE_SEARCH_SEQ].plugs[1].a as usize, KNUCKLE_NODE_SEARCH, "{name}: search not room-gated");
-                assert_ne!(a.params[KNUCKLE_NODE_BATTLE_PAR].plugs[0].a as usize, KNUCKLE_NODE_STORE_MEM, "{name}: battle memory store not room-gated");
+                for gate in ["QueryIsDungeonRoomCheck", "QueryVolumeStatsIsOutSideOfRoom", "QueryVolumeStatsIsPlayerOutSideOfRoom"] {
+                    assert!(a.find_els(gate).is_empty(), "{name}: {gate} can lock the knuckle out of battle");
+                }
+                assert_eq!(a.params[KNUCKLE_NODE_SEARCH_SEQ].plugs[1].a as usize, KNUCKLE_NODE_SEARCH, "{name}: search must run ungated");
+                assert_eq!(a.params[KNUCKLE_NODE_BATTLE_PAR].plugs[0].a as usize, KNUCKLE_NODE_STORE_MEM, "{name}: battle memory store must run ungated");
                 assert_eq!(a.params[KNUCKLE_NODE_BATTLE_PAR].group(2).len(), 7, "{name}: battle parallel missing disengage gate or music switch");
 
                 let pfile: &str = comps.get("PerceptionReceiverRef").and_then(Nd::as_str).unwrap().trim_start_matches('?');
                 let pby: By = By::parse(&find_entry(&ap.entries, pfile).unwrap().data).unwrap();
                 assert_wall_checked(&pby, name, 180.0);
                 assert_eq!(pby.root.get("SightParam").and_then(|s| s.get("DiscoverHorizontalRange")), Some(&Nd::F32(9.0)), "{name}: range");
+                let track: Option<&Nd> = pby.root.get("SightParam").and_then(|s| s.get("TrackOffset")).and_then(|t| t.get("Y"));
+                assert_eq!(track, Some(&Nd::F32(1.5)), "{name}: sight ray height");
                 for (class, input) in SENSE_INPUTS {
                     for el in a.find_els(class) {
                         assert_eq!(a.in_s32(el, input), Some(1), "{name}: brain element {el} {input}");
                     }
                 }
-                assert_eq!(a.in_s32(KNUCKLE_NODE_SEARCH, "SenseType"), Some(1), "{name}: gated search sense");
+                assert_eq!(a.in_s32(KNUCKLE_NODE_SEARCH, "SenseType"), Some(1), "{name}: search sense");
 
                 let bfile: &str = comps.get(bgm::REF).and_then(Nd::as_str).unwrap().trim_start_matches('?');
                 let bby: By = By::parse(&find_entry(&ap.entries, bfile).unwrap().data).unwrap();

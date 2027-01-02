@@ -1,14 +1,20 @@
-use crate::byml::Node;
+use crate::ainb::{retitle, Ainb};
+use crate::byml::{Byml, Node};
+use crate::custom_enemies::floormaster_mini::stem as ai_stem;
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::custom_enemies::tektites;
-use crate::difficulty::wake;
+use crate::difficulty::{stats, wake};
 use crate::error::{Error, Res};
 use crate::fight::apply as fa;
 use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::modpack::Pack;
+use crate::pickup_pack::rows::ACTOR_INFO;
+use crate::pickup_pack::sizes::pack_size;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
+use crate::sarc::{self, Entry};
 use crate::staging::Out;
+use crate::zs;
 
 pub const PAIRS: [(&str, &str); 3] = [
     ("Enemy_IronKnuckle_Silver", "Enemy_C_KnuckleSilver"),
@@ -51,8 +57,86 @@ pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
         layers.resolve(&r).map_err(|e| Error::Msg(e.to_string()))
     }).collect::<Res<_>>()?;
     let refs: Vec<&Recipe> = parsed.iter().collect();
-    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage_many_layers(rf, have, rst, &refs, layers).map_err(|f| Error::Msg(f.to_string()))?;
+    let (mut m, _notes): (Made, Vec<fa::Note>) = fa::stage_many_layers(rf, have, rst, &refs, layers).map_err(|f| Error::Msg(f.to_string()))?;
+    shed_armor_by_percent(rf, have, rst, &mut m, classes)?;
     Ok(m)
+}
+
+fn own_name(p: &str, class: &str) -> String {
+    let (dir, f): (&str, &str) = p.rsplit_once('/').unwrap_or(("", p));
+    let ext: &str = f.split_once('.').map_or("", |x| x.1);
+    if f.starts_with(class) { p.to_string() } else { format!("{dir}/{class}.{ext}") }
+}
+
+fn repoint(es: &mut Vec<Entry>, from: &str, class: &str, key: &str, to: String) -> Res<String> {
+    let own: String = own_name(from, class);
+    let e: &Entry = sarc::get(es, from).ok_or_else(|| Error::Msg(format!("iron knuckle copies: {class} has no {from}")))?;
+    let mut y: Byml = Byml::parse(&e.data)?;
+    y.root.set(key, Node::Str(to));
+    let d: Vec<u8> = y.write()?;
+    sarc::set(es, &own, d);
+    Ok(own)
+}
+
+fn own_interrupt(es: &mut Vec<Entry>, class: &str) -> Res<Vec<String>> {
+    let lost = |what: &str| -> Error { Error::Msg(format!("iron knuckle copies: {class} names no {what}")) };
+    let bsa: String = fa::refd_opt(es, &pk::actor_file(class), "Components/BSARef").ok_or_else(|| lost("BSAParam"))?;
+    if own_name(&bsa, class) != bsa {
+        return Err(lost("BSAParam of its own"));
+    }
+    let sched: String = fa::refd_opt(es, &bsa, "SchedulerParamPath").ok_or_else(|| lost("SchedulerParam"))?;
+    let seq: String = fa::refd_opt(es, &sched, "InterruptSeqParam").ok_or_else(|| lost("InterruptSeqParam"))?;
+    let ain: String = fa::ref_str_opt(es, &seq, "InterruptSeqAinPath").ok_or_else(|| lost("interrupt graph"))?;
+    let (dir, name): (&str, &str) = ain.rsplit_once('/').ok_or_else(|| lost("interrupt graph folder"))?;
+    let old: String = format!("AI/{name}b");
+    let raw: &[u8] = &sarc::get(es, &old).ok_or_else(|| lost("interrupt graph file"))?.data;
+    let Some(patched) = stats::knuckle_armor_percent(raw, stats::KNUCKLE_ARMOR_SHED_PCT)? else {
+        return Ok(Vec::new());
+    };
+    let new: String = own_name(&old, class);
+    let mut a: Ainb = Ainb::parse(&patched)?;
+    retitle(&mut a, ai_stem(&new));
+    let to: String = format!("{dir}/{}.ain", ai_stem(&new));
+    sarc::set(es, &new, a.write()?);
+    let seq_own: String = repoint(es, &seq, class, "InterruptSeqAinPath", to)?;
+    let sched_own: String = repoint(es, &sched, class, "InterruptSeqParam", pk::work(&seq_own))?;
+    let bsa_own: String = repoint(es, &bsa, class, "SchedulerParamPath", pk::work(&sched_own))?;
+    Ok(vec![new, seq_own, sched_own, bsa_own])
+}
+
+fn shed_armor_by_percent(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, m: &mut Made, classes: &[&str]) -> Res<()> {
+    let mut longer: Vec<(&str, usize, usize)> = Vec::new();
+    for class in classes {
+        let path: String = pk::pack_of(class);
+        let o: &mut Out = m.outs.iter_mut().find(|o| o.path == path).ok_or_else(|| Error::Msg(format!("iron knuckle copies: no staged pack for {class}")))?;
+        let raw: Vec<u8> = rf.zs.decompress(&o.z)?;
+        let mut es: Vec<Entry> = sarc::parse(&raw)?;
+        let own: Vec<String> = own_interrupt(&mut es, class)?;
+        if own.is_empty() {
+            continue;
+        }
+        let out: Vec<u8> = sarc::write(&es)?;
+        o.z = zs::compress_raw(&out, zs::dict_of(&o.z))?;
+        o.new = out.len();
+        longer.push((class, raw.len(), out.len()));
+        if let Some(s) = m.sizes.iter_mut().find(|s| s.0 == path) {
+            s.1 = pack_size(out.len())?;
+        }
+        let paths: Vec<&str> = own.iter().map(String::as_str).collect();
+        pk::size_new(rf, have, rst, m, origin(class), class, &paths)?;
+    }
+    if longer.is_empty() {
+        return Ok(());
+    }
+    let o: &mut Out = m.outs.iter_mut().find(|o| o.path == ACTOR_INFO).ok_or(Error::Format("iron knuckle copies: no staged actor table"))?;
+    let mut info: Byml = Byml::parse(&rf.zs.decompress(&o.z)?)?;
+    for (class, was, now) in longer {
+        pk::grow_heap(&mut info, class, was, now, 0)?;
+    }
+    let out: Vec<u8> = info.write()?;
+    o.z = zs::compress_raw(&out, zs::dict_of(&o.z))?;
+    o.new = out.len();
+    Ok(())
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], enhanced: bool) -> Res<Made> {
@@ -73,11 +157,10 @@ pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str],
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ainb::{audit, Ainb};
-    use crate::byml::Byml;
+    use crate::ainb::audit;
+    use crate::difficulty::size_clone::{clone_pack_entries, GlobalScale};
+    use crate::difficulty::size_data::{self, SizeSpec, Tier};
     use crate::rsizetable;
-    use crate::sarc::{self, Entry};
-    use crate::zs;
 
     fn dump() -> Option<std::path::PathBuf> {
         let p: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from)?;
@@ -150,6 +233,70 @@ mod tests {
             assert!(a.root.get("Components").and_then(|cp| cp.get("BlackboardRef")).and_then(Node::as_str).is_some_and(|s| s.contains(c)), "{c}");
         }
         assert!(pk::sized(&mut rf, &mut t, &m).unwrap() >= m.sizes.len());
+    }
+
+    fn live_interrupt(es: &[Entry], actor: &str) -> String {
+        let bsa: String = fa::refd_opt(es, &pk::actor_file(actor), "Components/BSARef").unwrap();
+        let sched: String = fa::refd_opt(es, &bsa, "SchedulerParamPath").unwrap();
+        let seq: String = fa::refd_opt(es, &sched, "InterruptSeqParam").unwrap();
+        let ain: String = fa::ref_str_opt(es, &seq, "InterruptSeqAinPath").unwrap();
+        format!("AI/{}b", ain.rsplit('/').next().unwrap())
+    }
+
+    #[test]
+    fn bug_every_knuckle_copy_and_size_sheds_its_armor_at_half_health() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let t: Rst = rsizetable::load(&mut rf).unwrap();
+        for enhanced in [false, true] {
+            let m: Made = stage(&mut rf, &none, &t, &copies(), enhanced).unwrap();
+            for (b, c) in PAIRS {
+                let o: &Out = m.outs.iter().find(|o| o.path == tektites::pack_of(c)).unwrap();
+                let raw: Vec<u8> = rf.zs.decompress(&o.z).unwrap();
+                assert_eq!(o.new, raw.len(), "{c}");
+                assert!(m.sizes.iter().any(|s| s.0 == o.path && s.1 == pack_size(raw.len()).unwrap()), "{c}");
+                let es: Vec<Entry> = sarc::parse(&raw).unwrap();
+                let live: String = live_interrupt(&es, c);
+                assert_eq!(live, format!("AI/{c}.interruptseq.root.ainb"));
+                stats::tests::assert_sheds_at_half(&sarc::get(&es, &live).unwrap().data, c);
+                assert!(m.sizes.iter().any(|s| s.0 == live), "{c}");
+                let was: Vec<Entry> = sarc::parse(&rf.read_zs(&tektites::pack_of(b)).unwrap()).unwrap();
+                assert_eq!(sarc::get(&es, stats::KNUCKLE_INT).unwrap().data, sarc::get(&was, stats::KNUCKLE_INT).unwrap().data, "{c}: the shared path must keep the game's bytes");
+                for tier in [Tier::Xs, Tier::S, Tier::L, Tier::Xl] {
+                    let spec: &SizeSpec = size_data::table().unwrap().spec(c, tier).unwrap();
+                    let sized: Vec<Entry> = clone_pack_entries(&es, c, spec, GlobalScale::default()).unwrap();
+                    let at: String = live_interrupt(&sized, &spec.actor);
+                    stats::tests::assert_sheds_at_half(&sarc::get(&sized, &at).unwrap().data, &spec.actor);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn bug_a_knuckle_copy_of_an_already_patched_pack_keeps_the_shared_graph_every_pack_holds() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let t: Rst = rsizetable::load(&mut rf).unwrap();
+        let (b, c): (&str, &str) = PAIRS[0];
+        let z: Vec<u8> = rf.read(&tektites::pack_of(b)).unwrap();
+        let raw: Vec<u8> = rf.zs.decompress(&z).unwrap();
+        let hard: crate::difficulty::Opts = crate::difficulty::Opts { health: 200, ..Default::default() };
+        let edited: Vec<u8> = crate::difficulty::edit_pack(&raw, &hard).unwrap().unwrap();
+        let want: Vec<u8> = sarc::get(&sarc::parse(&edited).unwrap(), stats::KNUCKLE_INT).unwrap().data.clone();
+        stats::tests::assert_sheds_at_half(&want, b);
+        let staged: Vec<u8> = zs::compress_raw(&edited, zs::dict_of(&z)).unwrap();
+        let have = |p: &str| -> Option<Vec<u8>> { (p == tektites::pack_of(b)).then(|| staged.clone()) };
+        let m: Made = stage(&mut rf, &have, &t, &[c], false).unwrap();
+        let o: &Out = m.outs.iter().find(|o| o.path == tektites::pack_of(c)).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+        assert_eq!(live_interrupt(&es, c), stats::KNUCKLE_INT);
+        assert_eq!(sarc::get(&es, stats::KNUCKLE_INT).unwrap().data, want);
     }
 
     #[test]

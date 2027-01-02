@@ -1250,12 +1250,39 @@ function wallKind(fl, up) {
     : up > 0.766 ? "floor" : up > 0.3 ? "steep" : up < -0.3 ? "ceiling" : "wall";
 }
 const surfaceWord = up => up > 0.3 ? "Floor" : up < -0.3 ? "Ceiling" : "Wall";
+function surfaceRoomAt(at) {
+  const inside = [], all = [];
+  for (const r of S.rows || []) {
+    if (typeof r.room !== "number" || r.nopos || !Array.isArray(r.p) || (r.tags && !r.tags.includes("base"))) continue;
+    all.push(r);
+    if (!/Door|Shutter|AirWall/.test(r.n || "")) inside.push(r);
+  }
+  const near = list => {
+    let best = 25, got = null;
+    for (const r of list) {
+      if (Math.abs(r.p[1] - at[1]) >= 6) continue;
+      const d = Math.hypot(r.p[0] - at[0], r.p[2] - at[2]);
+      if (d < best) { best = d; got = r.room; }
+    }
+    return got;
+  };
+  const rm = near(inside);
+  return rm !== null ? rm : near(all);
+}
 function surfaceCard(h) {
   card("Surface", [], h.at, null, true); $("card").lastChild.remove();
-  const sec = (head, rows) => { const dl = el("dl"); for (const [k, v] of rows) if (v) dl.append(el("dt", { textContent: k }), el("dd", { textContent: v })); return [el("h4", { textContent: head }), dl]; };
+  const sec = (head, rows) => { const dl = el("dl"); for (const [k, v, id] of rows) if (v) dl.append(el("dt", { textContent: k }), el("dd", id ? { textContent: v, id } : { textContent: v })); return [el("h4", { textContent: head }), dl]; };
   const [mat, owner] = h.surf || [null, null];
+  const rmText = v => (v === null || v === undefined ? "none" : String(v));
   $("card").append(...sec("Surface", [["Surface", surfaceWord(h.up)], ["Class", WALLS[wallKind(h.fl, h.up)][0]], ["Material", mat], ["Owner", owner]]),
-    ...(h.surfnote ? [el("div", { className: "soft", textContent: h.surfnote })] : []), ...sec("Position", [["Position", two(h.at)]]));
+    ...(h.surfnote ? [el("div", { className: "soft", textContent: h.surfnote })] : []), ...sec("Position", [["Position", two(h.at)], ["Room", rmText(surfaceRoomAt(h.at)), "surf-room"]]));
+  if (!HOSTED && typeof post === "function" && S.map && S.map.name) {
+    const at = h.at, mapName = S.map.name;
+    post("/api/enemies/room", { map: mapName, points: [at] }).then(rj => {
+      const box = $("surf-room");
+      if (box && S.ground === at && S.map && S.map.name === mapName && rj && Array.isArray(rj.rooms)) box.textContent = rmText(rj.rooms[0]);
+    }).catch(() => {});
+  }
 }
 const two = p => p.map(v => v.toFixed(2)).join(", ");
 const BIG = 160;

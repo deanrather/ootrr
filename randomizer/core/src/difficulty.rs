@@ -543,6 +543,10 @@ fn edit_entry(e: &Entry, o: &Opts) -> Res<Option<Vec<u8>>> {
     {
         return if stats::is_enemy(s) { stats::life(&e.data, o.health) } else { Ok(None) };
     }
+    if n == stats::KNUCKLE_INT {
+        let health: i64 = combat_stats(stats::KNUCKLE_LIFE, o).health;
+        return if health != NORMAL { stats::knuckle_armor_percent(&e.data, stats::KNUCKLE_ARMOR_SHED_PCT) } else { Ok(None) };
+    }
     if n == stats::GANON_BOSS {
         let m: i32 = stats::boss_life(stats::GANON_LIFE, o.health, o.one_hit);
         return if m < stats::GANON_LIFE { stats::ganon_boss(&e.data, m) } else { Ok(None) };

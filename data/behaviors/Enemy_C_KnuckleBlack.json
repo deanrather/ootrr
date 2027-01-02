@@ -38,6 +38,7 @@
         "vert_close_max": 5.0,
         "vert_min": -5.0,
         "vert_max": 5.0,
+        "track_offset_y": 1.5,
         "use_intuition": false
       }
     },
@@ -47,14 +48,6 @@
       "card": "search_sense",
       "values": {
         "sense": 1
-      }
-    },
-    {
-      "op": "behavior",
-      "id": "room_gate",
-      "card": "knuckle_room_gate",
-      "values": {
-        "enabled": true
       }
     },
     {

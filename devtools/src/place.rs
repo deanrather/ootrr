@@ -117,17 +117,29 @@ pub fn crowd(rows: &[Json], base: &str, age: &str, kind: &str) -> Hr<()> {
     Ok(())
 }
 
-fn rooms_of(lib: &mut Library, land: &Land) -> Res<Vec<([f32; 3], i32)>> {
-    let mut rooms: Vec<([f32; 3], i32)> = Vec::new();
+fn door_seam(name: &str) -> bool {
+    name.contains("Door") || name.contains("Shutter") || name.contains("AirWall")
+}
+
+fn rooms_of(lib: &mut Library, land: &Land) -> Res<(Vec<([f32; 3], i32)>, Vec<([f32; 3], i32)>)> {
+    let mut inside: Vec<([f32; 3], i32)> = Vec::new();
+    let mut all: Vec<([f32; 3], i32)> = Vec::new();
     for kind in ["Dynamic", "Static"] {
         let doc: Node = lib.fs.view(&land.open.def.banc_rel(kind))?;
         for a in doc.get("Actors").and_then(Node::as_arr).unwrap_or(&[]) {
             if let (Some(q), Some(r)) = (extras::pos(a), extras::room(a)) {
-                rooms.push((q, r));
+                if !door_seam(extras::gyaml(a)) {
+                    inside.push((q, r));
+                }
+                all.push((q, r));
             }
         }
     }
-    Ok(rooms)
+    Ok((inside, all))
+}
+
+fn pick_room(inside: &[([f32; 3], i32)], all: &[([f32; 3], i32)], p: [f32; 3]) -> Option<i32> {
+    room_near(inside, p).or_else(|| room_near(all, p))
 }
 
 pub fn measure_floor(lib: &mut Library, variant: &str, at: [f64; 3], parent_spot: Option<&Json>) -> Res<Json> {
@@ -140,8 +152,8 @@ pub fn measure(lib: &mut Library, variant: &str, k: &Kind, at: [f64; 3]) -> Res<
     let land: Land = Land::of(lib, variant)?;
     let p: [f32; 3] = [at[0] as f32, at[1] as f32, at[2] as f32];
     let spot: Option<Json> = spot_for(k, p, land.nav.as_ref());
-    let rooms: Vec<([f32; 3], i32)> = rooms_of(lib, &land)?;
-    Ok((spot, room_near(&rooms, p)))
+    let (inside, all): (Vec<([f32; 3], i32)>, Vec<([f32; 3], i32)>) = rooms_of(lib, &land)?;
+    Ok((spot, pick_room(&inside, &all, p)))
 }
 
 pub fn settle(lib: &mut Library, k: &Kind, c: &Click, r: Rule) -> Res<(Result<Put, String>, Option<Json>, Option<i32>)> {
@@ -163,8 +175,8 @@ pub fn settle(lib: &mut Library, k: &Kind, c: &Click, r: Rule) -> Res<(Result<Pu
 
 pub fn rooms_at(lib: &mut Library, variant: &str, at: &[[f64; 3]]) -> Res<Vec<Option<i32>>> {
     let land: Land = Land::of(lib, variant)?;
-    let rooms: Vec<([f32; 3], i32)> = rooms_of(lib, &land)?;
-    Ok(at.iter().map(|a| room_near(&rooms, [a[0] as f32, a[1] as f32, a[2] as f32])).collect())
+    let (inside, all): (Vec<([f32; 3], i32)>, Vec<([f32; 3], i32)>) = rooms_of(lib, &land)?;
+    Ok(at.iter().map(|a| pick_room(&inside, &all, [a[0] as f32, a[1] as f32, a[2] as f32])).collect())
 }
 
 pub fn parse_room(j: &Json) -> Hr<(String, Vec<[f64; 3]>)> {
@@ -339,5 +351,19 @@ mod tests {
         assert!(placeable(&d, "A").is_ok());
         assert!(placeable(&d, "B").is_err() && placeable(&d, "C").is_err());
         fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn bug_spirit_temple_east_ledge_points_resolve_to_main_hall_room_7() {
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            return;
+        };
+        let p: &P = P::new(&root);
+        if !p.join("Pack").is_dir() {
+            return;
+        }
+        let mut lib: Library = Library::open(crate::files::Files::folder(p).unwrap(), Vec::new()).unwrap();
+        let got: Vec<Option<i32>> = rooms_at(&mut lib, "SpiritTemple", &[[16.78, 129.15, -45.59], [17.508, 129.216, -44.823]]).unwrap();
+        assert_eq!(got, vec![Some(7), Some(7)]);
     }
 }

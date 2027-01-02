@@ -2487,6 +2487,16 @@ mod tests {
     }
 
     #[test]
+    fn bug_main_hall_ledge_knuckle_spot_is_in_room_seven_with_the_same_offers() {
+        let d: &Data = data().unwrap();
+        let fill: Vec<Placement> = extra_fill(2).unwrap();
+        let p: &Placement = fill.iter().find(|p| p.id == "extra/horde/SpiritTemple/0183").unwrap();
+        assert_eq!((p.room, p.pos), (Some(7), [17.508, 129.216, -44.823]));
+        assert_eq!(p.spot.as_ref().and_then(|s| s.has_voids), Some(false));
+        assert_eq!(d.voided("SpiritTemple", Some(7), p.pos), d.voided("SpiritTemple", Some(20), p.pos));
+    }
+
+    #[test]
     fn all_ten_extra_fills_decompress_and_parse_valid_placements() {
         let d: &Data = data().unwrap();
         assert_eq!(extra_fill_count(), 10);
