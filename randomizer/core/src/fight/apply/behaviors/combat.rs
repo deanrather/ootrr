@@ -61,6 +61,7 @@ const SHOCKWAVE_DONOR: &str = "Enemy_Moblin_Club";
 const SHIELD_BASH_SLOT: &str = "ShieldBash";
 const SHOCKWAVE_ATK_ID: &str = "MoblinClubShockWave";
 const SHIELD_BASH_ATK_ID: &str = "ShieldBashImpact";
+const PLAYER_ATK_IDS: [&str; 2] = ["プレイヤーのジャンプ攻撃", "回転切りフルチャージ"];
 const MUL_VEC3: &str = "QueryMathMulF32AndVector3f";
 const SHOOT_PREPARE: &str = "ExecuteShooterPrepare";
 const SHOOT_FIRE: &str = "OneShotShooterShoot";
@@ -1048,6 +1049,7 @@ fn append_damage_blacklist(
 fn ensure_attack_id(item: &mut Nd, fallback_id: &str) -> (String, u32) {
     if let Some(existing) = item.get("AttackIdentifier").and_then(Nd::as_str)
         && !existing.is_empty()
+        && !PLAYER_ATK_IDS.contains(&existing)
     {
         let h: u32 = match item.get("AttackIdentifierHash") {
             Some(Nd::U32(v)) if *v != 0 => *v,

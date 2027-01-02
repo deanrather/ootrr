@@ -7,12 +7,6 @@
     {
       "op": "data",
       "file": "DarkLinkParam",
-      "path": "ChargeFrameForChargeAttacl",
-      "to": 54.0
-    },
-    {
-      "op": "data",
-      "file": "DarkLinkParam",
       "path": "MiddleRangeActionStartFrame",
       "to": 105.0
     },

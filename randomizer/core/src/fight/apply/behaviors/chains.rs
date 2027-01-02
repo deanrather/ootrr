@@ -894,6 +894,87 @@ mod tests {
     }
 
     #[test]
+    fn feat_dark_link_takes_player_jump_and_charged_spin_hits_and_keeps_vanilla_charge() {
+        let Some(dir): Option<std::path::PathBuf> = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.is_dir()) else {
+            return;
+        };
+        let player_ids: [(&str, u32); 2] = [("プレイヤーのジャンプ攻撃", 3_911_192_473), ("回転切りフルチャージ", 96_414_492)];
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of("Enemy_MiddleBoss_DarkLink")).unwrap()).unwrap();
+        let attack_ids = |entries: &[Entry], own: Option<&Applied>| -> Vec<(String, u32)> {
+            entries
+                .iter()
+                .filter(|e| e.name.starts_with("GameBalance/AttackParam/") && own.is_none_or(|ap| ap.own.contains(&e.name)))
+                .flat_map(|e| By::parse(&e.data).unwrap().root.get("AttackParams").and_then(Nd::as_arr).unwrap().to_vec())
+                .filter_map(|item| match (item.get("AttackIdentifier").and_then(Nd::as_str), item.get("AttackIdentifierHash")) {
+                    (Some(id), Some(Nd::U32(h))) if !id.is_empty() => Some((id.to_string(), *h)),
+                    _ => None,
+                })
+                .collect()
+        };
+        let vanilla: Vec<(String, u32)> = attack_ids(&es, None);
+        for (id, hash) in player_ids {
+            assert!(vanilla.contains(&(id.to_string(), hash)), "vanilla Dark Link no longer carries {id}");
+        }
+        let layers: Layers = Layers::enhanced(true);
+        for raw in [
+            include_str!("../../../../../../data/behaviors/Enemy_MiddleBoss_DarkLink.json"),
+            include_str!("../../../../../../data/behaviors/Enemy_C_DarkLink.json"),
+        ] {
+            let mut r: Recipe = layers.resolve(&parse(raw).unwrap()).unwrap();
+            r.changes.push(crate::fight::recipe::Change::Behavior {
+                id: "default_friendly_fire".to_string(),
+                card: "can_hurt_other_enemies".to_string(),
+                values: vec![("enabled".to_string(), J::Bool(true)), ("protect_self".to_string(), J::Bool(true))],
+            });
+            let enemy: &str = &r.enemy;
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            let own_id: String = if enemy == r.base {
+                format!("OotrrFriendlyFire_{enemy}_Ootrr")
+            } else {
+                format!("OotrrFriendlyFire_{enemy}")
+            };
+            let own_hash: u32 = murmur3_32(own_id.as_bytes(), 0);
+            let attacks: Vec<(String, u32)> = attack_ids(&ap.entries, Some(&ap));
+            assert!(attacks.contains(&(own_id.clone(), own_hash)), "{enemy} attacks: {attacks:?}");
+            let sensor: &Entry = ap
+                .entries
+                .iter()
+                .find(|e| ap.own.contains(&e.name) && e.name.starts_with("Component/SensorHitParam/"))
+                .unwrap();
+            let doc: By = By::parse(&sensor.data).unwrap();
+            let blocked: &[Nd] = doc.root.get("DamageBlackList").and_then(Nd::as_arr).unwrap();
+            let names: Vec<&str> = blocked
+                .iter()
+                .filter_map(|b| b.get("AttackIdentifier").and_then(Nd::as_arr))
+                .flatten()
+                .filter_map(Nd::as_str)
+                .collect();
+            let hashes: Vec<u32> = blocked
+                .iter()
+                .filter_map(|b| b.get("AttackIdentifierHash").and_then(Nd::as_arr))
+                .flatten()
+                .filter_map(|v| if let Nd::U32(h) = v { Some(*h) } else { None })
+                .collect();
+            assert!(names.contains(&own_id.as_str()) && hashes.contains(&own_hash), "{enemy} blocks: {names:?}");
+            for (id, hash) in player_ids {
+                assert!(!names.contains(&id) && !hashes.contains(&hash), "{enemy} ignores the player's {id}");
+                assert!(!attacks.iter().any(|(a, h)| a == id || *h == hash), "{enemy} still attacks with {id}");
+            }
+            for (id, hash) in vanilla.iter().filter(|(id, _)| !player_ids.iter().any(|(p, _)| p == id)) {
+                assert!(names.contains(&id.as_str()) && hashes.contains(hash), "{enemy} lost its own {id}");
+            }
+            let charges: Vec<Nd> = ap
+                .entries
+                .iter()
+                .filter(|e| ap.own.contains(&e.name) && e.name.ends_with(".bgyml"))
+                .filter_map(|e| By::parse(&e.data).unwrap().root.get("ChargeFrameForChargeAttacl").cloned())
+                .collect();
+            assert_eq!(charges, [Nd::F32(120.0)], "{enemy} charge frames");
+        }
+    }
+
+    #[test]
     fn feat_json_attack_chain_parses_and_checks_trigger_and_steps() {
         let raw: &str = r#"{
             "format": 2,
