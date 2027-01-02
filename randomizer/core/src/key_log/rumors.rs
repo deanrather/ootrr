@@ -2,16 +2,18 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use super::any_of::AnyOf;
 use super::at_least::AtLeast;
-use super::card::{Card, Kind as Ck, LINE_CHARS, OURS, STEP};
+use super::card::{Card, Kind as Ck, BODY_ROWS, LINE_CHARS, OURS, STEP};
 use super::{mark, progress, CHALLENGE, GAME_DATA, PREFIX};
 use crate::ap::export::Detect;
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Actor, Bf, Case, Cont, Entry, Flow, Kind, Val};
 use crate::error::{Error as E, Res};
 use crate::flags::{hash_name, FlagList};
-use crate::hints::mix::stone_area;
-use crate::hints::{wrap, HintKind, Said, Told, STONES};
+use crate::hints::mix::{stone_area, Spots};
+use crate::hints::{wrap, Hint, HintKind, Said, Told, STONES};
+use crate::kaepora::{label, Link, OWL};
 use crate::logic_items::ItemId;
+use crate::msbt::{from_markup, Tok};
 use crate::slice::data::{Data, Item};
 use crate::world::{Placement, World};
 
@@ -19,6 +21,12 @@ pub const UPDATE: &str = "OOTRRHintUpdate";
 pub const STONE_FLOW: &str = "GossipStone";
 const SEEN: &str = "OOTRR_HintSeen_";
 const ACTIVE: &str = "OOTRR_HintActive_";
+pub const OWL_UPDATE: &str = "OOTRRKaeporaUpdate";
+const OWL_SEEN: &str = "OOTRR_KaeporaSeen_";
+const OWL_ACTIVE: &str = "OOTRR_KaeporaActive_";
+const OWL_NAME: &str = "Kaepora";
+const HERO: &str = "Way of the Hero";
+const FOOL: &str = "Foolish Area";
 const STARTER: &str = "Npc_EventStarter";
 const TALK: &str = "EventTalkWithInstanceNameLabel";
 const WHICH: &str = "EventQueryGossipStoneCheckInstanceName";
@@ -48,10 +56,15 @@ const AREAS: [(&str, &str); 18] = [
     ("ZORA_RIVER", "Zora's River"),
 ];
 
-const SHORT: [(&str, &str); 4] = [
+const SHORT: [(&str, &str); 9] = [
     ("Death Mountain Crater", "Death Mtn Crater"),
     (TRAIL, "Death Mtn Trail"),
     ("Dodongo's Cavern", "Dodongo Cavern"),
+    ("Jabu Jabu's Belly", "Jabu Jabu"),
+    ("the area outside Ganon's Castle", "Outside Ganon's"),
+    ("the Bottom of the Well", "Bottom of Well"),
+    ("the Gerudo Training Ground", "Training Ground"),
+    ("the Haunted Wasteland", "Wasteland"),
     ("the Sacred Forest Meadow", "Sacred Meadow"),
 ];
 
@@ -112,10 +125,11 @@ pub struct Source<'a> {
     shared: BS<String>,
     copies: BM<String, usize>,
     start: BM<String, usize>,
+    heroes: BM<String, Spots>,
 }
 
 impl<'a> Source<'a> {
-    pub fn new(d: &'a Data, flags: &'a FlagList, w: &World, pl: &Placement) -> Res<Source<'a>> {
+    pub fn new(d: &'a Data, flags: &'a FlagList, w: &World, pl: &Placement, heroes: BM<String, Spots>) -> Res<Source<'a>> {
         let detect: Detect = Detect::load()?;
         let shared: BS<String> = detect.shared(d)?;
         let name = |i: ItemId| -> String { w.items.names[i].clone() };
@@ -127,7 +141,7 @@ impl<'a> Source<'a> {
         for (i, n) in &w.start {
             *start.entry(name(*i)).or_default() += *n as usize;
         }
-        Ok(Source { d, flags, detect, shared, copies, start })
+        Ok(Source { d, flags, detect, shared, copies, start, heroes })
     }
 
     fn is(&self, flag: &str, ty: &str) -> bool {
@@ -163,11 +177,16 @@ impl<'a> Source<'a> {
 }
 
 pub fn is_hint(c: &Card) -> bool {
-    c.unlock.as_deref().is_some_and(|u| u.starts_with(ACTIVE))
+    c.unlock.as_deref().is_some_and(|u| u.starts_with(ACTIVE) || u.starts_with(SEEN))
+}
+
+pub fn is_owl(c: &Card) -> bool {
+    c.unlock.as_deref().is_some_and(|u| u.starts_with(OWL_ACTIVE))
 }
 
 pub fn flags(cards: &[Card]) -> Vec<String> {
-    let all: BS<String> = cards.iter().flat_map(|c| &c.any).flat_map(AnyOf::reads).filter(|f| f.starts_with(SEEN)).collect();
+    let reads = |c: &Card| -> Vec<String> { c.any.iter().flat_map(AnyOf::reads).chain(c.unlock.clone()).collect() };
+    let all: BS<String> = cards.iter().flat_map(reads).filter(|f| f.starts_with(SEEN) || f.starts_with(OWL_SEEN)).collect();
     all.into_iter().collect()
 }
 
@@ -221,9 +240,9 @@ fn blank(id: String) -> Card {
     }
 }
 
-fn watch(c: &mut Card, t: &Told, src: &Source) -> Res<Option<String>> {
+fn watch<'a>(c: &mut Card, spots: impl IntoIterator<Item = (&'a String, &'a String)>, src: &Source) -> Res<Option<String>> {
     let mut wants: BS<String> = BS::new();
-    for (n, loc) in t.locations.iter().enumerate() {
+    for (n, (loc, raw)) in spots.into_iter().enumerate() {
         let mut reads: Vec<String> = Vec::new();
         for (i, f) in src.exact(loc)?.into_iter().enumerate() {
             if f.starts_with(SOLD) {
@@ -235,7 +254,7 @@ fn watch(c: &mut Card, t: &Told, src: &Source) -> Res<Option<String>> {
             }
         }
         let want: String = match reads.as_slice() {
-            [] => match src.held(&t.raw) {
+            [] => match src.held(raw) {
                 Some(f) => f,
                 None => return Ok(None),
             },
@@ -256,19 +275,70 @@ fn watch(c: &mut Card, t: &Told, src: &Source) -> Res<Option<String>> {
     Ok(Some(name))
 }
 
-fn told(said: &[(String, Said)]) -> Vec<(&Told, Vec<usize>)> {
-    let mut out: Vec<(&Told, Vec<usize>)> = Vec::new();
-    for (n, (_, s)) in said.iter().enumerate() {
-        let Said::Item(t) = s else { continue };
-        if !matches!(t.kind, HintKind::Important | HintKind::Soul) {
-            continue;
-        }
-        match out.iter_mut().find(|(o, _)| *o == t) {
+fn rank(s: &Said) -> Option<u8> {
+    match s {
+        Said::Item(t) if matches!(t.kind, HintKind::Important | HintKind::Soul) => Some(0),
+        Said::Hero(_) => Some(1),
+        Said::Fool(_) => Some(2),
+        Said::Item(_) | Said::Joke(_) => None,
+    }
+}
+
+fn told(said: &[(String, Said)]) -> Vec<(&Said, Vec<usize>)> {
+    let mut out: Vec<(&Said, Vec<usize>)> = Vec::new();
+    for (n, (_, s)) in said.iter().enumerate().filter(|(_, (_, s))| rank(s).is_some()) {
+        match out.iter_mut().find(|(o, _)| *o == s) {
             Some((_, at)) => at.push(n),
-            None => out.push((t, vec![n])),
+            None => out.push((s, vec![n])),
         }
     }
+    out.sort_by_key(|(s, _)| rank(s));
     out
+}
+
+fn watch_hero(c: &mut Card, area: &str, src: &Source) -> Res<Option<String>> {
+    let Some(spots) = src.heroes.get(area) else { return Ok(None) };
+    let got: Option<String> = watch(c, spots.iter().map(|(loc, raw)| (loc, raw)), src)?;
+    if got.is_none() {
+        c.any.clear();
+        c.least.clear();
+    }
+    Ok(got)
+}
+
+fn show_until(c: &mut Card, active: String, seen: &str, got: String) {
+    c.any.push(AnyOf { unset: vec![got], ..AnyOf::all(&active, &[seen]) });
+    c.unlock = Some(active);
+}
+
+fn plain(text: &str) -> Res<String> {
+    let text_of = |t: Tok| -> Option<String> { if let Tok::Text(x) = t { Some(x) } else { None } };
+    Ok(from_markup(text)?.into_iter().filter_map(text_of).collect())
+}
+
+fn owl_body(text: &str) -> Res<String> {
+    let text: String = plain(text)?;
+    let pages: Vec<&str> = text.split('|').collect();
+    let room: usize = BODY_ROWS - 1;
+    let quote = |p: &[&str]| -> Vec<String> { wrap(&format!("\"{}\"", p.join(" "))) };
+    let told: &[&str] = pages.get(1..).filter(|p| !p.is_empty()).unwrap_or(&pages);
+    let fits = |r: &Vec<String>| -> bool { r.len() <= room };
+    let rows: Vec<String> = [quote(&pages), quote(told)].into_iter().find(fits).unwrap_or_else(|| quote(&told[..1]).into_iter().take(room).collect());
+    Ok(format!("{OWL_NAME} Gaebora said:\n{}", rows.join("\n")))
+}
+
+pub fn owl_cards(links: &[Link]) -> Res<Vec<Card>> {
+    let mut out: Vec<Card> = Vec::new();
+    for (i, l) in links.iter().enumerate() {
+        let mut c: Card = blank(format!("{OURS}Kaepora_{i:02}"));
+        let hint: Hint = Hint { item: crate::npc_hints::item_phrase(&l.item), place: l.place.clone(), family: None };
+        c.title = title(Some(OWL_NAME));
+        c.body = owl_body(&l.text)?;
+        c.heading = heading(&Told::wanted(&l.item, hint, None));
+        show_until(&mut c, format!("{OWL_ACTIVE}{i:02}_Exp"), &format!("{OWL_SEEN}{i:02}"), l.flag.clone());
+        out.push(c);
+    }
+    Ok(out)
 }
 
 pub fn cards(said: &[(String, Said)], src: &Source) -> Res<Made> {
@@ -276,21 +346,38 @@ pub fn cards(said: &[(String, Said)], src: &Source) -> Res<Made> {
         return Err(E::Format("key log: the game has more gossip stones than the stone question knows"));
     }
     let mut made: Made = Made::default();
-    for (t, at) in told(said) {
+    for (s, at) in told(said) {
         let n: usize = made.cards.len() + 1;
         let seen: String = format!("{SEEN}{n:02}");
-        let active: String = format!("{ACTIVE}{n:02}_Exp");
         let mut c: Card = blank(format!("{OURS}Hint_{n:02}"));
-        let Some(got) = watch(&mut c, t, src)? else { continue };
-        c.any.push(AnyOf { unset: vec![got], ..AnyOf::all(&active, &[&seen]) });
-        c.unlock = Some(active);
         let place: Option<&str> = match at.as_slice() {
             [one] => Some(area(&said[*one].0)?),
             _ => None,
         };
-        c.title = title(place);
-        c.body = body(place, &Said::Item(t.clone()).text());
-        c.heading = heading(t);
+        let got: Option<String> = match s {
+            Said::Item(t) => {
+                let got: Option<String> = watch(&mut c, t.locations.iter().map(|l| (l, &t.raw)), src)?;
+                if got.is_none() {
+                    continue;
+                }
+                (c.title, c.heading) = (title(place), heading(t));
+                got
+            }
+            Said::Hero(a) => {
+                (c.title, c.heading) = (title(Some(a)), HERO.to_string());
+                watch_hero(&mut c, a, src)?
+            }
+            Said::Fool(a) => {
+                (c.title, c.heading) = (title(Some(a)), FOOL.to_string());
+                None
+            }
+            Said::Joke(_) => continue,
+        };
+        match got {
+            Some(got) => show_until(&mut c, format!("{ACTIVE}{n:02}_Exp"), &seen, got),
+            None => c.unlock = Some(seen.clone()),
+        }
+        c.body = body(place, &s.text());
         for i in at {
             made.stones.insert(u32::try_from(i).map_err(|_| E::Format("key log: too many gossip stones"))?, seen.clone());
         }
@@ -303,19 +390,53 @@ fn add_quest_actor(f: &mut Flow) -> Res<()> {
     if f.actors.iter().any(|a| a.name == CHALLENGE && a.sub.is_empty()) {
         return Ok(());
     }
-    let data: Actor = f.actors.iter().find(|a| a.name == GAME_DATA && a.sub.is_empty()).cloned().ok_or(E::Format("key log: the gossip stone flow has no game data actor"))?;
+    let data: Actor = f.actors.iter().find(|a| a.name == GAME_DATA && a.sub.is_empty()).cloned().ok_or_else(|| E::Msg(format!("key log: the flow {} has no game data actor", f.name)))?;
     f.actors.push(Actor { name: CHALLENGE.to_string(), actions: Vec::new(), queries: Vec::new(), ..data });
     Ok(())
 }
 
-fn add_update(f: &mut Flow, cards: &[Card]) -> Res<()> {
+fn add_update(f: &mut Flow, name: &str, cards: &[&Card]) -> Res<()> {
     add_quest_actor(f)?;
     let pad: u16 = f.entries.first().map(|e| e.pad).unwrap_or(0);
     let mut main: u16 = NONE;
-    for c in cards.iter().filter(|c| is_hint(c)).rev() {
+    for c in cards.iter().rev() {
         main = progress(f, c, false, main)?;
     }
-    f.entries.push(Entry { name: UPDATE.to_string(), subs: Vec::new(), vars: Vec::new(), main, pad });
+    f.entries.push(Entry { name: name.to_string(), subs: Vec::new(), vars: Vec::new(), main, pad });
+    Ok(())
+}
+
+fn list_call(f: &mut Flow, call: u16) {
+    let calls: Vec<usize> = (0..f.entries.len()).filter(|&e| f.reach([f.entries[e].main]).contains(&call)).collect();
+    for e in calls {
+        f.entries[e].subs.push(call);
+    }
+}
+
+pub fn patch_owl(b: &mut Bf, cards: &[Card]) -> Res<()> {
+    let owls: Vec<&Card> = cards.iter().filter(|c| is_owl(c)).collect();
+    if owls.is_empty() {
+        return Ok(());
+    }
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == OWL).ok_or(E::Format("key log: the owl file has no flow"))?;
+    if f.entries.iter().any(|e| e.name == OWL_UPDATE) {
+        return Err(E::Format("key log: the owl already updates his hints"));
+    }
+    add_update(f, OWL_UPDATE, &owls)?;
+    let call: u16 = f.push_as(PREFIX, Kind::Sub { next: NONE, params: None, flow: String::new(), entry: OWL_UPDATE.to_string() })?;
+    let wait: u16 = settle(f, call)?;
+    for i in 0..owls.len() {
+        let set: u16 = mark(f, &format!("{OWL_SEEN}{i:02}"), wait)?;
+        let line: Option<&mut Kind> = f.events.iter_mut().find(|e| e.name == label(i)).map(|e| &mut e.kind);
+        let Some(Kind::Action { next, .. }) = line else {
+            return Err(E::Msg(format!("key log: the owl has no line {}", label(i))));
+        };
+        if *next != NONE {
+            return Err(E::Msg(format!("key log: the owl line {} does not end his talk", label(i))));
+        }
+        *next = set;
+    }
+    list_call(f, call);
     Ok(())
 }
 
@@ -338,7 +459,7 @@ pub fn patch(b: &mut Bf, cards: &[Card], stones: &BM<u32, String>) -> Res<()> {
     let Kind::Action { next: after, .. } = f.events[*at].kind else {
         return Err(E::Format("key log: the gossip stone hint talk is not an action"));
     };
-    add_update(f, cards)?;
+    add_update(f, UPDATE, &cards.iter().filter(|c| is_hint(c)).collect::<Vec<&Card>>())?;
     let call: u16 = f.push_as(PREFIX, Kind::Sub { next: after, params: None, flow: String::new(), entry: UPDATE.to_string() })?;
     let wait: u16 = settle(f, call)?;
     let mut sets: BM<&str, u16> = BM::new();
@@ -352,10 +473,7 @@ pub fn patch(b: &mut Bf, cards: &[Card], stones: &BM<u32, String>) -> Res<()> {
     if let Kind::Action { next, .. } = &mut f.events[*at].kind {
         *next = ask;
     }
-    let calls: Vec<usize> = (0..f.entries.len()).filter(|&e| f.reach([f.entries[e].main]).contains(&call)).collect();
-    for e in calls {
-        f.entries[e].subs.push(call);
-    }
+    list_call(f, call);
     Ok(())
 }
 
@@ -363,7 +481,7 @@ pub fn patch(b: &mut Bf, cards: &[Card], stones: &BM<u32, String>) -> Res<()> {
 pub mod tests {
     use super::super::card::{check_all, BODY_CHARS, BODY_ROWS, TITLE_CHARS};
     use super::*;
-    use crate::hints::{Hint, SKIP};
+    use crate::hints::SKIP;
 
     pub const CHESTS: [&str; 4] = ["KF Midos Top Left Chest", "KF Midos Top Right Chest", "KF Midos Bottom Left Chest", "KF Midos Bottom Right Chest"];
     const POT: &str = "LLR Talons House Pot 1";
@@ -377,7 +495,20 @@ pub mod tests {
         let detect: Detect = Detect::load().unwrap();
         let shared: BS<String> = detect.shared(d).unwrap();
         let of = |v: &[(&str, usize)]| -> BM<String, usize> { v.iter().map(|(k, n)| (k.to_string(), *n)).collect() };
-        Source { d, flags, detect, shared, copies: of(copies), start: of(start) }
+        Source { d, flags, detect, shared, copies: of(copies), start: of(start), heroes: BM::new() }
+    }
+
+    pub fn heroes(area: &str, spots: &[(&str, &str)]) -> BM<String, Spots> {
+        BM::from([(area.to_string(), spots.iter().map(|(l, i)| (l.to_string(), i.to_string())).collect())])
+    }
+
+    pub fn with<'a>(src: Source<'a>, heroes: BM<String, Spots>) -> Source<'a> {
+        Source { heroes, ..src }
+    }
+
+    pub fn links() -> Vec<Link> {
+        let link = |item: &str, flag: &str| -> Link { Link { item: item.to_string(), place: "Zora's Domain".to_string(), flag: flag.to_string(), text: crate::kaepora::told(item, "Zora's Domain") } };
+        vec![link("Boomerang", "IsGet.Item_Boomerang"), link("Megaton Hammer", "IsGet.Item_Hammer"), link("Progressive Hookshot", "IsGet.Item_Hookshot")]
     }
 
     pub fn hint(kind: HintKind, raw: &str, place: &str, locs: &[&str]) -> Said {
@@ -416,8 +547,6 @@ pub mod tests {
             ("GOSSIP_KOKIRI_FOREST_01", hint(Junk, "Rupees (5)", "Kokiri Forest", &[CHESTS[1]])),
             ("GOSSIP_LAKE_HYLIA_01", bow),
             ("GOSSIP_SACRED_FOREST_MEADOW_01", hint(Soul, "Queen Gohma Soul", "Kokiri Forest", &[CHESTS[2]])),
-            ("GOSSIP_ZORA_DOMAIN_01", Said::Hero("Kokiri Forest".to_string())),
-            ("GOSSIP_ZORA_RIVER_01", Said::Fool("Lake Hylia".to_string())),
             ("GOSSIP_ZORA_RIVER_02", hint(Important, "Megaton Hammer", "Lake Hylia", &[])),
         ]);
         let m: Made = cards(&said, &src).unwrap();
@@ -434,6 +563,108 @@ pub mod tests {
         assert_eq!((two.id.as_str(), two.title.as_str()), ("OOTRR_Hint_02", "Hint: Sacred Meadow"));
         assert!(two.body.starts_with("A Gossip Stone in the Sacred Forest Meadow whispered:\n\"They say that "), "{}", two.body);
         assert_eq!((wants(one), wants(two)), (vec![chest_flag(&d, CHESTS[0])], vec![chest_flag(&d, CHESTS[2])]));
+    }
+
+    #[test]
+    fn feat_a_way_of_the_hero_area_is_one_card_until_every_pivotal_spot_is_done() {
+        let (d, l): (Data, FlagList) = (Data::load().unwrap(), list());
+        let hero = || -> Said { Said::Hero("the Lost Woods".to_string()) };
+        let said: Vec<(String, Said)> = on(vec![
+            ("GOSSIP_GORON_CITY_01", hero()),
+            ("GOSSIP_LAKE_HYLIA_01", hero()),
+            ("GOSSIP_ZORA_RIVER_01", hint(HintKind::Important, "Bow", "Kokiri Forest", &CHESTS[3..])),
+        ]);
+        let made = |spots: &[(&str, &str)]| -> Made {
+            let m: Made = cards(&said, &with(source(&d, &l, &[("Bottle", 3)], &[]), heroes("the Lost Woods", spots))).unwrap();
+            check_all(&m.cards).unwrap();
+            m
+        };
+        let m: Made = made(&[(CHESTS[0], "Bow"), (CHESTS[1], "Bottle"), (POT, "Megaton Hammer")]);
+        let seen = |n: u32| -> String { format!("OOTRR_HintSeen_{n:02}") };
+        assert_eq!(m.stones, BM::from([(0, seen(2)), (1, seen(2)), (2, seen(1))]), "an item hint keeps its number");
+        let [_, c] = m.cards.as_slice() else { panic!("{} cards", m.cards.len()) };
+        assert_eq!((c.title.as_str(), c.heading.as_str(), c.unlock.as_deref()), ("Hint: Lost Woods", "Way of the Hero", Some("OOTRR_HintActive_02_Exp")));
+        assert_eq!(c.body, "A Gossip Stone whispered:\n\"They say that the Lost Woods is on the way of the\nhero.\"");
+        assert_eq!(wants(c), ["IsGet.Item_Hammer".to_string(), chest_flag(&d, CHESTS[0]), chest_flag(&d, CHESTS[1])]);
+        for spots in [&[][..], &[(CHESTS[0], "Bow"), (POT, "Bottle")]] {
+            let c: Card = made(spots).cards.remove(1);
+            assert_eq!(c.unlock, Some(seen(2)), "a spot nothing shows keeps the card up");
+            assert!(c.any.is_empty() && c.least.is_empty() && is_hint(&c));
+        }
+        assert_eq!(flags(&made(&[]).cards), [seen(1), seen(2)]);
+        let one: Made = cards(&on(vec![("GOSSIP_GORON_CITY_01", hero())]), &source(&d, &l, &[], &[])).unwrap();
+        assert!(one.cards[0].body.starts_with("A Gossip Stone in Goron City whispered:\n"), "{}", one.cards[0].body);
+        assert_eq!(one.cards[0].title, "Hint: Lost Woods");
+    }
+
+    #[test]
+    fn feat_a_foolish_area_is_one_card_that_stays_once_read() {
+        let (d, l): (Data, FlagList) = (Data::load().unwrap(), list());
+        let fool = || -> Said { Said::Fool("the Gerudo Training Ground".to_string()) };
+        let said: Vec<(String, Said)> = on(vec![("GOSSIP_GORON_CITY_01", fool()), ("GOSSIP_LAKE_HYLIA_01", fool()), ("GOSSIP_ZORA_RIVER_01", Said::Fool("Lake Hylia".to_string()))]);
+        let m: Made = cards(&said, &source(&d, &l, &[], &[])).unwrap();
+        check_all(&m.cards).unwrap();
+        let seen = |n: u32| -> String { format!("OOTRR_HintSeen_{n:02}") };
+        assert_eq!(m.stones, BM::from([(0, seen(1)), (1, seen(1)), (2, seen(2))]));
+        assert_eq!(flags(&m.cards), [seen(1), seen(2)]);
+        for (c, n) in m.cards.iter().zip(1..) {
+            assert_eq!((c.heading.as_str(), &c.unlock, &c.done), ("Foolish Area", &Some(seen(n)), &None));
+            assert!(c.any.is_empty() && is_hint(c));
+        }
+        assert_eq!(m.cards.iter().map(|c| c.title.as_str()).collect::<Vec<&str>>(), ["Hint: Training Ground", "Hint: Lake Hylia"]);
+        assert!(m.cards[0].body.starts_with("A Gossip Stone whispered:\n") && m.cards[1].body.starts_with("A Gossip Stone in Zora's River whispered:\n"));
+    }
+
+    #[test]
+    fn feat_every_hinted_area_has_its_own_short_title_and_its_text_fits() {
+        let areas: Vec<&str> = crate::hints::area::AREAS.iter().map(|(a, _)| *a).collect();
+        let titles: BS<String> = areas.iter().map(|a| title(Some(a))).collect();
+        assert_eq!(titles.len(), areas.len());
+        assert!(titles.iter().all(|t| t.chars().count() <= TITLE_CHARS), "{titles:?}");
+        for a in areas {
+            for s in [Said::Hero(a.to_string()), Said::Fool(a.to_string())] {
+                for place in AREAS.iter().map(|(_, p)| Some(*p)).chain([None]) {
+                    let b: String = body(place, &s.text());
+                    assert!(b.lines().count() <= BODY_ROWS && b.lines().all(|r| r.chars().count() <= BODY_CHARS), "{b}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn feat_each_owl_hint_is_a_card_from_his_word_until_its_item_is_held() {
+        let v: Vec<Card> = owl_cards(&links()).unwrap();
+        check_all(&v).unwrap();
+        assert_eq!(flags(&v), ["OOTRR_KaeporaSeen_00", "OOTRR_KaeporaSeen_01", "OOTRR_KaeporaSeen_02"]);
+        for (i, (c, l)) in v.iter().zip(links()).enumerate() {
+            let active: String = format!("OOTRR_KaeporaActive_{i:02}_Exp");
+            assert_eq!((c.id.clone(), c.title.as_str(), &c.unlock, &c.done), (format!("OOTRR_Kaepora_{i:02}"), "Hint: Kaepora", &Some(active.clone()), &None));
+            assert_eq!(c.any, [AnyOf { unset: vec![l.flag], ..AnyOf::all(&active, &[&format!("OOTRR_KaeporaSeen_{i:02}")]) }]);
+            assert!(c.kind == Ck::Single && c.quiet_done && is_owl(c) && !is_hint(c));
+        }
+        assert_eq!(v[0].heading, "Find the Boomerang in Zora's Domain");
+        assert_eq!(v[0].body.replace('\n', " "), "Kaepora Gaebora said: \"Hoo hoo! Heed my words, Link! Know this: the Boomerang awaits you in Zora's Domain. You will need it on your journey. Hoo hoo!\"");
+        assert!(owl_cards(&[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn feat_every_owl_text_fits_its_pane_without_markup() {
+        use crate::kaepora::{guarded, told_for, FLAGS, REWARDS};
+        let items: Vec<&str> = FLAGS.iter().map(|(i, _)| *i).chain(crate::enemy_souls::souls::all().chain(crate::boss_souls::all()).map(|b| b.item)).chain([crate::bombchu_bag::ITEM, crate::child_wallet::ITEM]).collect();
+        let areas: Vec<&str> = crate::hints::area::AREAS.iter().map(|(a, _)| *a).collect();
+        for item in items {
+            for place in &areas {
+                let texts: Vec<String> = areas.iter().map(|to| told_for(item, place, to)).chain(REWARDS.iter().map(|r| guarded(item, place, r.2))).chain([crate::kaepora::told(item, place)]).collect();
+                for text in texts {
+                    let b: String = owl_body(&text).unwrap();
+                    assert!(b.lines().count() <= BODY_ROWS && b.lines().all(|r| r.chars().count() <= BODY_CHARS), "{b}");
+                    assert!(!b.contains(['{', '}', '|']) && b.ends_with('"') && b.contains("Know this: "), "{b}");
+                    assert!(b.replace('\n', " ").contains(&format!("awaits you in {place}")), "{b}");
+                }
+                let c: Card = owl_cards(&[Link { item: item.to_string(), place: place.to_string(), flag: "IsGet.Item_Hammer".to_string(), text: crate::kaepora::told(item, place) }]).unwrap().remove(0);
+                assert!(c.heading.starts_with("Find ") && c.heading.chars().count() <= LINE_CHARS && !c.heading.contains("Link"), "{}", c.heading);
+            }
+        }
     }
 
     #[test]

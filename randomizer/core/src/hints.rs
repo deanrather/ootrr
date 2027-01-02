@@ -247,6 +247,10 @@ pub fn assign(d: &Data, seed: &SeedFile, labels: &[String]) -> Res<Vec<(String, 
     Ok(labels.iter().cloned().zip(prereq::assign(labels, &hints, &blocked)).collect())
 }
 
+pub fn hero_spots(d: &Data, seed: &SeedFile) -> std::collections::BTreeMap<String, mix::Spots> {
+    mix::hero_spots(d, &crate::frost::plain(seed))
+}
+
 pub fn apply(raw: &[u8], said: &[(String, Said)]) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let mut m: msbt::Msbt = text_of(&es)?;

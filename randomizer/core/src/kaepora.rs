@@ -357,7 +357,7 @@ pub fn chain(d: &Data, seed: &SeedFile) -> Vec<Link> {
     out
 }
 
-fn label(i: usize) -> String {
+pub(crate) fn label(i: usize) -> String {
     format!("{LABEL}{i:02}")
 }
 

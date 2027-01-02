@@ -141,7 +141,31 @@ pub fn leads(d: &Data, item: &str, place: &str) -> bool {
 struct Tally {
     shuffled: usize,
     valuable: bool,
-    hero: bool,
+    hero: Spots,
+}
+
+pub type Spots = Vec<(String, String)>;
+
+struct Won {
+    w: World,
+    place: Placement,
+    required: BS<LocId>,
+    hero: BS<LocId>,
+}
+
+fn won(d: &Data, seed: &SeedFile) -> Option<Won> {
+    let (w, place): (World, Placement) = crate::slice::starts::rebuild(d, seed).ok()?;
+    let sp: crate::spoiler::Spoiler = crate::spoiler::playthrough(&w, &place).ok()?;
+    let hero: BS<LocId> = crate::spoiler::pivotal(&w, &place, &sp.required).into_iter().collect();
+    Some(Won { required: sp.required.into_iter().collect(), w, place, hero })
+}
+
+pub fn hero_spots(d: &Data, seed: &SeedFile) -> BM<String, Spots> {
+    let seed: &SeedFile = &crate::key_rings::whole(seed);
+    let Some(x) = won(d, seed) else {
+        return BM::new();
+    };
+    tallies(d, seed, &x.w, &x.place, &x.required, &x.hero).into_iter().filter(|(_, t)| !t.hero.is_empty()).map(|(a, t)| (a, t.hero)).collect()
 }
 
 /// Way of the Hero and foolish areas, from the seed's own playthrough. A seed the logic cannot beat
@@ -152,15 +176,10 @@ struct Tally {
 /// item the seed cannot be beaten without is (`spoiler::pivotal`).
 pub fn areas(d: &Data, seed: &SeedFile) -> Areas {
     let seed: &SeedFile = &crate::key_rings::whole(seed);
-    let Ok((w, place)) = crate::slice::starts::rebuild(d, seed) else {
+    let Some(x) = won(d, seed) else {
         return Areas::default();
     };
-    let Ok(sp) = crate::spoiler::playthrough(&w, &place) else {
-        return Areas::default();
-    };
-    let hero: BS<LocId> = crate::spoiler::pivotal(&w, &place, &sp.required).into_iter().collect();
-    let required: BS<LocId> = sp.required.into_iter().collect();
-    sort_areas(d, seed, &w, &place, &required, &hero)
+    sort_areas(d, seed, &x.w, &x.place, &x.required, &x.hero)
 }
 
 /// What a dungeon's boss gives. Left with its boss it is no find: the area only counts for it when
@@ -171,6 +190,14 @@ const REWARD: &str = "DungeonReward";
 /// `required` are the locations of the playthrough, which keep an area from being foolish. `hero`
 /// are the ones among them that nothing else can stand in for, which put it on the way of the hero.
 pub fn sort_areas(d: &Data, seed: &SeedFile, w: &World, place: &Placement, required: &BS<LocId>, hero: &BS<LocId>) -> Areas {
+    let by: BM<String, Tally> = tallies(d, seed, w, place, required, hero);
+    Areas {
+        hero: by.iter().filter(|(_, t)| !t.hero.is_empty()).map(|(a, _)| a.clone()).collect(),
+        fool: by.iter().filter(|(_, t)| !t.valuable && t.shuffled >= FOOL_SPOTS).map(|(a, _)| a.clone()).collect(),
+    }
+}
+
+fn tallies(d: &Data, seed: &SeedFile, w: &World, place: &Placement, required: &BS<LocId>, hero: &BS<LocId>) -> BM<String, Tally> {
     let mut by: BM<String, Tally> = BM::new();
     let mut covered: BS<&str> = BS::new();
     // The seed's own world knows the locations a setting adds that are named after no place.
@@ -193,7 +220,9 @@ pub fn sort_areas(d: &Data, seed: &SeedFile, w: &World, place: &Placement, requi
         let need: bool = required.contains(&l);
         let left: bool = !shuffled && d.item(&item).is_some_and(|i| i.kind == REWARD);
         t.valuable |= need || (!left && valuable(d, &item, &area));
-        t.hero |= hero.contains(&l) && leads(d, &item, &area);
+        if hero.contains(&l) && leads(d, &item, &area) {
+            t.hero.push((name.to_string(), item));
+        }
     }
     // Placed locations the logic world does not know still hold what they hold.
     for (name, item) in &seed.placements {
@@ -206,10 +235,7 @@ pub fn sort_areas(d: &Data, seed: &SeedFile, w: &World, place: &Placement, requi
             t.valuable |= valuable(d, item, &area);
         }
     }
-    Areas {
-        hero: by.iter().filter(|(_, t)| t.hero).map(|(a, _)| a.clone()).collect(),
-        fool: by.iter().filter(|(_, t)| !t.valuable && t.shuffled >= FOOL_SPOTS).map(|(a, _)| a.clone()).collect(),
-    }
+    by
 }
 
 /// Where the junk items lie.
@@ -1107,6 +1133,15 @@ mod tests {
         let sp = crate::spoiler::playthrough(&w, &place).unwrap();
         let a: Areas = areas(&d, &seed);
         assert!(!a.hero.is_empty(), "a beatable seed has a way of the hero");
+        let spots: BM<String, Spots> = hero_spots(&d, &seed);
+        assert!(spots.keys().eq(a.hero.iter()), "{spots:?}");
+        let need: BS<&str> = crate::spoiler::pivotal(&w, &place, &sp.required).into_iter().map(|l| w.locs[l].name.as_str()).collect();
+        for (h, v) in &spots {
+            let want: BS<&str> = need.iter().copied().filter(|l| area_of(&d, l).as_deref() == Some(h.as_str()) && seed.placements.get(*l).is_none_or(|i| leads(&d, i, h))).collect();
+            let got: BS<&str> = v.iter().map(|(l, _)| l.as_str()).collect();
+            assert!(!got.is_empty() && got.is_subset(&want), "{h}: {got:?} of {want:?}");
+            assert!(want.difference(&got).all(|l| !seed.placements.contains_key(*l)), "{h}: {got:?} of {want:?}");
+        }
         for h in &a.hero {
             assert!(sp.required.iter().any(|l| area_of(&d, &w.locs[*l].name).as_deref() == Some(h.as_str())), "{h}");
             assert!(cannot_skip(&d, &w, &place, h), "{h} holds nothing the seed cannot be beaten without");
