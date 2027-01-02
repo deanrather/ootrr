@@ -558,7 +558,7 @@ pub fn build() -> Schema {
             .opt("remove", "Removed", "Maps and Compasses are removed and their effects are always on.")
             .opt("startwith", "Start with them", "You begin with every Map and Compass.")
             .opt("vanilla", "Vanilla spot", "They stay in their original locations.")
-            .opt("dungeon", "Own dungeon", "They appear in their own dungeon.")
+            .opt("dungeon", "Own area", "They appear in their own dungeon. A region's Map and Compass appear in that region or a dungeon found there.")
             .opt("regional", "Same region", "They appear in their dungeon or a nearby area.")
             .opt("overworld", "Overworld only", "They appear outside of dungeons.")
             .opt("any_dungeon", "Any dungeon", "They appear in any dungeon.")

@@ -362,11 +362,6 @@ pub fn run_with(romfs: &P, base: Option<&P>, load: &P, mod_name: &str, host: Hos
 /// bought (crate::triforce::patch_shop).
 #[allow(clippy::too_many_arguments)]
 pub fn run_hunt(romfs: &P, base: Option<&P>, load: &P, mod_name: &str, host: Host, jobs: &[Job], credits: &[hook::Credit], hunt: Option<crate::triforce::Hunt>) -> Res<Done> {
-    run_hunt_with(romfs, base, load, mod_name, host, jobs, credits, hunt, false)
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn run_hunt_with(romfs: &P, base: Option<&P>, load: &P, mod_name: &str, host: Host, jobs: &[Job], credits: &[hook::Credit], hunt: Option<crate::triforce::Hunt>, progressive: bool) -> Res<Done> {
     if jobs.is_empty() {
         return Err(E::Format("no shelf slot to write"));
     }
@@ -396,7 +391,7 @@ pub fn run_hunt_with(romfs: &P, base: Option<&P>, load: &P, mod_name: &str, host
         _ => None,
     };
     files.push(c.file(hook::FLOW, |r: &[u8]| {
-        let out: Vec<u8> = crate::dungeon_packs::shop_file_with(&hook::edit_with(r, &sold, &shared, credits, &bottles, true)?, &keys, progressive)?;
+        let out: Vec<u8> = crate::dungeon_packs::shop_file(&hook::edit_with(r, &sold, &shared, credits, &bottles, true)?, &keys)?;
         match &pieces {
             Some((h, end)) => crate::triforce::shop_file(&out, *h, end),
             None => Ok(out),

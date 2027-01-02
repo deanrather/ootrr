@@ -384,6 +384,12 @@
 {"name":"Compass (Water)","kind":"Compass","adv":false,"mode":"none","why":"a mod item: a regional Compass for the Zora and Lake Hylia areas"},
 {"name":"Compass (Kakariko)","kind":"Compass","adv":false,"mode":"none","why":"a mod item: a regional Compass for Kakariko Village and the Graveyard"},
 {"name":"Compass (Gerudo)","kind":"Compass","adv":false,"mode":"none","why":"a mod item: a regional Compass for the Gerudo and desert areas"},
-{"name":"Compass (Central Hyrule)","kind":"Compass","adv":false,"mode":"none","why":"a mod item: a regional Compass for Hyrule Field, Lon Lon Ranch, the Market and Hyrule Castle"}
+{"name":"Compass (Central Hyrule)","kind":"Compass","adv":false,"mode":"none","why":"a mod item: a regional Compass for Hyrule Field, Lon Lon Ranch, the Market and Hyrule Castle"},
+{"name":"Map (Forest)","kind":"Map","adv":false,"mode":"none","why":"a mod item: a regional Map for the forest areas"},
+{"name":"Map (Death Mountain)","kind":"Map","adv":false,"mode":"none","why":"a mod item: a regional Map for the Death Mountain areas"},
+{"name":"Map (Water)","kind":"Map","adv":false,"mode":"none","why":"a mod item: a regional Map for the Zora and Lake Hylia areas"},
+{"name":"Map (Kakariko)","kind":"Map","adv":false,"mode":"none","why":"a mod item: a regional Map for Kakariko Village and the Graveyard"},
+{"name":"Map (Gerudo)","kind":"Map","adv":false,"mode":"none","why":"a mod item: a regional Map for the Gerudo and desert areas"},
+{"name":"Map (Central Hyrule)","kind":"Map","adv":false,"mode":"none","why":"a mod item: a regional Map for Hyrule Field, Lon Lon Ranch, the Market and Hyrule Castle"}
 ]
 }

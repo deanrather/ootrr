@@ -50,10 +50,9 @@ pub fn jobs(d: &Data, seed: &SeedFile) -> Res<Vec<Job>> {
             (Some(_), Some(t)) => (t.clone(), None),
             (Some(f), None) => (crate::progressive::tiers(f)?.first().map(|t| t.to_string()).ok_or_else(|| E::Msg(format!("{f} has no tier")))?, Some(f)),
             (None, _) => (
-                if crate::progressive_compasses::is_region(item) {
-                    crate::compass_gold::ACTOR.to_string()
-                } else {
-                    i.actor.clone().ok_or_else(|| E::Msg(format!("{item} has no remake item actor and cannot be placed")))?
+                match crate::progressive_compasses::area_of_item(item) {
+                    Some(a) => a.actor().to_string(),
+                    None => i.actor.clone().ok_or_else(|| E::Msg(format!("{item} has no remake item actor and cannot be placed")))?,
                 },
                 None,
             ),

@@ -49,7 +49,7 @@ pub fn of(p: Pack) -> Option<&'static Paint> {
     match p.kind {
         Kind::Small => Some(x),
         Kind::Boss => x.gem.is_some().then_some(x),
-        Kind::Map | Kind::Compass | Kind::AreaCompass | Kind::Soul | Kind::Tcg | Kind::Silver => None,
+        Kind::Map | Kind::Compass | Kind::AreaItem | Kind::Soul | Kind::Tcg | Kind::Silver => None,
     }
 }
 
@@ -110,7 +110,7 @@ impl Colors {
         match kind {
             Kind::Small => self.small || self.rings != 0,
             Kind::Boss => self.boss,
-            Kind::Map | Kind::Compass | Kind::AreaCompass | Kind::Soul | Kind::Tcg | Kind::Silver => false,
+            Kind::Map | Kind::Compass | Kind::AreaItem | Kind::Soul | Kind::Tcg | Kind::Silver => false,
         }
     }
 
@@ -118,7 +118,7 @@ impl Colors {
         match kind {
             Kind::Small => self.small,
             Kind::Boss => self.boss,
-            Kind::Map | Kind::Compass | Kind::AreaCompass | Kind::Soul | Kind::Tcg | Kind::Silver => false,
+            Kind::Map | Kind::Compass | Kind::AreaItem | Kind::Soul | Kind::Tcg | Kind::Silver => false,
         }
     }
 

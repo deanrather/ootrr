@@ -23,24 +23,24 @@ pub struct State<'a> {
     pub qol_hits: [usize; 2],
     pub triforce: BS<u64>,
     pub triforce_hit: BS<u64>,
-    pub area_compasses: BM<u64, &'static str>,
-    pub area_compasses_used: BS<&'static str>,
-    pub area_compasses_hit: BS<u64>,
+    pub area_items: BM<u64, &'static str>,
+    pub area_items_used: BS<&'static str>,
+    pub area_items_hit: BS<u64>,
 }
 
 impl<'a> State<'a> {
     pub fn new(silver: &'a BM<u64, &'static str>, grants: &'a Grants, skulls: &'a [Drop]) -> State<'a> {
-        State { silver, silver_used: BS::new(), silver_hit: BS::new(), souls: BM::new(), souls_used: BS::new(), souls_hit: BS::new(), grants, marks: Marks::default(), skulls, skull_hit: BS::new(), day: false, day_woke: 0, qol: crate::qol::Opts::default(), qol_hits: [0; 2], triforce: BS::new(), triforce_hit: BS::new(), area_compasses: BM::new(), area_compasses_used: BS::new(), area_compasses_hit: BS::new() }
+        State { silver, silver_used: BS::new(), silver_hit: BS::new(), souls: BM::new(), souls_used: BS::new(), souls_hit: BS::new(), grants, marks: Marks::default(), skulls, skull_hit: BS::new(), day: false, day_woke: 0, qol: crate::qol::Opts::default(), qol_hits: [0; 2], triforce: BS::new(), triforce_hit: BS::new(), area_items: BM::new(), area_items_used: BS::new(), area_items_hit: BS::new() }
     }
 }
 
 pub type Pass = fn(&str, &[u8], Option<Edited>, &mut State) -> Res<Option<Edited>>;
 
-pub const PASSES: [(&str, Pass); 8] = [("silver rupees", silver), ("boss souls", souls), ("area compasses", area_compasses), ("dungeon item grants", grants), ("skulltula drops", skulls), ("skulltulas by day", day), ("qol map edits", qol_maps), ("triforce pieces", triforce)];
+pub const PASSES: [(&str, Pass); 8] = [("silver rupees", silver), ("boss souls", souls), ("area maps and compasses", area_items), ("dungeon item grants", grants), ("skulltula drops", skulls), ("skulltulas by day", day), ("qol map edits", qol_maps), ("triforce pieces", triforce)];
 
 pub type Check = fn(&State) -> Res<()>;
 
-pub const CHECKS: [(&str, Check); 8] = [("every boss soul chest was routed", souls_found), ("every area compass chest was routed", area_compasses_found), ("every skulltula drop was placed", skulls_found), ("every dungeon item grant was marked", grants_marked), ("every silver rupee was placed", silver_found), ("night skulltulas were found", day_woke), ("every qol map edit was made", qol_found), ("every triforce piece chest was marked", triforce_marked)];
+pub const CHECKS: [(&str, Check); 8] = [("every boss soul chest was routed", souls_found), ("every area map and compass chest was routed", area_items_found), ("every skulltula drop was placed", skulls_found), ("every dungeon item grant was marked", grants_marked), ("every silver rupee was placed", silver_found), ("night skulltulas were found", day_woke), ("every qol map edit was made", qol_found), ("every triforce piece chest was marked", triforce_marked)];
 
 pub fn run(file: &str, raw: &[u8], e: Option<Edited>, st: &mut State) -> Res<Option<Edited>> {
     let mut e: Option<Edited> = e;
@@ -80,12 +80,12 @@ fn souls_found(st: &State) -> Res<()> {
     crate::boss_souls::chest::all_found(&st.souls, &st.souls_hit)
 }
 
-fn area_compasses(file: &str, raw: &[u8], e: Option<Edited>, st: &mut State) -> Res<Option<Edited>> {
-    crate::compass_gold::apply(file, raw, e, &st.area_compasses, &mut st.area_compasses_used, &mut st.area_compasses_hit)
+fn area_items(file: &str, raw: &[u8], e: Option<Edited>, st: &mut State) -> Res<Option<Edited>> {
+    crate::compass_gold::apply(file, raw, e, &st.area_items, &mut st.area_items_used, &mut st.area_items_hit)
 }
 
-fn area_compasses_found(st: &State) -> Res<()> {
-    crate::compass_gold::all_found(&st.area_compasses, &st.area_compasses_hit)
+fn area_items_found(st: &State) -> Res<()> {
+    crate::compass_gold::all_found(&st.area_items, &st.area_items_hit)
 }
 
 fn grants(file: &str, raw: &[u8], e: Option<Edited>, st: &mut State) -> Res<Option<Edited>> {

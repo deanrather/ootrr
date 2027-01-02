@@ -2,7 +2,7 @@ use crate::bfevfl::idx16;
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::bfevfl::flow::NONE;
-use crate::bfevfl::{Bf, Case, Cont, Entry, Flow, Kind as Ev, Val};
+use crate::bfevfl::{Bf, Cont, Entry, Flow, Kind as Ev, Val};
 use crate::byml::{Byml, Node};
 use crate::dungeon_credit::{action_slot, dungeon, flag, key_dungeon, push, set_bool, skip_native_of, sound, talk, DROP, DUNGEONS, HOLDER, SET, TALK, TALKER};
 use crate::dungeon_text::{compose, is_english, name, place_label, FILE, FILE_ID, NAMES, PLACES};
@@ -130,7 +130,6 @@ pub struct Grants {
     /// Chests whose dungeon item is credited after their story event instead
     /// (crate::dungeon_credit::gets::stage_credit_chests): the sweep leaves them alone.
     pub wrapped: std::collections::BTreeSet<u64>,
-    pub progressive: bool,
 }
 
 impl Grants {
@@ -179,8 +178,7 @@ pub fn mark(y: &mut Byml, file: &str, g: &Grants, m: &mut Marks) -> Res<usize> {
         let got: Option<(Kind, &'static str)> = h.and_then(|h| g.credits.get(&h)).copied();
         let (k, d): (Kind, &'static str) = match got {
             Some((k, d)) => {
-                let gold: bool = g.progressive && k == Kind::Compass && drop == crate::compass_gold::ACTOR;
-                if drop != k.actor() && !gold {
+                if drop != k.actor() {
                     return Err(E::Msg(format!("chest {} in {file} holds {drop} where {} was expected", h.unwrap_or(0), k.actor())));
                 }
                 if let Some(x) = h {
@@ -228,10 +226,6 @@ fn give(next: u16, actor: &str) -> Ev {
 }
 
 pub fn credit(f: &mut Flow, k: Kind, d: &str) -> Res<()> {
-    credit_with(f, k, d, false)
-}
-
-pub fn credit_with(f: &mut Flow, k: Kind, d: &str, progressive: bool) -> Res<()> {
     let d: &str = dungeon(d)?;
     let name: String = entry_name(k, d);
     if f.entries.iter().any(|e| e.name == name) {
@@ -245,22 +239,6 @@ pub fn credit_with(f: &mut Flow, k: Kind, d: &str, progressive: bool) -> Res<()>
         .ok_or(E::Format("dungeon grant: the chest flow has no Success_ entry"))?;
     let (a, set): (u16, u16) = action_slot(f, HOLDER, SET)?;
     let (t, say): (u16, u16) = action_slot(f, TALKER, TALK)?;
-    if progressive && k == Kind::Compass {
-        let (qa, q): (u16, u16) = crate::progressive::ensure(f, HOLDER, "EventQueryIsGameDataBool")?;
-        let at: u16 = idx16(f.events.len())?;
-        let t1: u16 = at + 1;
-        let t2: u16 = at + 4;
-        let ask: Cont = Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), Val::Str(flag(d, k.member())))] };
-        push(f, Ev::Switch { actor: qa, query: q, cases: vec![Case { val: 0, ev: t2 }, Case { val: 1, ev: t1 }], params: Some(ask) })?;
-        push(f, Ev::Action { next: t1 + 1, actor: a, act: set, params: Some(set_bool(flag(d, k.member()))) })?;
-        push(f, give(t1 + 2, k.actor()))?;
-        push(f, Ev::Action { next: NONE, actor: t, act: say, params: Some(talk(message_id(k, d))) })?;
-        push(f, Ev::Action { next: t2 + 1, actor: a, act: set, params: Some(set_bool(crate::progressive_compasses::tier2_flag(d))) })?;
-        push(f, give(t2 + 2, crate::compass_gold::ACTOR))?;
-        push(f, Ev::Action { next: NONE, actor: t, act: say, params: Some(talk(crate::compass_gold::gold_message_id(d))) })?;
-        f.entries.push(Entry { name, subs: vec![t1 + 1, t2 + 1], vars: Vec::new(), main: at, pad });
-        return Ok(());
-    }
     let at: u16 = idx16(f.events.len())?;
     push(f, Ev::Action { next: at + 1, actor: a, act: set, params: Some(set_bool(flag(d, k.member()))) })?;
     push(f, give(at + 2, k.actor()))?;
@@ -270,14 +248,10 @@ pub fn credit_with(f: &mut Flow, k: Kind, d: &str, progressive: bool) -> Res<()>
 }
 
 pub fn edit_flow(f: &mut Flow, skip: &[Kind], used: &BS<(Kind, &'static str)>) -> Res<usize> {
-    edit_flow_with(f, skip, used, false)
-}
-
-pub fn edit_flow_with(f: &mut Flow, skip: &[Kind], used: &BS<(Kind, &'static str)>, progressive: bool) -> Res<usize> {
     let natives: Vec<&str> = skip.iter().map(|k| k.native()).collect();
     let n: usize = if natives.is_empty() { 0 } else { skip_native_of(f, &natives)? };
     for (k, d) in used {
-        credit_with(f, *k, d, progressive)?;
+        credit(f, *k, d)?;
     }
     if let Some(m) = sound(f).first() {
         return Err(E::Msg(format!("dungeon grant: the chest flow is broken after the new entries, {m}")));
@@ -299,10 +273,10 @@ pub fn merge(rf: &mut Romfs, outs: &mut Vec<Out>, path: &str, f: impl FnOnce(&[u
     Ok(())
 }
 
-fn flow_file(raw: &[u8], skip: &[Kind], used: &BS<(Kind, &'static str)>, progressive: bool) -> Res<Vec<u8>> {
+fn flow_file(raw: &[u8], skip: &[Kind], used: &BS<(Kind, &'static str)>) -> Res<Vec<u8>> {
     let mut b: Bf = Bf::parse(raw)?;
     let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("dungeon grant: the flow file has no flow"))?;
-    edit_flow_with(f, skip, used, progressive)?;
+    edit_flow(f, skip, used)?;
     let out: Vec<u8> = b.write_checked()?;
     Ok(out)
 }
@@ -311,11 +285,11 @@ pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, g: &Grants, used: &BS<(Kind, &
     if !g.active() {
         return Ok(());
     }
-    merge(rf, outs, BIG_FLOW, |raw: &[u8]| flow_file(raw, &g.skip, used, g.progressive))?;
+    merge(rf, outs, BIG_FLOW, |raw: &[u8]| flow_file(raw, &g.skip, used))?;
     if used.is_empty() {
         return Ok(());
     }
-    merge(rf, outs, SMALL_FLOW, |raw: &[u8]| flow_file(raw, &[], used, g.progressive))?;
+    merge(rf, outs, SMALL_FLOW, |raw: &[u8]| flow_file(raw, &[], used))?;
     for table in [SETTING_TABLE, ANALYZED_TABLE] {
         let analyzed: bool = table == ANALYZED_TABLE;
         merge(rf, outs, table, |raw: &[u8]| {
@@ -487,7 +461,7 @@ mod tests {
             chest(3, "Obj_TBox_A_02", "Item_Dungeon_Map", Some("FireTemple_GetMap")),
             chest(4, "Obj_TBox_A_01", "TBox_Rupee_Blue", None),
         ]);
-        let g: Grants = Grants { skip: vec![Kind::Boss], sweep: vec![Kind::Boss], credits: BM::from([(1, (Kind::Boss, "ShadowTemple"))]), wrapped: Default::default(), progressive: false };
+        let g: Grants = Grants { skip: vec![Kind::Boss], sweep: vec![Kind::Boss], credits: BM::from([(1, (Kind::Boss, "ShadowTemple"))]), wrapped: Default::default() };
         let mut m: Marks = Marks::default();
         assert_eq!(mark(&mut y, "Banc/FireTemple/FireTemple_Static.bcett.byml.zs", &g, &mut m).unwrap(), 2);
         assert_eq!(event(&y, 0), "OOTRR_Boss_ShadowTemple_Small");
@@ -502,27 +476,5 @@ mod tests {
         assert!(mark(&mut z, "Banc/KokiriForest/KokiriForest_Static.bcett.byml.zs", &g, &mut Marks::default()).is_err());
         let mut w: Byml = scene(vec![chest(1, "Obj_TBox_A_01", "TBox_Rupee_Blue", None)]);
         assert!(mark(&mut w, "Banc/KokiriForest/KokiriForest_Static.bcett.byml.zs", &g, &mut Marks::default()).is_err());
-    }
-
-    #[test]
-    fn progressive_compass_credit_accepts_gold_compass_drop_only_when_progressive() {
-        let mut y: Byml = scene(vec![
-            chest(10, "Obj_TBox_A_01", "Item_Dungeon_Compass", None),
-            chest(11, "Obj_TBox_A_01", crate::compass_gold::ACTOR, None),
-        ]);
-        let g: Grants = Grants {
-            skip: vec![Kind::Compass],
-            sweep: vec![Kind::Compass],
-            credits: BM::from([(10, (Kind::Compass, "InsideTheDekuTree")), (11, (Kind::Compass, "InsideTheDekuTree"))]),
-            wrapped: Default::default(),
-            progressive: true,
-        };
-        let mut m: Marks = Marks::default();
-        assert_eq!(mark(&mut y, "Banc/KokiriForest/KokiriForest_Static.bcett.byml.zs", &g, &mut m).unwrap(), 2);
-        assert_eq!(event(&y, 0), "OOTRR_Compass_InsideTheDekuTree_Small");
-        assert_eq!(event(&y, 1), "OOTRR_Compass_InsideTheDekuTree_Small");
-        let mut off_scene: Byml = scene(vec![chest(11, "Obj_TBox_A_01", crate::compass_gold::ACTOR, None)]);
-        let off: Grants = Grants { progressive: false, ..g };
-        assert!(mark(&mut off_scene, "Banc/KokiriForest/KokiriForest_Static.bcett.byml.zs", &off, &mut Marks::default()).is_err());
     }
 }

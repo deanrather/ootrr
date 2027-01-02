@@ -122,7 +122,7 @@ pub fn of_text(text: &str) -> Option<&'static str> {
     canon(text).or_else(|| by_prefix(&format!("{text} ")))
 }
 
-fn own(w: &World, r: RegionId) -> Option<&'static str> {
+pub fn own(w: &World, r: RegionId) -> Option<&'static str> {
     let g = &w.regions[r];
     g.dungeon.as_deref().and_then(canon).or_else(|| g.hint.as_deref().and_then(canon))
 }

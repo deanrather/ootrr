@@ -23,7 +23,7 @@ fn romfs() -> Option<Romfs> {
 
 pub(crate) fn full() -> Vec<(&'static str, V)> {
     let mut sets: Vec<(&str, V)> = widest();
-    sets.push((crate::progressive_compasses::SETTING, V::Bool(true)));
+    sets.push((crate::progressive_compasses::SETTING, V::s(crate::progressive_compasses::ENHANCED)));
     sets.push((crate::difficulty::RANDOMIZER, V::s("random")));
     sets.push((crate::enemy_souls::SETTING, V::Bool(true)));
     sets

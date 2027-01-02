@@ -12,7 +12,7 @@ use crate::error::{Error as E, Res};
 use crate::flair::gameover::{check_and_write, str_val};
 use crate::map_tracker::menu::{add_gate, add_visit_member, add_visit_struct, open_spot, EITHER_NODE, MEMBER_NODE, SCREEN, STOP_NODE, STRUCT_NODE, VISIT, WORLD_PART};
 use crate::map_tracker::{visits_of, PINS};
-use crate::progressive_compasses::{folder_group, tier2_flag, AREAS};
+use crate::progressive_compasses::{folder_group, of_group};
 use crate::slice::dungeon_items::MAP_DUNGEONS;
 
 pub const BOOL_NODE: &str = "SeqQueryGetNonStructGameDataBool";
@@ -350,10 +350,9 @@ pub fn dungeon_of(pin: &str) -> Res<Option<&'static str>> {
 
 pub fn compass_flag(pin: &str) -> Res<String> {
     if let Some(d) = dungeon_of(pin)? {
-        return Ok(tier2_flag(d));
+        return Ok(crate::dungeon_credit::flag(d, crate::dungeon_grant::Kind::Compass.member()));
     }
-    let group: Option<&str> = folder_group(folder(pin)?);
-    AREAS.iter().find(|a| Some(a.group) == group).map(|a| a.flag.to_string()).ok_or_else(|| E::Msg(format!("compass tracker: no Compass covers {pin}")))
+    folder_group(folder(pin)?).and_then(|g| of_group(g, false)).map(|a| a.flag.to_string()).ok_or_else(|| E::Msg(format!("compass tracker: no Compass covers {pin}")))
 }
 
 pub fn anim_path(pin: &str, anim: &str) -> String {
@@ -685,7 +684,9 @@ pub(super) mod tests {
     #[test]
     fn every_pin_has_one_compass_and_the_sixteen_compasses_cover_them_all() {
         let flags: BS<String> = PINS.iter().map(|(_, p)| compass_flag(p).unwrap()).collect();
-        assert_eq!(flags, crate::progressive_compasses::all_flags().into_iter().collect::<BS<String>>());
+        let regions = crate::progressive_compasses::AREAS.iter().filter(|a| !a.map).map(|a| a.flag.to_string());
+        assert_eq!(flags, MAP_DUNGEONS.iter().map(|d| format!("DungeonInfo.{d}.IsGetCompass")).chain(regions).collect::<BS<String>>());
+        assert_eq!(flags.len(), 16);
         let dungeons: BS<&str> = PINS.iter().filter_map(|(_, p)| dungeon_of(p).unwrap()).collect();
         assert_eq!(dungeons, MAP_DUNGEONS.into_iter().collect::<BS<&str>>());
         assert_eq!(compass_flag("Pa_LonLon_00").unwrap(), "Ootrr_AreaCompass_Castle");
@@ -799,7 +800,7 @@ pub(super) mod tests {
         agrees(&a, &logic, "small", 400);
         let shown = |st: &State| -> Vec<String> { frames(&a, st).into_iter().filter(|x| x.1 == 1.0).map(|x| x.0).collect() };
         let mut st: State = State { scene: "BottomOfTheWell".to_string(), ..State::default() };
-        st.save.on.insert("Ootrr_Compass2_BottomOfTheWell".to_string());
+        st.save.on.insert("DungeonInfo.BottomOfTheWell.IsGetCompass".to_string());
         assert!(shown(&st).is_empty(), "a badge shows before the area is visited");
         st.seen.insert("BottomOfTheWell".to_string());
         assert_eq!(shown(&st), ["IsSurfacing", "Pa_WorldMap_00/Pa_Well_00/IsSurfacing"]);

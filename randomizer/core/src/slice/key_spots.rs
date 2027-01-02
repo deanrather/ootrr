@@ -106,7 +106,8 @@ pub fn own_identity(name: &str) -> bool {
 
 pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
     let i: &Item = d.item(item)?;
-    let area: Option<&'static str> = crate::progressive_compasses::area_of_item(item).map(|a| a.tag);
+    let region: Option<&'static crate::progressive_compasses::AreaItem> = crate::progressive_compasses::area_of_item(item);
+    let area: Option<&'static str> = region.map(|a| a.tag);
     let boss: Option<&'static crate::boss_souls::Boss> = crate::boss_souls::of_item(item);
     let soul: Option<&'static str> = boss.map(|b| b.tag);
     let silver: Option<&'static str> = crate::slice::silver::room_of_item(item).map(|r| r.tag);
@@ -115,7 +116,7 @@ pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
         None => i.dungeon.as_deref().and_then(crate::dungeon_grant::struct_of)?,
     };
     let tag: &str = if area.is_some() {
-        crate::dungeon_packs::Kind::AreaCompass.tag()
+        crate::dungeon_packs::Kind::AreaItem.tag()
     } else {
         match i.kind.as_str() {
             "SmallKey" | "HideoutSmallKey" | crate::key_rings::KIND => "SmallKey",
@@ -133,7 +134,7 @@ pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
     };
     let name: String = if boss.is_some_and(crate::boss_souls::Boss::is_bar) { crate::enemy_health_bars::item::PICKUP.to_string() } else { format!("{DUNGEON_PREFIX}{tag}_{dungeon}") };
     let mut args: Vec<String> = vec!["--name".to_string(), name.clone(), "--heap".to_string(), "199928".to_string(), "--press".to_string()];
-    if let Some(m) = area.map(|_| crate::compass_gold::ACTOR).or(boss.map(crate::boss_souls::Boss::look)).or(silver.map(|_| crate::slice::silver::TOKEN)) {
+    if let Some(m) = region.filter(|a| a.map).map(|a| a.actor()).or(boss.map(crate::boss_souls::Boss::look)).or(silver.map(|_| crate::slice::silver::TOKEN)) {
         args.extend(["--model-from".to_string(), m.to_string()]);
     }
     Some(Pick { content: actor, pack: name, args })

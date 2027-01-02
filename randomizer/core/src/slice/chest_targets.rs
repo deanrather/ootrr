@@ -139,11 +139,6 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
         if pl.souls.on() || pl.enemy_souls || pl.gold_souls || pl.qol.enemy_health_bars.shuffled() || pl.compasses {
             crate::boss_souls::pool::fit_actors(d, item, locs.len(), &mut acts);
         }
-        if pl.compasses && d.item(item).is_some_and(|i| i.kind == crate::progressive_compasses::KIND && i.dungeon.is_some()) {
-            while acts.len() < locs.len() {
-                acts.push(crate::compass_gold::ACTOR.to_string());
-            }
-        }
         if hunt && item == crate::triforce::ITEM {
             while acts.len() < locs.len() {
                 acts.push(crate::triforce::CARRIER.to_string());
@@ -171,8 +166,8 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
         if let Some(r) = crate::slice::silver::room_of_item(item).filter(|_| crate::slice::silver::shown(d, loc)) {
             out.insert(loc.clone(), crate::slice::silver_box::name(r.tag));
         }
-        if crate::progressive_compasses::is_region(item) {
-            out.insert(loc.clone(), crate::compass_gold::ACTOR.to_string());
+        if let Some(a) = crate::progressive_compasses::area_of_item(item) {
+            out.insert(loc.clone(), a.actor().to_string());
         }
     }
     Ok(out)

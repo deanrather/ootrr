@@ -163,6 +163,7 @@ fn dungeon_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::dungeon_packs::stage_text(rf, more, &crate::dungeon_packs::placed(c.d, c.seed), c.door)?;
     crate::compass_gold::stage_flags(rf, more, c.p)?;
     crate::compass_gold::stage_text(rf, more, c.p.compasses)?;
+    crate::compass_gold::stage_owls(rf, more, c.p.compasses)?;
     if c.p.tcg_keys {
         crate::slice::tcg_keys::stage_key_text(rf, more)?;
     }

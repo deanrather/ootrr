@@ -93,12 +93,13 @@ pub fn chest_conflict(chests: Mode, keep: Keep, id: &str, label: &str, value: &s
     } else {
         "nothing of this kind can roam"
     };
+    let own: &str = if id == CHEST_ROWS[3].0 { "Own area" } else { "Own dungeon" };
     match (chests, keep) {
         (Mode::Off, k) if k.roams() => Some(format!(
-            "{id} is {value} while shuffle_chests is off, so no chest is shuffled and {tail}. Set Chests to Dungeons only or Everywhere, or set {label} to Own dungeon"
+            "{id} is {value} while shuffle_chests is off, so no chest is shuffled and {tail}. Set Chests to Dungeons only or Everywhere, or set {label} to {own}"
         )),
         (Mode::Overworld, k) if k.roams() => Some(format!(
-            "{id} is {value} while shuffle_chests is overworld, so the dungeon chests are not shuffled and {tail}. Set Chests to Dungeons only or Everywhere, or set {label} to Own dungeon"
+            "{id} is {value} while shuffle_chests is overworld, so the dungeon chests are not shuffled and {tail}. Set Chests to Dungeons only or Everywhere, or set {label} to {own}"
         )),
         (Mode::Dungeons, Keep::Overworld) => Some(format!(
             "{id} is {value} while shuffle_chests is dungeons, so no overworld chest is shuffled to hold it. Set Chests to Everywhere, or set {label} to Any dungeon"
@@ -169,9 +170,8 @@ pub fn group(folder: &str) -> Option<&'static str> {
 
 pub fn near(d: &Data, p: &Plan, i: &Item, name: &str) -> bool {
     let home: Option<&str> = i.dungeon.as_deref().and_then(struct_of).and_then(group);
-    if p.compasses && i.kind == crate::progressive_compasses::KIND {
-        let own: Option<&str> = crate::progressive_compasses::region_of(&i.name).or(home);
-        return own.is_some() && own == crate::progressive_compasses::area_group(d, name);
+    if p.compasses && crate::progressive_compasses::ours(&i.kind) {
+        return home.is_some() && home == crate::progressive_compasses::area_group(d, name);
     }
     let at: Option<&str> = d.cat.by_name(name).map(|c| c.folder.as_str()).and_then(group);
     home.is_some() && home == at
@@ -245,6 +245,7 @@ pub fn start_flags(p: &Plan) -> Vec<(String, bool)> {
             out.push((flag(d, Kind::Compass.member()), true));
         }
     }
+    out.extend(crate::progressive_compasses::start_flags(p));
     out
 }
 
@@ -267,8 +268,13 @@ pub fn notes(boss: Keep, ganon: Keep, map: Keep) -> Vec<String> {
 fn keeps(p: &Plan, k: Kind) -> Vec<Keep> {
     match k {
         Kind::Boss => vec![p.keys.boss, p.keys.ganon],
+        Kind::Map | Kind::Compass if p.compasses && p.keys.map == Keep::Vanilla => vec![Keep::Dungeon],
         Kind::Map | Kind::Compass => vec![p.keys.map],
     }
+}
+
+pub fn maps_credited(p: &Plan) -> bool {
+    keeps(p, Kind::Map).into_iter().any(credited)
 }
 
 pub fn grants(d: &Data, seed: &SeedFile, p: &Plan) -> Res<Grants> {
@@ -311,7 +317,7 @@ pub fn grants(d: &Data, seed: &SeedFile, p: &Plan) -> Res<Grants> {
             credits.insert(r.hash, (k, s));
         }
     }
-    Ok(Grants { skip, sweep, credits, wrapped, progressive: p.compasses })
+    Ok(Grants { skip, sweep, credits, wrapped })
 }
 
 pub fn apply(file: &str, raw: &[u8], prev: Option<Edited>, g: &Grants, m: &mut Marks) -> Res<Option<Edited>> {

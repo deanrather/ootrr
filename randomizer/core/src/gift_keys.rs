@@ -31,8 +31,7 @@ const ASK_BOOL: &str = "EventQueryIsGameDataBool";
 pub enum Item {
     Small,
     Other(Grant),
-    ProgCompass,
-    AreaCompass(&'static str),
+    AreaItem(&'static str),
     Soul(&'static str),
     Silver(&'static str),
 }
@@ -48,7 +47,7 @@ impl Item {
 
 pub fn credited(i: &crate::slice::data::Item) -> Option<(Item, &'static str)> {
     if let Some(a) = crate::progressive_compasses::area_of_item(&i.name) {
-        return Some((Item::AreaCompass(a.tag), a.tag));
+        return Some((Item::AreaItem(a.tag), a.tag));
     }
     if let Some(b) = crate::boss_souls::of_item(&i.name) {
         return Some((Item::Soul(b.tag), b.tag));
@@ -83,7 +82,6 @@ pub fn spot(d: &Data, name: &str) -> bool {
 
 /// The dungeon items the seed puts in gift scenes, one per grant event.
 pub fn gifts(d: &Data, seed: &SeedFile) -> Res<Vec<Gift>> {
-    let prog: bool = seed.settings().ok().and_then(|s| s.settings.flag(crate::progressive_compasses::SETTING).ok()).unwrap_or(false);
     let mut out: Vec<Gift> = Vec::new();
     for (loc, item) in &seed.placements {
         if !spot(d, loc) {
@@ -91,15 +89,15 @@ pub fn gifts(d: &Data, seed: &SeedFile) -> Res<Vec<Gift>> {
         }
         let Some(i) = d.item(item) else { continue };
         let Some(k) = crate::progressive_compasses::area_of_item(item)
-            .map(|a| Item::AreaCompass(a.tag))
+            .map(|a| Item::AreaItem(a.tag))
             .or_else(|| crate::boss_souls::of_item(item).map(|b| Item::Soul(b.tag)))
             .or_else(|| crate::slice::silver::room_of_item(item).map(|r| Item::Silver(r.tag)))
-            .or_else(|| Item::of(&i.kind).map(|x| if prog && x == Item::Other(Grant::Compass) { Item::ProgCompass } else { x }))
+            .or_else(|| Item::of(&i.kind))
         else {
             continue;
         };
         let dungeon: &'static str = match k {
-            Item::AreaCompass(t) | Item::Soul(t) | Item::Silver(t) => t,
+            Item::AreaItem(t) | Item::Soul(t) | Item::Silver(t) => t,
             _ => i.dungeon.as_deref().and_then(struct_of).ok_or_else(|| E::Msg(format!("{item} at {loc} belongs to no dungeon this build can credit")))?,
         };
         let l = d.flow.by_name(loc).ok_or_else(|| E::Msg(format!("{loc} is not a flow location")))?;
@@ -117,8 +115,7 @@ pub fn marked(gs: &[Gift]) -> BS<(Grant, &'static str)> {
     gs.iter()
         .filter_map(|g| match g.item {
             Item::Other(k) => Some((k, g.dungeon)),
-            Item::ProgCompass => Some((Grant::Compass, g.dungeon)),
-            Item::Small | Item::AreaCompass(_) | Item::Soul(_) | Item::Silver(_) => None,
+            Item::Small | Item::AreaItem(_) | Item::Soul(_) | Item::Silver(_) => None,
         })
         .collect()
 }
@@ -169,22 +166,12 @@ pub fn credit(f: &mut Flow, item: Item, d: &'static str, end: u16) -> Res<u16> {
             push(f, Kind::Action { next: at + 1, actor: a, act: set, params: Some(set_bool(flag(d, k.member()))) })?;
             push(f, Kind::Action { next: end, actor: t, act: say, params: Some(talk(crate::dungeon_grant::message_id(k, d))) })?;
         }
-        Item::ProgCompass => {
+        Item::AreaItem(tag) => {
             let (t, say): (u16, u16) = action_slot(f, TALKER, TALK)?;
-            let (qa, q): (u16, u16) = crate::progressive::ensure(f, HOLDER, ASK_BOOL)?;
-            let t1: u16 = at + 1;
-            let t2: u16 = at + 3;
-            let ask: Cont = Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), Val::Str(flag(d, "IsGetCompass")))] };
-            push(f, Kind::Switch { actor: qa, query: q, cases: vec![Case { val: 0, ev: t2 }, Case { val: 1, ev: t1 }], params: Some(ask) })?;
-            push(f, Kind::Action { next: t1 + 1, actor: a, act: set, params: Some(set_bool(flag(d, "IsGetCompass"))) })?;
-            push(f, Kind::Action { next: end, actor: t, act: say, params: Some(talk(crate::dungeon_grant::message_id(Grant::Compass, d))) })?;
-            push(f, Kind::Action { next: t2 + 1, actor: a, act: set, params: Some(set_bool(crate::progressive_compasses::tier2_flag(d))) })?;
-            push(f, Kind::Action { next: end, actor: t, act: say, params: Some(talk(crate::compass_gold::gold_message_id(d))) })?;
-        }
-        Item::AreaCompass(tag) => {
-            let (t, say): (u16, u16) = action_slot(f, TALKER, TALK)?;
-            let ac: &crate::progressive_compasses::AreaCompass = crate::progressive_compasses::area_of_tag(tag).ok_or_else(|| E::Msg(format!("gift keys: {tag} is not an area compass")))?;
-            push(f, Kind::Action { next: at + 1, actor: a, act: set, params: Some(set_bool(ac.flag.to_string())) })?;
+            let area: &crate::progressive_compasses::AreaItem = crate::progressive_compasses::area_of_tag(tag).ok_or_else(|| E::Msg(format!("gift keys: {tag} is not an area map or compass")))?;
+            for (n, name) in (at + 1..).zip(area.sets()) {
+                push(f, Kind::Action { next: n, actor: a, act: set, params: Some(set_bool(name)) })?;
+            }
             push(f, Kind::Action { next: end, actor: t, act: say, params: Some(talk(crate::compass_gold::area_message_id(tag))) })?;
         }
         Item::Soul(tag) => {

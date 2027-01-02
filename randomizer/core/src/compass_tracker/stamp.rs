@@ -626,7 +626,7 @@ mod tests {
         for (k, v) in wide() {
             s.set(k, v).unwrap();
         }
-        s.set(crate::progressive_compasses::SETTING, V::Bool(true)).unwrap();
+        s.set(crate::progressive_compasses::SETTING, V::s(crate::progressive_compasses::ENHANCED)).unwrap();
         let g: Gd = generate_data(&d, &s, "compass build", &Go::default()).unwrap();
         let seed: Sf = g.seed_file;
         let load: PB = empty("build");

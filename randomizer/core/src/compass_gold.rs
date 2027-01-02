@@ -1,90 +1,61 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
-use std::path::PathBuf as PB;
 
+use crate::ainb::Ainb;
 use crate::ap::saved;
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{idx16, Bf, Cont, Entry as FlowEntry, Flow, Kind as Ev, Val};
 use crate::byml::{Byml, Node};
 use crate::dungeon_credit::{action_slot, push, set_bool, sound, talk, DROP, HOLDER, SET, TALK, TALKER};
 use crate::dungeon_grant::{merge, OURS, ROOT_ENTRY};
-use crate::dungeon_text::{place_label, FILE, FILE_ID, PLACES};
+use crate::dungeon_text::{FILE, FILE_ID};
 use crate::error::{Error as E, Res};
 use crate::flags_build::LIST_PATH;
-use crate::flow_locations::dict_id;
 use crate::hints::languages;
-use crate::key_colors::actor::{renamed, PROJECT};
-use crate::key_colors::look::{mean, metal, model_file};
-use crate::modpack::Pack;
-use crate::msbt::{self, Msbt, Tok};
+use crate::msbt::{self, Msbt};
 use crate::npc_hints::layout;
-use crate::pickup_pack::actor::MODEL_REF;
-use crate::pickup_pack::closure::{actor_file, local, COMPONENTS};
-use crate::pickup_pack::pack_of;
-use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO, ROW_ID};
-use crate::pickup_pack::sizes::{file_size, pack_size};
 use crate::placement::hash_of;
 use crate::progressive::{add_rows, Size, ANALYZED_TABLE, BIG_FLOW, SETTING_TABLE, SMALL_FLOW};
-use crate::progressive_compasses::{all_flags, area_of_item, area_of_tag, AreaCompass, AREAS};
+use crate::progressive_compasses::{area_of_item, area_of_tag, AreaItem, AREAS};
 use crate::romfs::Romfs;
-use crate::rsizetable::{self, Rst};
 use crate::sarc::{self, Entry};
 use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
-use crate::slice::dungeon_items::MAP_DUNGEONS;
 use crate::slice::edit::Edited;
 use crate::slice::support::{Keep, Plan};
-use crate::song_models::{rename, tex_file};
-use crate::staging::{grow_out, Out};
-use crate::tex::repaint::repaint;
-use crate::triforce_look::POUCH_MSG;
-use crate::zs;
+use crate::staging::Out;
 
-pub const ACTOR: &str = "OOTRR_CompassGold";
-pub const SRC_ACTOR: &str = "Item_Dungeon_Compass";
-pub const SRC_TEX: &str = "Mt_Item_Dungeon_Compass_Alb";
-pub const NEW_TEX: &str = "Mt_Item_Ootrr_CompassGd_Alb";
-pub const ENTRY_PREFIX: &str = "Success_AreaCompass_";
-const GOLD: [u8; 3] = [245, 200, 58];
-const NAME: &str = "Gold Compass";
-const GET_MSG: &str = "You found a Gold Compass!";
-const CAPTION: &str = "The compass fades if the treasure is not yet obtainable.";
-const DUNGEON_TAIL: &str = "Check your Map to see whether treasure awaits you there now.";
-const AREA_TAIL: &str = "Check your Map to see whether treasure awaits you across those lands.";
+pub const ENTRY_PREFIX: &str = "Success_Area";
+const MAP_CAPTION: &str = "It clears the clouds over these lands and turns on their minimap.";
+const COMPASS_CAPTION: &str = "It shows on your Map where treasure remains in these lands.";
+const READ_FLAG: &str = "HoldGameDataGetBoolSimple";
+const FLAG_NAME: &str = "GameDataNameBool";
+pub const OWLS: [(&str, &str, &str); 2] = [
+    ("Logic/HyruleField_Child_Prefab_445a.logic.module.ainb", "IsVisitLocation.GerudoValley", "HavePlayedEvent.Dm_HrlField_0040"),
+    ("Logic/HyruleField_Child_Prefab_b9db.logic.module.ainb", "IsVisitLocation.LakeHylia", "HavePlayedEvent.Dm_HrlField_0050"),
+];
 
-fn found(place: &str, tail: &str) -> String {
-    format!("You found the Gold Compass for {place}! {tail}")
+pub fn caption(a: &AreaItem) -> String {
+    layout(if a.map { MAP_CAPTION } else { COMPASS_CAPTION }, "")
 }
 
-fn with_caption(line: &str) -> String {
-    layout(&format!("{line}|{CAPTION}"), "")
+fn found(a: &AreaItem) -> String {
+    format!("You found the {} for {}!", a.kind(), a.place)
 }
 
-pub fn caption() -> String {
-    layout(CAPTION, "")
+pub fn area_line(a: &AreaItem) -> String {
+    layout(&found(a), "")
 }
 
-pub fn area_line(a: &AreaCompass) -> String {
-    layout(&found(a.place, AREA_TAIL), "")
-}
-
-pub fn shape(shown: &str) -> &str {
-    if shown == ACTOR { SRC_ACTOR } else { shown }
+fn message(a: &AreaItem) -> String {
+    layout(&format!("{}|{}", found(a), if a.map { MAP_CAPTION } else { COMPASS_CAPTION }), "")
 }
 
 pub fn sources() -> Vec<String> {
-    vec![model_file(SRC_ACTOR, SRC_ACTOR), tex_file(SRC_TEX), pack_of(SRC_ACTOR)]
-}
-
-pub fn gold_label(dungeon: &str) -> String {
-    format!("{OURS}CompassGold_{dungeon}")
-}
-
-pub fn gold_message_id(dungeon: &str) -> String {
-    format!("{FILE_ID}:{}", gold_label(dungeon))
+    OWLS.iter().map(|(p, _, _)| p.to_string()).collect()
 }
 
 pub fn area_label(tag: &str) -> String {
-    format!("{OURS}AreaCompass_{tag}")
+    format!("{OURS}Area{tag}")
 }
 
 pub fn area_message_id(tag: &str) -> String {
@@ -100,139 +71,29 @@ pub fn area_event_name(tag: &str, size: Size) -> String {
         Size::Small => "Small",
         Size::Big => "Big",
     };
-    format!("{OURS}AreaCompass_{tag}_{s}")
+    format!("{OURS}Area{tag}_{s}")
 }
 
-fn info_path(name: &str) -> String {
-    format!("Component/ModelInfo/{name}.engine__component__ModelInfo.bgyml")
-}
-
-pub fn build_model(src: &[u8]) -> Res<Vec<u8>> {
-    let mut b: Vec<u8> = src.to_vec();
-    match rename(&mut b, SRC_TEX, NEW_TEX)? {
-        0 => Err(E::Msg(format!("progressive compasses: {SRC_ACTOR} model does not name {SRC_TEX}"))),
-        _ => Ok(b),
-    }
-}
-
-pub fn build_tex(src: &[u8]) -> Res<Vec<u8>> {
-    let m: f32 = mean(src)?;
-    let mut b: Vec<u8> = src.to_vec();
-    let _: crate::tex::repaint::Count = repaint(&mut b, &|px: [u8; 3]| metal(px, GOLD, m))?;
-    let _: usize = rename(&mut b, SRC_TEX, NEW_TEX)?;
-    Ok(b)
-}
-
-pub fn build_pack(rf: &mut Romfs) -> Res<Vec<Entry>> {
-    let src: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(SRC_ACTOR))?)?;
-    let mut es: Vec<Entry> = renamed(&src, SRC_ACTOR, ACTOR)?;
-    let mi_src: &Entry = sarc::get(&src, &info_path(SRC_ACTOR)).ok_or_else(|| E::Msg(format!("progressive compasses: {SRC_ACTOR} pack has no model info")))?;
-    let mut mi: Byml = Byml::parse(&mi_src.data)?;
-    mi.root.set(PROJECT, Node::Str(ACTOR.to_string()));
-    let mi_name: String = info_path(ACTOR);
-    let ap_name: String = actor_file(ACTOR);
-    let ap_raw: Vec<u8> = sarc::get(&es, &ap_name).ok_or_else(|| E::Msg(format!("progressive compasses: {ACTOR} pack has no actor param")))?.data.clone();
-    let mut ap: Byml = Byml::parse(&ap_raw)?;
-    let comps: &mut Node = ap.root.get_mut(COMPONENTS).ok_or(E::Format("progressive compasses: actor param has no Components"))?;
-    comps.set(MODEL_REF, Node::Str(local(&mi_name)));
-    sarc::set(&mut es, &ap_name, ap.write()?);
-    sarc::set(&mut es, &mi_name, mi.write()?);
-    Ok(es)
-}
-
-fn clone_row(y: &mut Byml, set_project: bool) -> Res<()> {
-    if rows::find(y, ACTOR).is_some() {
-        return Ok(());
-    }
-    let mut r: Node = rows::find(y, SRC_ACTOR).ok_or_else(|| E::Msg(format!("progressive compasses: table has no {SRC_ACTOR}")))?.clone();
-    r.set(ROW_ID, Node::Str(ACTOR.to_string()));
-    if set_project && r.get(PROJECT).is_some() {
-        r.set(PROJECT, Node::Str(ACTOR.to_string()));
-    }
-    let _: usize = rows::insert(y, r)?;
+pub fn patch_owl(a: &mut Ainb, visit: &str, played: &str) -> Res<()> {
+    let at: Vec<usize> = a.find_els(READ_FLAG).into_iter().filter(|&i| a.in_str(i, FLAG_NAME) == Some(visit)).collect();
+    let [i] = at[..] else {
+        return Err(E::Msg(format!("enhanced maps: {} nodes read {visit} where one was expected", at.len())));
+    };
+    let _: bool = a.force_str(i, FLAG_NAME, played)?;
     Ok(())
 }
 
-fn current(rf: &mut Romfs, root: &PB, p: &str) -> Res<(Vec<u8>, Option<u32>)> {
-    let f: PB = p.split('/').fold(root.clone(), |a, s| a.join(s));
-    let z: Vec<u8> = match std::fs::read(&f) {
-        Ok(b) => b,
-        Err(_) => rf.read(p)?,
-    };
-    let id: Option<u32> = dict_id(&z);
-    Ok((rf.zs.decompress(&z)?, id))
-}
-
-fn edited(rf: &mut Romfs, root: &PB, p: &str, f: impl FnOnce(&[u8]) -> Res<Vec<u8>>) -> Res<Out> {
-    let (raw, id): (Vec<u8>, Option<u32>) = current(rf, root, p)?;
-    let out: Vec<u8> = f(&raw)?;
-    Ok(Out { path: p.to_string(), old: raw.len(), new: out.len(), z: zs::compress_raw(&out, id)? })
-}
-
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, on: bool) -> Res<usize> {
+pub fn stage_owls(rf: &mut Romfs, more: &mut Vec<Out>, on: bool) -> Res<()> {
     if !on {
-        return Ok(0);
+        return Ok(());
     }
-    if rst.is_none() {
-        *rst = Some(rsizetable::load(rf)?);
-    }
-    let Some(t) = rst.as_mut() else {
-        return Ok(0);
-    };
-    let root: PB = pk.work.join("romfs");
-    let mut outs: Vec<Out> = Vec::new();
-    let mut sizes: Vec<(String, u32)> = Vec::new();
-    let src_mpath: String = model_file(SRC_ACTOR, SRC_ACTOR);
-    let new_mpath: String = model_file(ACTOR, SRC_ACTOR);
-    let mz: Vec<u8> = rf.read(&src_mpath)?;
-    let mraw: Vec<u8> = build_model(&rf.zs.decompress(&mz)?)?;
-    let msz: u32 = t.get(&src_mpath).ok_or_else(|| E::Msg(format!("progressive compasses: {src_mpath} has no size entry")))?;
-    sizes.push((new_mpath.clone(), msz.max(mraw.len() as u32)));
-    outs.push(Out { path: new_mpath, old: 0, new: mraw.len(), z: zs::compress_raw(&mraw, dict_id(&mz))? });
-    let src_tpath: String = tex_file(SRC_TEX);
-    let new_tpath: String = tex_file(NEW_TEX);
-    let tz: Vec<u8> = rf.read(&src_tpath)?;
-    let traw: Vec<u8> = build_tex(&rf.zs.decompress(&tz)?)?;
-    let tsz: u32 = t.get(&src_tpath).ok_or_else(|| E::Msg(format!("progressive compasses: {src_tpath} has no size entry")))?;
-    sizes.push((new_tpath.clone(), tsz.max(traw.len() as u32)));
-    outs.push(Out { path: new_tpath, old: 0, new: traw.len(), z: zs::compress_raw(&traw, dict_id(&tz))? });
-    let es: Vec<Entry> = build_pack(rf)?;
-    let src_pack_z: Vec<u8> = rf.read(&pack_of(SRC_ACTOR))?;
-    let src_pack_raw: Vec<u8> = rf.zs.decompress(&src_pack_z)?;
-    let near: Vec<(String, usize)> = sarc::parse(&src_pack_raw)?.iter().map(|e| (e.name.clone(), e.data.len())).collect();
-    let pack_raw: Vec<u8> = sarc::write(&es)?;
-    for e in es.iter().filter(|e| e.name.contains(ACTOR)) {
-        sizes.push((e.name.clone(), file_size(t, &near, &e.name, e.data.len())?));
-    }
-    let pp: String = pack_of(ACTOR);
-    sizes.push((pp.clone(), pack_size(pack_raw.len())?));
-    outs.push(Out { path: pp, old: 0, new: pack_raw.len(), z: zs::compress_raw(&pack_raw, dict_id(&src_pack_z))? });
-    outs.push(edited(rf, &root, ACTOR_INFO, |raw: &[u8]| {
-        let mut y: Byml = Byml::parse(raw)?;
-        clone_row(&mut y, true)?;
-        y.write()
-    })?);
-    outs.push(edited(rf, &root, GAME_ACTOR_INFO, |raw: &[u8]| {
-        let mut y: Byml = Byml::parse(raw)?;
-        clone_row(&mut y, false)?;
-        y.write()
-    })?);
-    outs.push(edited(rf, &root, POUCH_INFO, |raw: &[u8]| {
-        let mut y: Byml = Byml::parse(raw)?;
-        clone_row(&mut y, false)?;
-        y.write()
-    })?);
-    let n: usize = outs.len();
-    for o in outs {
-        pk.write_romfs(&o.path, &o.z)?;
-        if o.old > 0 {
-            let _: usize = grow_out(rf, t, &o)?;
+    for (path, visit, played) in OWLS {
+        if more.iter().any(|o| o.path == path) {
+            return Err(E::Msg(format!("enhanced maps: {path} was already edited")));
         }
+        more.push(crate::medal_gate::module(rf, path, |a| patch_owl(a, visit, played))?);
     }
-    for (p, s) in sizes {
-        t.set_size(&p, s)?;
-    }
-    Ok(n)
+    Ok(())
 }
 
 pub fn stage_flags(rf: &mut Romfs, more: &mut Vec<Out>, p: &Plan) -> Res<()> {
@@ -240,7 +101,7 @@ pub fn stage_flags(rf: &mut Romfs, more: &mut Vec<Out>, p: &Plan) -> Res<()> {
         return Ok(());
     }
     let default: bool = p.keys.map == Keep::Start;
-    let pairs: Vec<(String, bool)> = all_flags().into_iter().map(|s| (s, default)).collect();
+    let pairs: Vec<(String, bool)> = AREAS.iter().map(|a| (a.flag.to_string(), default)).collect();
     merge(rf, more, LIST_PATH, |raw: &[u8]| {
         let mut y: Byml = Byml::parse(raw)?;
         let _: usize = saved::add_bools_with(&mut y, &pairs)?;
@@ -249,28 +110,17 @@ pub fn stage_flags(rf: &mut Romfs, more: &mut Vec<Out>, p: &Plan) -> Res<()> {
 }
 
 fn msbt_of(es: &[Entry], n: &str) -> Res<Msbt> {
-    let e: &Entry = sarc::get(es, n).ok_or_else(|| E::Msg(format!("progressive compasses: language archive has no {n}")))?;
+    let e: &Entry = sarc::get(es, n).ok_or_else(|| E::Msg(format!("enhanced maps: language archive has no {n}")))?;
     msbt::parse(&e.data)
 }
 
 pub fn text_file(raw: &[u8]) -> Res<Vec<u8>> {
     let mut es: Vec<Entry> = sarc::parse(raw)?;
-    let places: Msbt = msbt_of(&es, PLACES)?;
     let mut get: Msbt = msbt_of(&es, FILE)?;
-    for d in MAP_DUNGEONS {
-        let place: Vec<Tok> = crate::dungeon_text::name(&places, place_label(d))?;
-        get.put_markup(&gold_label(d), &with_caption(&found(&msbt::to_markup(&place), DUNGEON_TAIL)))?;
-    }
     for a in &AREAS {
-        get.put_markup(&area_label(a.tag), &with_caption(&found(a.place, AREA_TAIL)))?;
+        get.put_markup(&area_label(a.tag), &message(a))?;
     }
     sarc::set(&mut es, FILE, get.write()?);
-    let mut pouch: Msbt = msbt_of(&es, POUCH_MSG)?;
-    pouch.put_markup(&format!("{ACTOR}_Name"), NAME)?;
-    pouch.put_markup(&format!("{ACTOR}_GetMessage"), GET_MSG)?;
-    pouch.put_markup(&format!("{ACTOR}_GetCaption"), &caption())?;
-    pouch.put_markup(&format!("{ACTOR}_Caption"), &caption())?;
-    sarc::set(&mut es, POUCH_MSG, pouch.write()?);
     sarc::write(&es)
 }
 
@@ -290,10 +140,10 @@ pub fn grants(d: &Data, seed: &SeedFile) -> Res<BM<u64, &'static str>> {
         let Some(a) = area_of_item(item) else {
             continue;
         };
-        let Some(c) = d.cat.by_name(loc) else {
+        let Some(c) = d.cat.by_name(loc).filter(|c| c.kind == "chest") else {
             continue;
         };
-        if c.kind != "chest" {
+        if loc == crate::slice::treasure::LOC || c.refs.iter().any(|r| d.events.keep.contains(&r.hash)) {
             continue;
         }
         for x in &c.refs {
@@ -320,9 +170,10 @@ pub fn mark(y: &mut Byml, g: &BM<u64, &'static str>, used: &mut BS<&'static str>
         let Some(dy) = a.get_mut("Dynamic").filter(|d| d.get(DROP).is_some()) else {
             continue;
         };
+        let want: &str = area_of_tag(tag).map_or("", |a| a.actor());
         let got: &str = text(dy, DROP);
-        if got != ACTOR {
-            return Err(E::Msg(format!("progressive compasses: chest {h} holds {got} where {ACTOR} was expected")));
+        if got != want {
+            return Err(E::Msg(format!("enhanced maps: chest {h} holds {got} where {want} was expected")));
         }
         dy.set("GetEventName", Node::Str(area_event_name(tag, size)));
         used.insert(tag);
@@ -355,7 +206,7 @@ pub fn apply(file: &str, raw: &[u8], prev: Option<Edited>, g: &BM<u64, &'static 
 
 pub fn all_found(g: &BM<u64, &'static str>, hit: &BS<u64>) -> Res<()> {
     match g.keys().find(|h| !hit.contains(h)) {
-        Some(h) => Err(E::Msg(format!("chest {h} that holds a regional Compass was not found in the scenes, the game files differ"))),
+        Some(h) => Err(E::Msg(format!("chest {h} that holds a regional Map or Compass was not found in the scenes, the game files differ"))),
         None => Ok(()),
     }
 }
@@ -370,7 +221,7 @@ fn give(next: u16, actor: &str) -> Ev {
     Ev::Sub { next, params: Some(c), flow: String::new(), entry: ROOT_ENTRY.to_string() }
 }
 
-pub fn credit(f: &mut Flow, a: &AreaCompass) -> Res<()> {
+pub fn credit(f: &mut Flow, a: &AreaItem) -> Res<()> {
     let name: String = area_entry_name(a.tag);
     if f.entries.iter().any(|e| e.name == name) {
         return Ok(());
@@ -380,26 +231,30 @@ pub fn credit(f: &mut Flow, a: &AreaCompass) -> Res<()> {
         .iter()
         .find(|e| e.name == ROOT_ENTRY)
         .map(|e| e.pad)
-        .ok_or(E::Format("progressive compasses: chest flow has no Success_ entry"))?;
+        .ok_or(E::Format("enhanced maps: chest flow has no Success_ entry"))?;
     let (h, set): (u16, u16) = action_slot(f, HOLDER, SET)?;
     let (t, say): (u16, u16) = action_slot(f, TALKER, TALK)?;
-    let at: u16 = idx16(f.events.len())?;
-    push(f, Ev::Action { next: at + 1, actor: h, act: set, params: Some(set_bool(a.flag.to_string())) })?;
-    push(f, give(at + 2, ACTOR))?;
+    let main: u16 = idx16(f.events.len())?;
+    let mut sub: u16 = main;
+    for flag in a.sets() {
+        sub += 1;
+        push(f, Ev::Action { next: sub, actor: h, act: set, params: Some(set_bool(flag)) })?;
+    }
+    push(f, give(sub + 1, a.actor()))?;
     push(f, Ev::Action { next: NONE, actor: t, act: say, params: Some(talk(area_message_id(a.tag))) })?;
-    f.entries.push(FlowEntry { name, subs: vec![at + 1], vars: Vec::new(), main: at, pad });
+    f.entries.push(FlowEntry { name, subs: vec![sub], vars: Vec::new(), main, pad });
     Ok(())
 }
 
 fn flow_file(raw: &[u8], used: &BS<&'static str>) -> Res<Vec<u8>> {
     let mut b: Bf = Bf::parse(raw)?;
-    let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("progressive compasses: chest flow file has no flow"))?;
+    let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("enhanced maps: chest flow file has no flow"))?;
     for tag in used {
-        let a: &AreaCompass = area_of_tag(tag).ok_or_else(|| E::Msg(format!("progressive compasses: unknown area tag {tag}")))?;
+        let a: &AreaItem = area_of_tag(tag).ok_or_else(|| E::Msg(format!("enhanced maps: unknown area tag {tag}")))?;
         credit(f, a)?;
     }
     if let Some(m) = sound(f).first() {
-        return Err(E::Msg(format!("progressive compasses: chest flow broken after area compass entries, {m}")));
+        return Err(E::Msg(format!("enhanced maps: chest flow broken after the region entries, {m}")));
     }
     b.write_checked()
 }
@@ -428,33 +283,15 @@ pub fn stage_chests(rf: &mut Romfs, outs: &mut Vec<Out>, used: &BS<&'static str>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
+    use crate::dungeon_packs::{Kind as Pk, Pack};
+    use crate::dungeon_text::{place_label, PLACES};
+    use crate::slice::dungeon_items::MAP_DUNGEONS;
+    use std::path::PathBuf as PB;
 
-    fn real() -> Option<PathBuf> {
+    fn real() -> Option<Romfs> {
         let r: String = std::env::var("OOTRR_ROMFS").ok()?;
-        let p: PathBuf = PathBuf::from(r);
-        p.exists().then_some(p)
-    }
-
-    #[test]
-    fn gold_compass_pack_clones_cleanly_without_touching_vanilla() {
-        let Some(root) = real() else {
-            return;
-        };
-        let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let msrc: Vec<u8> = rf.read_zs(&model_file(SRC_ACTOR, SRC_ACTOR)).unwrap();
-        let mnew: Vec<u8> = build_model(&msrc).unwrap();
-        assert_eq!(mnew.len(), msrc.len());
-        assert!(mnew.windows(NEW_TEX.len()).any(|w| w == NEW_TEX.as_bytes()));
-        assert!(!mnew.windows(SRC_TEX.len()).any(|w| w == SRC_TEX.as_bytes()));
-        let tsrc: Vec<u8> = rf.read_zs(&tex_file(SRC_TEX)).unwrap();
-        let tnew: Vec<u8> = build_tex(&tsrc).unwrap();
-        assert_eq!(tnew.len(), tsrc.len());
-        assert_ne!(tnew, tsrc);
-        let es: Vec<Entry> = build_pack(&mut rf).unwrap();
-        assert!(sarc::get(&es, &actor_file(ACTOR)).is_some());
-        assert!(sarc::get(&es, &info_path(ACTOR)).is_some());
-        assert!(sarc::get(&es, &actor_file(SRC_ACTOR)).is_none());
+        let p: PB = PB::from(r);
+        p.exists().then(|| Romfs::open(&p).unwrap())
     }
 
     fn boxes(m: &Msbt, label: &str) -> Vec<String> {
@@ -467,59 +304,91 @@ mod tests {
         out.iter().map(|p| p.replace('\n', " ")).collect()
     }
 
+    fn packs() -> BS<Pack> {
+        AREAS.iter().map(|a| Pack { kind: Pk::AreaItem, dungeon: a.tag }).collect()
+    }
+
+    fn sets_from(f: &Flow, first: u16) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut at: u16 = first;
+        while let Some(Ev::Action { next, params: Some(c), .. }) = f.events.get(at as usize).map(|e| &e.kind) {
+            let Some(Val::Str(s)) = c.items.iter().find(|(k, _)| k == "GameDataName").map(|(_, v)| v) else { break };
+            out.push(s.clone());
+            at = *next;
+        }
+        out
+    }
+
     #[test]
-    fn feat_real_romfs_every_gold_compass_message_fits_two_boxes_with_the_agreed_words() {
-        let Some(root) = real() else {
+    fn feat_real_romfs_every_region_message_fits_its_boxes() {
+        let Some(mut rf) = real() else {
             return;
         };
-        let mut rf: Romfs = Romfs::open(&root).unwrap();
         let l: String = languages(&mut rf).unwrap().into_iter().find(|l| l.contains("USen")).unwrap();
         let raw: Vec<u8> = rf.read_zs(&l).unwrap();
         let es: Vec<Entry> = sarc::parse(&text_file(&raw).unwrap()).unwrap();
-        let places: Msbt = msbt_of(&es, PLACES).unwrap();
         let get: Msbt = msbt_of(&es, FILE).unwrap();
-        for d in MAP_DUNGEONS {
-            let place: String = msbt::to_markup(&places.text(place_label(d)).unwrap());
-            let want: String = format!("You found the Gold Compass for {place}! Check your Map to see whether treasure awaits you there now.");
-            assert_eq!(boxes(&get, &gold_label(d)), [want, CAPTION.to_string()], "{d}");
-        }
+        let places: Msbt = msbt_of(&es, PLACES).unwrap();
+        assert!(MAP_DUNGEONS.iter().all(|d| places.text(place_label(d)).is_ok()));
+        let sold: Vec<Entry> = sarc::parse(&crate::dungeon_packs::text_file(&raw, &packs(), true, None).unwrap()).unwrap();
+        let names: Msbt = msbt_of(&sold, crate::triforce_look::POUCH_MSG).unwrap();
         for a in &AREAS {
-            let want: String = format!("You found the Gold Compass for {}! Check your Map to see whether treasure awaits you across those lands.", a.place);
-            assert_eq!(boxes(&get, &area_label(a.tag)), [want, CAPTION.to_string()], "{}", a.tag);
-        }
-        let pouch: Msbt = msbt_of(&es, POUCH_MSG).unwrap();
-        assert_eq!(boxes(&pouch, &format!("{ACTOR}_GetCaption")), [CAPTION]);
-        let packs: BS<crate::dungeon_packs::Pack> = AREAS.iter().map(|a| crate::dungeon_packs::Pack { kind: crate::dungeon_packs::Kind::AreaCompass, dungeon: a.tag }).collect();
-        let sold: Vec<Entry> = sarc::parse(&crate::dungeon_packs::text_file(&raw, &packs, true, None).unwrap()).unwrap();
-        let names: Msbt = msbt_of(&sold, POUCH_MSG).unwrap();
-        for p in &packs {
-            assert!(boxes(&names, &format!("{}_GetMessage", p.name()))[0].starts_with("You found the Gold Compass for "));
-            for label in [format!("{}_GetCaption", p.name()), crate::shelf::text::caption(&p.name())] {
-                assert_eq!(boxes(&names, &label), [CAPTION], "{label}");
+            let cap: &str = if a.map { MAP_CAPTION } else { COMPASS_CAPTION };
+            assert_eq!(boxes(&get, &area_label(a.tag)), [found(a), cap.to_string()], "{}", a.tag);
+            let own: String = Pack { kind: Pk::AreaItem, dungeon: a.tag }.name();
+            assert_eq!(boxes(&names, &format!("{own}_GetMessage")), [found(a)]);
+            for label in [format!("{own}_GetCaption"), crate::shelf::text::caption(&own)] {
+                assert_eq!(boxes(&names, &label), [cap], "{label}");
             }
         }
     }
 
     #[test]
-    fn progressive_and_regional_chest_and_get_flows_parse_and_remain_sound() {
-        let Some(root) = real() else {
+    fn feat_real_romfs_chests_gifts_and_shops_set_the_region_flag_and_clear_only_that_regions_fog() {
+        let Some(mut rf) = real() else {
             return;
         };
-        let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let raw_small: Vec<u8> = rf.read_zs(SMALL_FLOW).unwrap();
-        let mut bf: Bf = Bf::parse(&raw_small).unwrap();
-        let f: &mut Flow = bf.flows.first_mut().unwrap();
-        let used: BS<(crate::dungeon_grant::Kind, &'static str)> = BS::from([(crate::dungeon_grant::Kind::Compass, "InsideTheDekuTree")]);
-        crate::dungeon_grant::edit_flow_with(f, &[], &used, true).unwrap();
-        credit(f, &AREAS[0]).unwrap();
-        assert!(sound(f).is_empty());
-        assert!(bf.write_checked().is_ok());
-        let raw_shop: Vec<u8> = rf.read_zs(crate::dungeon_packs::SHOP_FLOW).unwrap();
-        let packs: BS<crate::dungeon_packs::Pack> = BS::from([
-            crate::dungeon_packs::Pack { kind: crate::dungeon_packs::Kind::Compass, dungeon: "InsideTheDekuTree" },
-            crate::dungeon_packs::Pack { kind: crate::dungeon_packs::Kind::AreaCompass, dungeon: "Forest" },
-        ]);
-        let shop_out: Vec<u8> = crate::dungeon_packs::shop_file_with(&raw_shop, &packs, true).unwrap();
-        assert!(Bf::parse(&shop_out).is_ok());
+        for path in [SMALL_FLOW, BIG_FLOW] {
+            let mut bf: Bf = Bf::parse(&rf.read_zs(path).unwrap()).unwrap();
+            let f: &mut Flow = bf.flows.first_mut().unwrap();
+            for a in &AREAS {
+                credit(f, a).unwrap();
+                let at: u16 = f.entries.iter().find(|e| e.name == area_entry_name(a.tag)).unwrap().main;
+                assert_eq!(sets_from(f, at), a.sets(), "{}", a.tag);
+                let gift: u16 = crate::gift_keys::credit(f, crate::gift_keys::Item::AreaItem(a.tag), a.tag, NONE).unwrap();
+                assert_eq!(sets_from(f, gift), a.sets(), "{}", a.tag);
+                let pack: u16 = crate::dungeon_packs::credit(f, Pack { kind: Pk::AreaItem, dungeon: a.tag }, NONE).unwrap();
+                let got: BS<String> = sets_from(f, pack).into_iter().collect();
+                assert_eq!(got, a.sets().into_iter().collect::<BS<String>>(), "{}", a.tag);
+            }
+            assert!(sound(f).is_empty());
+            assert!(bf.write_checked().is_ok());
+        }
+        let shop: Vec<u8> = rf.read_zs(crate::dungeon_packs::SHOP_FLOW).unwrap();
+        assert!(Bf::parse(&crate::dungeon_packs::shop_file(&shop, &packs()).unwrap()).is_ok());
+    }
+
+    #[test]
+    fn feat_real_romfs_the_two_field_owls_no_longer_ask_whether_their_area_was_visited() {
+        let Some(mut rf) = real() else {
+            return;
+        };
+        let mut off: Vec<Out> = Vec::new();
+        stage_owls(&mut rf, &mut off, false).unwrap();
+        assert!(off.is_empty());
+        let mut on: Vec<Out> = Vec::new();
+        stage_owls(&mut rf, &mut on, true).unwrap();
+        assert_eq!(on.len(), OWLS.len());
+        for (o, (path, visit, played)) in on.iter().zip(OWLS) {
+            assert_eq!(o.path, path);
+            let was: Ainb = Ainb::parse(&rf.read(path).unwrap()).unwrap();
+            let now: Ainb = Ainb::parse(&o.z).unwrap();
+            let reads = |a: &Ainb, flag: &str| -> usize { a.find_els(READ_FLAG).into_iter().filter(|&i| a.in_str(i, FLAG_NAME) == Some(flag)).count() };
+            assert_eq!((reads(&was, visit), reads(&now, visit)), (1, 0), "{path}");
+            assert_eq!(reads(&now, played), reads(&was, played) + 1, "{path}");
+            assert_eq!(was.els.len(), now.els.len(), "{path}");
+            let event: &str = played.trim_start_matches("HavePlayedEvent.");
+            assert!(now.find_els("HoldGameDataHavePlayedEvent").into_iter().any(|i| now.in_str(i, "EventName") == Some(event)), "{path} does not already stop on {event}");
+        }
     }
 }

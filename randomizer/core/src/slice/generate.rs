@@ -129,7 +129,7 @@ pub fn allowed(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
     }
     let here: Option<&str> = w.regions[w.locs[l].region].dungeon.as_deref();
     let regional: bool = crate::progressive_compasses::is_region(&i.name);
-    if regional && !crate::progressive_compasses::spot_ok(d, p, i, name) {
+    if regional && !crate::progressive_compasses::spot_ok(d, w, p, i, l) {
         return false;
     }
     if !regional && scoped(p, &i.kind) {

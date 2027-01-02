@@ -276,12 +276,12 @@ const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castl
 const MAPS: View = View {
     id: "shuffle_mapcompass",
     label: "Maps/Compasses",
-    tip: "Start with - You start with all of them.\n\nVanilla - Their usual spots.\n\nOwn dungeon - Inside their own dungeon.\n\nAny dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.\n\nSame Region - In their dungeon or a nearby area.",
+    tip: "Start with - You start with all of them.\n\nVanilla - Their usual spots. A region's Map and Compass go in their own area.\n\nOwn area - Inside their own dungeon. A region's Map and Compass go anywhere in that region, or in a dungeon found there.\n\nAny dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.\n\nSame Region - In their dungeon or a nearby area.",
     kind: Kind::Pick,
     opts: &[
         yes("Start With", "startwith"),
         yes("Vanilla", "vanilla"),
-        yes("Own Dungeon", "dungeon"),
+        yes("Own Area", "dungeon"),
         yes("Any Dungeon", "any_dungeon"),
         broken("Overworld", "overworld"),
         yes("Anywhere", "keysanity"),
