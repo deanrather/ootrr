@@ -42,6 +42,8 @@ mod tests {
     use super::*;
     use crate::ainb::{audit, Ainb};
     use crate::custom_enemies::pack::pack_of;
+    use crate::fight::recipe::Change;
+    use crate::json::Json as J;
     use crate::rsizetable;
     use crate::sarc::{self, Entry};
 
@@ -59,6 +61,51 @@ mod tests {
         assert_eq!(base_of(CLASS), Some(BASE));
         assert_eq!(base_of(BASE), None);
         assert_eq!(base_of("Enemy_Keese"), None);
+    }
+
+    fn idle_enter_wall_collision(rf: &mut Romfs, rst: &Rst, roam: bool) -> Vec<Vec<u8>> {
+        let mut recipe: Recipe = parse(RECIPE).unwrap();
+        let mut switched: usize = 0;
+        for c in &mut recipe.changes {
+            if let Change::Behavior { card, values, .. } = c
+                && card == "tailpasaran_land_mode"
+            {
+                for (_, v) in values.iter_mut().filter(|(k, _)| k == "roam_while_idle") {
+                    *v = J::Bool(roam);
+                    switched += 1;
+                }
+            }
+        }
+        assert_eq!(switched, 1);
+        let layers: Layers = Layers::default();
+        let recipe: Recipe = layers.resolve(&recipe).unwrap();
+        let (m, _): (Made, Vec<fa::Note>) = fa::stage_layers(rf, &none, rst, &recipe, &layers).unwrap();
+        let out: &Out = m.outs.iter().find(|o| o.path == pack_of(CLASS)).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+        let ai: &Entry = es.iter().find(|e| e.name == "AI/Enemy_C_Tailpasaran.root.ainb").unwrap();
+        let a: Ainb = Ainb::parse(&ai.data).unwrap();
+        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+        let idle_eul: usize = a.params[0].group(2)[0].a as usize;
+        let idle_enter: usize = a.params[idle_eul].group(2)[0].a as usize;
+        a.params[idle_enter]
+            .group(2)
+            .iter()
+            .map(|p| p.a as usize)
+            .filter(|&i| a.el_name(i) == "OneshotChangeForceNoHitMode")
+            .map(|i| a.input(1, a.find_in(i, 1, "IsNoHit").unwrap()).unwrap().val)
+            .collect()
+    }
+
+    #[test]
+    fn bug_custom_tailpasaran_turns_wall_collision_on_before_it_roams_while_idle() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        assert_eq!(idle_enter_wall_collision(&mut rf, &rst, true), [vec![0, 0, 0, 0]]);
+        assert!(idle_enter_wall_collision(&mut rf, &rst, false).is_empty());
     }
 
     #[test]

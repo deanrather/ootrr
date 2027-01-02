@@ -4274,6 +4274,7 @@ fn apply_tailpasaran_land_mode(def: &BehaviorCardDef, base_pack: &[Entry], n: &N
     const PAUSE_MASK: &str = "OneShotGenericActorPushPauseMask";
     const INVINCIBLE: &str = "ExecuteInvincible";
     const NO_HIT_RB: &str = "OneShotChangeForceNoHitModeRigidBody";
+    const NO_HIT: &str = "OneshotChangeForceNoHitMode";
     const RESET_TRACKED: &str = "OneShotPerceptionResetTracked";
     const CLEAR_TARGET: &str = "OneShotTargetClearSlotInfo";
     const DEL_MEMORY: &str = "OneShotDeleteMemoryData";
@@ -4443,10 +4444,20 @@ fn apply_tailpasaran_land_mode(def: &BehaviorCardDef, base_pack: &[Entry], n: &N
                     .constant(1, "IsLocal", b_bytes(false))
                     .constant(4, "AngularVelocity", v3_bytes([0.0, 0.75, 0.0])),
             )?;
+            let solid: Vec<usize> = a
+                .find_els(NO_HIT)
+                .into_iter()
+                .filter(|&i| a.find_in(i, BOOL, "IsNoHit").and_then(|g| a.input(BOOL, g)).is_some_and(|x| x.src == -1 && x.val == b_bytes(false)))
+                .collect();
+            let &[solid_on] = solid.as_slice() else {
+                return Err(E::Msg(format!("tailpasaran_land_mode: expected one {NO_HIT} that restores collision, found {}", solid.len())).into());
+            };
             let enter_tpl: Plug = a.params[idle_enter].group(2).first().cloned().ok_or(E::Format("tailpasaran_land_mode: idle enter has no plugs"))?;
-            if !a.params[idle_enter].group(2).iter().any(|p| p.a as usize == phase_init) {
-                let end: usize = a.params[idle_enter].group(2).len();
-                a.params[idle_enter].add_plug(2, end, Plug { a: phase_init as u32, b: enter_tpl.b, extra: vec![0; enter_tpl.extra.len()] })?;
+            for node_i in [phase_init, solid_on] {
+                if !a.params[idle_enter].group(2).iter().any(|p| p.a as usize == node_i) {
+                    let end: usize = a.params[idle_enter].group(2).len();
+                    a.params[idle_enter].add_plug(2, end, Plug { a: node_i as u32, b: enter_tpl.b, extra: vec![0; enter_tpl.extra.len()] })?;
+                }
             }
             let mut pos: usize = 0;
             while pos < a.params[idle_update].group(2).len() {
