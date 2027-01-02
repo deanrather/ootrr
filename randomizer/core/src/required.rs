@@ -73,6 +73,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.insert(crate::difficulty::fire_boulders::BULLET_PACK.to_string());
     out.extend(crate::difficulty::hazards::sources());
     out.extend(crate::difficulty::fireballs::sources());
+    out.extend(crate::difficulty::fuses::sources());
     out.insert(crate::open_world::WATER_FILE.to_string());
     out.extend(crate::gates::special::files());
     out.insert(crate::difficulty::minions::DODONGO_PACK.to_string());

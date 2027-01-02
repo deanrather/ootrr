@@ -38,12 +38,16 @@ pub fn flag(v: bool) -> Vec<u8> {
 }
 
 pub fn switch<'a>(seed: &'a str, input: usize, yes: usize, no: usize) -> Spec<'a> {
+    switch_at(seed, input, 0, yes, no)
+}
+
+pub(crate) fn switch_at<'a>(seed: &'a str, input: usize, at: i16, yes: usize, no: usize) -> Spec<'a> {
     let mut s: Spec = Spec::composite(SWITCH, seed)
         .prop(0, "CalculateTiming", vec![0; 4])
         .prop(1, "ChildFrameSync", flag(false))
         .prop(1, "InputValue", flag(false))
         .prop(1, "IsNoSelectWhenChildBusy", flag(false))
-        .linked(1, "Input", input, 0)
+        .linked(1, "Input", input, at)
         .kid(yes, "True")
         .kid(no, "False");
     s.link_extra = LINK_EXTRA;

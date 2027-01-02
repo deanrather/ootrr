@@ -277,8 +277,8 @@ fn difficulty() -> Vec<Setting> {
             .tip("Hold both sticks in and press D-pad Down to spawn a random enemy, or Up for the same kind again."),
         Setting::toggle(d::MEGA_LIKE_NUM, d::MEGA_LIKE, "difficulty", "Shield-Storage Like Likes", false)
             .tip("Small green Like Likes near the Deku Tree store your shield for a shieldless run. They stay where they are and fall to one hit. Beat one to get your shield back. Untested in game."),
-        Setting::toggle(d::FUSES_NUM, d::FUSES, "difficulty", "Random Fuses", false)
-            .tip("Bombs, Bombchus and lit Deku Sticks get random fuse times."),
+        Setting::toggle(d::FUSES_NUM, d::FUSES, "difficulty", "Hair-trigger fuses", false)
+            .tip("Active bombs, Bombchus and lit bomb flowers detonate immediately when hit, and explode with less consistent timing. Lit Deku Sticks burn for a random duration."),
         Setting::choice(d::timers::NUM, d::timers::SETTING, "difficulty", "Shorter Timers", "off")
             .tip("Timed switches and torches give you less time.")
             .opt("off", "Off", "Usual time.")

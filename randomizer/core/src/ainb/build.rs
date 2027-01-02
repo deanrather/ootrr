@@ -358,6 +358,15 @@ impl Ainb {
         }
         self.els.push(e);
         self.params.push(p);
+        if self.repl.len() >= 6 {
+            let old: i16 = i16::from_le_bytes([self.repl[4], self.repl[5]]);
+            if old >= 0 {
+                let cap: i16 = i16::try_from(self.els.len()).map_err(|_| Error::Format("ainb: node limit overflow"))?;
+                if cap > old {
+                    self.repl[4..6].copy_from_slice(&cap.to_le_bytes());
+                }
+            }
+        }
         Ok(id)
     }
 
@@ -417,6 +426,16 @@ mod tests {
         let shown: String = super::super::show::show(&c);
         assert!(shown.contains("out f32 Result flags 0x2"));
         assert!(shown.contains(&format!("plug 1 -> element {x} \"True\"")));
+    }
+
+    #[test]
+    fn bug_the_game_never_makes_a_node_added_over_the_graphs_node_limit() {
+        for (old, want) in [(3i16, 5i16), (-1, -1)] {
+            let mut a: Ainb = synth();
+            a.repl[4..6].copy_from_slice(&old.to_le_bytes());
+            assert_eq!(a.add_node(&Spec::node("X", "l#1")).unwrap(), 4);
+            assert_eq!(a.repl, [[0; 4].as_slice(), &want.to_le_bytes(), &[255; 2]].concat());
+        }
     }
 
     #[test]
