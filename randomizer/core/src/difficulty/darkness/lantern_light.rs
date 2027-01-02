@@ -43,12 +43,18 @@ const GTG_HANG: Glow = Glow { intensity: 6.0, radius: 0.25, temp: 2200.0 };
 const GTG_CANDLE: Glow = Glow { intensity: 4.0, radius: 0.25, temp: 2200.0 };
 const BOWLING: Glow = Glow { intensity: 4.0, radius: 0.25, temp: 2400.0 };
 const LAMP_PLANT: Glow = Glow { intensity: 2.0, radius: 0.20, temp: 2400.0 };
+const GORON_HANG: Glow = Glow { intensity: 8.0, radius: 0.30, temp: 2200.0 };
+const GORON_FLOOR: Glow = Glow { intensity: 6.0, radius: 0.30, temp: 2200.0 };
+const GORON_LARGE: Glow = Glow { intensity: 12.0, radius: 0.35, temp: 2200.0 };
+const GORON_SMALL: Glow = Glow { intensity: 4.0, radius: 0.25, temp: 2200.0 };
+const GORON_COAL: Glow = Glow { intensity: 6.0, radius: 0.25, temp: 2000.0 };
+const FUSE: Glow = Glow { intensity: 4.0, radius: 0.40, temp: 2400.0 };
 
 const fn lantern(glow: Glow, y: f32, z: f32, classes: &'static [&'static str]) -> Lantern {
     Lantern { glow, y, z, classes }
 }
 
-const LANTERNS: [Lantern; 39] = [
+const LANTERNS: [Lantern; 52] = [
     lantern(TALL, -0.19, 0.0, &["Land_Kakariko_Lamp_A_01", "Land_Kakariko_Lamp_A_08"]),
     lantern(TALL, -0.40, 0.0, &["Land_Kakariko_Lamp_A_02"]),
     lantern(TALL, -0.28, 0.0, &["Land_Kakariko_Lamp_A_04"]),
@@ -88,6 +94,19 @@ const LANTERNS: [Lantern; 39] = [
     lantern(BOWLING, -1.30, 0.20, &["Land_HrlCity_ShopBombBoring_Inside_CeilingLamp"]),
     lantern(LAMP_PLANT, 0.40, 0.0, &["Land_Kokiri_LampPlant_A_01"]),
     lantern(LAMP_PLANT, 1.10, 0.70, &["Land_Kokiri_LampPlant_A_08"]),
+    lantern(GORON_HANG, -1.0, 0.0, &["Land_Goron_Prop_A_04"]),
+    lantern(GORON_HANG, -0.75, 0.0, &["Land_Goron_Prop_A_08"]),
+    lantern(GORON_HANG, -1.20, 0.0, &["Land_Goron_Prop_A_26"]),
+    lantern(GORON_FLOOR, 0.60, 0.0, &["Land_Goron_Prop_A_14", "Land_Goron_Prop_A_15"]),
+    lantern(GORON_FLOOR, 0.55, 0.0, &["Land_Goron_Prop_A_16"]),
+    lantern(GORON_FLOOR, 1.0, 0.0, &["Land_Goron_Prop_A_17"]),
+    lantern(GORON_LARGE, 0.95, 0.0, &["Land_Goron_Prop_A_55", "Land_Goron_Prop_A_56"]),
+    lantern(GORON_SMALL, 0.55, 0.0, &["Land_Goron_Prop_A_48"]),
+    lantern(GORON_SMALL, 1.20, 3.02, &["Land_Goron_Prop_A_50"]),
+    lantern(GORON_COAL, -0.20, 0.60, &["Land_Goron_Prop_A_73"]),
+    lantern(TORCH_TALL, 1.60, 0.0, &["Obj_CandleStick_A_01"]),
+    lantern(FUSE, 0.45, 0.0, &["Item_Bomb"]),
+    lantern(FUSE, 0.35, 0.0, &["Item_Bombchu"]),
 ];
 
 fn bad(m: &str) -> E {
@@ -219,7 +238,36 @@ mod tests {
     use crate::enemy_souls::Mode;
     use crate::murmur::murmur3_32 as mm3;
 
-    const COOLER: [(&str, f32); 12] = [
+    const GORON_CITY: [(&str, usize); 13] = [
+        ("Land_Goron_Prop_A_04", 8),
+        ("Land_Goron_Prop_A_08", 18),
+        ("Land_Goron_Prop_A_26", 3),
+        ("Land_Goron_Prop_A_14", 18),
+        ("Land_Goron_Prop_A_15", 14),
+        ("Land_Goron_Prop_A_16", 13),
+        ("Land_Goron_Prop_A_17", 10),
+        ("Land_Goron_Prop_A_55", 2),
+        ("Land_Goron_Prop_A_56", 2),
+        ("Land_Goron_Prop_A_48", 4),
+        ("Land_Goron_Prop_A_50", 1),
+        ("Land_Goron_Prop_A_73", 4),
+        ("Obj_CandleStick_A_01", 2),
+    ];
+
+    const COOLER: [(&str, f32); 25] = [
+        ("Land_Goron_Prop_A_04", 2200.0),
+        ("Land_Goron_Prop_A_08", 2200.0),
+        ("Land_Goron_Prop_A_26", 2200.0),
+        ("Land_Goron_Prop_A_14", 2200.0),
+        ("Land_Goron_Prop_A_15", 2200.0),
+        ("Land_Goron_Prop_A_16", 2200.0),
+        ("Land_Goron_Prop_A_17", 2200.0),
+        ("Land_Goron_Prop_A_55", 2200.0),
+        ("Land_Goron_Prop_A_56", 2200.0),
+        ("Land_Goron_Prop_A_48", 2200.0),
+        ("Land_Goron_Prop_A_50", 2200.0),
+        ("Land_Goron_Prop_A_73", 2000.0),
+        ("Obj_CandleStick_A_01", 2100.0),
         ("Land_Kakariko_Bonfire_A_01", 2000.0),
         ("Land_Kakariko_CookingStove_A_01", 2000.0),
         ("Land_HrlField_Torch_A_01", 2100.0),
@@ -234,7 +282,22 @@ mod tests {
         ("Land_GerudoTraining_CandleStick_A_01", 2200.0),
     ];
 
-    const WANT: [(&str, f32, f32, f32, f32); 48] = [
+    const WANT: [(&str, f32, f32, f32, f32); 63] = [
+        ("Land_Goron_Prop_A_04", -1.0, 0.0, 8.0, 0.30),
+        ("Land_Goron_Prop_A_08", -0.75, 0.0, 8.0, 0.30),
+        ("Land_Goron_Prop_A_26", -1.20, 0.0, 8.0, 0.30),
+        ("Land_Goron_Prop_A_14", 0.60, 0.0, 6.0, 0.30),
+        ("Land_Goron_Prop_A_15", 0.60, 0.0, 6.0, 0.30),
+        ("Land_Goron_Prop_A_16", 0.55, 0.0, 6.0, 0.30),
+        ("Land_Goron_Prop_A_17", 1.0, 0.0, 6.0, 0.30),
+        ("Land_Goron_Prop_A_55", 0.95, 0.0, 12.0, 0.35),
+        ("Land_Goron_Prop_A_56", 0.95, 0.0, 12.0, 0.35),
+        ("Land_Goron_Prop_A_48", 0.55, 0.0, 4.0, 0.25),
+        ("Land_Goron_Prop_A_50", 1.20, 3.02, 4.0, 0.25),
+        ("Land_Goron_Prop_A_73", -0.20, 0.60, 6.0, 0.25),
+        ("Obj_CandleStick_A_01", 1.60, 0.0, 12.0, 0.30),
+        ("Item_Bomb", 0.45, 0.0, 4.0, 0.40),
+        ("Item_Bombchu", 0.35, 0.0, 4.0, 0.40),
         ("Land_Kakariko_Lamp_A_01", -0.19, 0.0, 12.0, 0.30),
         ("Land_Kakariko_Lamp_A_02", -0.40, 0.0, 12.0, 0.30),
         ("Land_Kakariko_Lamp_A_04", -0.28, 0.0, 12.0, 0.30),
@@ -385,6 +448,35 @@ mod tests {
     }
 
     #[test]
+    fn feat_lantern_light_covers_every_goron_city_lantern_in_both_ages() {
+        let Some(mut rf) = romfs() else {
+            return;
+        };
+        for age in ["Adult", "Child"] {
+            let mut actors: Vec<Node> = Vec::new();
+            for part in ["Static", "Dynamic"] {
+                let raw: Vec<u8> = rf.read_zs(&format!("Banc/GoronCity/GoronCity_{age}_{part}.bcett.byml.zs")).unwrap();
+                actors.extend(Byml::parse(&raw).unwrap().root.get("Actors").and_then(Node::as_arr).unwrap().iter().cloned());
+            }
+            for (class, count) in GORON_CITY {
+                let placed: usize = actors.iter().filter(|a| a.get("Gyaml").and_then(Node::as_str) == Some(class)).count();
+                assert_eq!(placed, count, "{class} in {age}");
+                assert!(LANTERNS.iter().any(|l| l.classes.contains(&class)), "{class} has no light");
+            }
+        }
+    }
+
+    #[test]
+    fn feat_lantern_light_names_every_class_once() {
+        let mut classes: Vec<&str> = LANTERNS.iter().flat_map(|l| l.classes.iter().copied()).collect();
+        let listed: usize = classes.len();
+        classes.sort_unstable();
+        classes.dedup();
+        assert_eq!(classes.len(), listed);
+        assert_eq!(listed, WANT.len());
+    }
+
+    #[test]
     fn feat_lantern_light_never_lists_a_lantern_twice() {
         let Some(rf) = romfs() else {
             return;
@@ -442,7 +534,7 @@ mod tests {
             assert!(darkness::sources().contains(&s), "{s} is not a declared source");
         }
         let outs: Vec<Out> = stage(&rf, &none).unwrap();
-        assert_eq!(outs.len(), 42);
+        assert_eq!(outs.len(), 55);
         let before: Rst = crate::rsizetable::load(&mut rf).unwrap();
         let mut t: Rst = crate::rsizetable::load(&mut rf).unwrap();
         size_with(&rf, &mut t, &|p| Ok(outs.iter().find(|o| o.path == p).unwrap().new)).unwrap();
