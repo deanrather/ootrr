@@ -19,7 +19,7 @@ pub const DEATH_NEW: &str = "Component/DeathParam/Enemy_C_SkullKid.game__compone
 pub const DEATH_PROC: &str = "System/CombinationDataTableData/SkullKid_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml";
 pub const DEATH_PROC_NEW: &str = "System/CombinationDataTableData/Enemy_C_SkullKid_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml";
 pub const EXIT_DONOR: &str = "Enemy_BabyDodongo";
-const IGNORE_DEATH: &str ="IsIgnoreThisDeathReason";
+const IGNORE_DEATH: &str = "IsIgnoreThisDeathReason";
 const ENABLE_DEATHS: [&str; 4] = ["FallIntoAbyss___Data", "Exploded___Data", "Burned___Data", "Crushed___Data"];
 const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_SkullKid.json");
 

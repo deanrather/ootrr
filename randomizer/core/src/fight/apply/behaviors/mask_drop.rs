@@ -14,7 +14,7 @@ const PARALLEL: u16 = 3;
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     id: "mask_rupee_drop",
     name: "Mask Rupee Drop",
-    summary: "Give a Skull Kid a second drop, used until the Skull Mask has been handed over; after that he keeps his own drop.",
+    summary: "Give a Skull Kid a second drop used until the Skull Mask has been handed over, after which he keeps his own drop.",
     params: &[
         ParamDef { key: "drop_actor", title: "Drop before the mask", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Obj_Rupee_Green"), tried: Tried::No, choices: &[], note: "Actor dropped in place of his own drop, with the same count and chance." },
         ParamDef { key: "table_name", title: "Drop table name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("SkullKid_OneRupee"), tried: Tried::No, choices: &[], note: "DropTableName of the added table, written to Drop__DropTableOverWrite." },
