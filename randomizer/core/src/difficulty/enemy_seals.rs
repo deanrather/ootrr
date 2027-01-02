@@ -121,7 +121,7 @@ pub fn seal_key(souls: &[String]) -> String {
     format!("{h:08x}")
 }
 
-fn neg_presence(name: &str) -> Node {
+pub(crate) fn neg_presence(name: &str) -> Node {
     Node::Map(vec![
         (KEYS[0].to_string(), Node::Str(name.to_string())),
         (KEYS[1].to_string(), Node::Bool(true)),
@@ -195,7 +195,7 @@ fn stage_check_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
     Ok(outs)
 }
 
-fn build_logic(rf: &mut Romfs, have: Have) -> Res<Out> {
+pub(crate) fn build_logic(rf: &mut Romfs, have: Have, path: &str) -> Res<Out> {
     let raw: Vec<u8> = match have(TEMPLATE_LOGIC) {
         Some(b) => b,
         None => rf.read(TEMPLATE_LOGIC)?,
@@ -209,10 +209,10 @@ fn build_logic(rf: &mut Romfs, have: Have) -> Res<Out> {
     }
     let bad: Vec<String> = audit(&a);
     if !bad.is_empty() {
-        return Err(E::Msg(format!("enemy seals: {SEAL_LOGIC} failed audit: {}", bad.join(", "))));
+        return Err(E::Msg(format!("enemy seals: {path} failed audit: {}", bad.join(", "))));
     }
     let z: Vec<u8> = a.write()?;
-    Ok(Out { path: SEAL_LOGIC.to_string(), old: 0, new: z.len(), z })
+    Ok(Out { path: path.to_string(), old: 0, new: z.len(), z })
 }
 
 struct TalkTpl {
@@ -378,7 +378,7 @@ fn build_flow(base: &Bf, event_name: &str, souls: &[String], texts: &mut Tree<St
     Ok((zs::compress_raw(&raw, dict)?, n))
 }
 
-fn add_event_rows(raw: &[u8], names: &Set<String>) -> Res<Vec<u8>> {
+pub(crate) fn add_event_rows(raw: &[u8], names: &Set<String>) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     let arr: &mut Vec<Node> = y.root.as_arr_mut().ok_or(E::Format("enemy seals: EventSetting root is not an array"))?;
     let tpl: Node = arr
@@ -400,7 +400,7 @@ fn add_event_rows(raw: &[u8], names: &Set<String>) -> Res<Vec<u8>> {
     y.write()
 }
 
-fn add_analyzed_rows(raw: &[u8], names: &Set<String>) -> Res<Vec<u8>> {
+pub(crate) fn add_analyzed_rows(raw: &[u8], names: &Set<String>) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     let arr: &mut Vec<Node> = y.root.as_arr_mut().ok_or(E::Format("enemy seals: AnalyzedEventInfo root is not an array"))?;
     let tpl: Node = arr
@@ -729,7 +729,7 @@ pub fn stage_mode(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active
         };
         crate::difficulty::merge(&mut outs, barrier_outs);
     }
-    outs.push(build_logic(rf, have)?);
+    outs.push(build_logic(rf, have, SEAL_LOGIC)?);
     let tpl_path: String = format!("Event/EventFlow/{TEMPLATE_FLOW}.bfevfl.zs");
     let tpl_zs: Vec<u8> = source(rf, have, &tpl_path)?;
     let tpl_dict: Option<u32> = dict_id(&tpl_zs);

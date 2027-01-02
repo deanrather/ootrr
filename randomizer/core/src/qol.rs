@@ -10,6 +10,7 @@ pub mod item_button;
 pub mod hook_probe;
 pub mod low_health;
 pub mod mask_effects;
+pub mod mask_shelf;
 pub mod night_skulls;
 pub mod scarecrow;
 pub mod skull_kid_session;
@@ -361,6 +362,9 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
     }
     if o.dampe_day {
         outs.extend(dampe_day::stage(rf, have)?);
+    }
+    if o.mask_effects {
+        mask_shelf::stage(rf, &mut outs, have)?;
     }
     if o.gear_cycle {
         outs.extend(gear_cycle::stage(rf, have)?);

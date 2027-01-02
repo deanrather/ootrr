@@ -289,7 +289,8 @@ mod tests {
             let raw: Vec<u8> = plain(&mut rf, &outs, t);
             let (was, now): (Byml, Byml) = (rf.read_byml(t).unwrap(), Byml::parse(&raw).unwrap());
             let (old, new): (&[Node], &[Node]) = (was.root.as_arr().unwrap(), now.root.as_arr().unwrap());
-            assert_eq!(new.len(), old.len() + 1, "{t}");
+            let shelf: usize = new.iter().filter(|r| rows::id(r).is_some_and(|i| i.starts_with("Ootrr_MaskShelf_"))).count();
+            assert_eq!(new.len() - shelf, old.len() + 1, "{t}");
             assert!(rows::sorted(&now).unwrap(), "{t}");
             assert_eq!(rows::find(&was, FROM), rows::find(&now, FROM), "{t}");
             at.push(new.iter().position(|r| rows::id(r) == Some(NAME)).unwrap());

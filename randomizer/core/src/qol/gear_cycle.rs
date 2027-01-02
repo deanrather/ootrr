@@ -59,19 +59,24 @@ pub struct Gear {
     pub owned: &'static str,
     pub also: &'static [&'static str],
     pub quest: bool,
+    pub push_always: bool,
 }
 
 const fn mask(name: &'static str, owned: &'static str) -> Gear {
-    Gear { name, owned, also: &[], quest: true }
+    Gear { name, owned, also: &[], quest: true, push_always: false }
+}
+
+const fn amiibo(name: &'static str, owned: &'static str) -> Gear {
+    Gear { name, owned, also: &[], quest: false, push_always: true }
 }
 
 const fn boot(name: &'static str, owned: &'static str) -> Gear {
-    Gear { name, owned, also: &[], quest: false }
+    Gear { name, owned, also: &[], quest: false, push_always: false }
 }
 
 /// Head gear in N64 subscreen order, then the Lens. The Lens's equipment name is a guess: the
 /// pouch item is Armor_GlassTruth and each age has its own actor, so all three count as current.
-pub const HEAD: [Gear; 9] = [
+pub const HEAD: [Gear; 11] = [
     mask("Armor_Child_Mask_Keaton", "IsGet.Armor_Child_Mask_Keaton"),
     mask("Armor_Child_Mask_Skull", "IsGet.Armor_Child_Mask_Skull"),
     mask("Armor_Child_Mask_Spooky", "IsGet.Armor_Child_Mask_Spooky"),
@@ -80,7 +85,9 @@ pub const HEAD: [Gear; 9] = [
     mask("Armor_Child_Mask_Zora", "IsGet.Armor_Child_Mask_Zora"),
     mask("Armor_Child_Mask_Gerudo", "IsGet.Armor_Child_Mask_Gerudo"),
     mask("Armor_Child_Mask_Truth", "IsGet.Armor_Child_Mask_Truth"),
-    Gear { name: "Armor_GlassTruth", owned: "IsGet.Armor_GlassTruth", also: &["Armor_Child_GlassTruth", "Armor_Adult_GlassTruth"], quest: false },
+    amiibo("Armor_Child_Mask_Amiibo0", "IsGet.Armor_Child_Mask_Amiibo0"),
+    amiibo("Armor_Child_Mask_Amiibo1", "IsGet.Armor_Child_Mask_Amiibo1"),
+    Gear { name: "Armor_GlassTruth", owned: "IsGet.Armor_GlassTruth", also: &["Armor_Child_GlassTruth", "Armor_Adult_GlassTruth"], quest: false, push_always: false },
 ];
 
 pub const BOOTS: [Gear; 2] = [boot("Armor_Adult_HeavyBoot", "IsGet.Armor_Adult_HeavyBoot"), boot("Armor_Adult_HoverBoot", "IsGet.Armor_Adult_HoverBoot")];
@@ -283,16 +290,18 @@ fn cycle(a: &mut Ainb, tag: &str, data: &str, list: &[Gear], dummy: usize) -> Re
         let apply: usize = a.add_node(&Spec::node("SeqSyncPlayerEquipmentAndGameData", &seed_s).prop(BOOL, "ExecuteEveryFrame", yes(false)).constant(BOOL, "IsOnlyPouchPlayer", yes(false)))?;
         let seed_i: String = format!("{tag}#index{j}");
         let index: usize = a.add_node(&Spec::node("SeqOneShotPouchTargetSyncEquipmentIndex", &seed_i).prop(BOOL, "ExecuteEveryFrame", yes(false)))?;
-        let plain: usize = parallel(a, &format!("{tag}#set{j}"), &[write, apply, index])?;
-        sets.push(match quest {
-            Some(_) => {
-                let path: Vec<u8> = text(a, &format!("Work/Actor/{}.engine__actor__ActorParam.gyml", g.name));
-                let seed_p: String = format!("{tag}#push{j}");
-                let push: usize = a.add_node(&Spec::node(PUSH, &seed_p).prop(BOOL, "ExecuteEveryFrame", yes(false)).idle(S32, "Num", int(1)).constant(STR, "ActorName", path))?;
-                let lend: usize = parallel(a, &format!("{tag}#lend{j}"), &[push, write, apply, index])?;
-                selector(a, &format!("{tag}#have{j}"), have, 0, plain, lend)?
-            }
-            None => plain,
+        if quest.is_none() && !g.push_always {
+            sets.push(parallel(a, &format!("{tag}#set{j}"), &[write, apply, index])?);
+            continue;
+        }
+        let plain: Option<usize> = if g.push_always { None } else { Some(parallel(a, &format!("{tag}#set{j}"), &[write, apply, index])?) };
+        let path: Vec<u8> = text(a, &format!("Work/Actor/{}.engine__actor__ActorParam.gyml", g.name));
+        let seed_p: String = format!("{tag}#push{j}");
+        let push: usize = a.add_node(&Spec::node(PUSH, &seed_p).prop(BOOL, "ExecuteEveryFrame", yes(false)).idle(S32, "Num", int(1)).constant(STR, "ActorName", path))?;
+        let lend: usize = parallel(a, &format!("{tag}#lend{j}"), &[push, write, apply, index])?;
+        sets.push(match plain {
+            Some(p) => selector(a, &format!("{tag}#have{j}"), have, 0, p, lend)?,
+            None => lend,
         });
     }
     let n: usize = list.len();
@@ -488,11 +497,18 @@ mod tests {
         let mut out: Vec<String> = Vec::new();
         while i != dummy {
             let set: usize = plain(a, kid(a, i, "True"));
-            let write: usize = kids(a, set)[0];
+            let write: usize = kids(a, set).into_iter().find(|&k| a.el_name(k) == "SeqOneShotSetNonStructGameDataString64").unwrap();
             out.push(a.in_str(write, "Value").unwrap().to_string());
             i = kid(a, i, "False");
         }
         out
+    }
+
+    #[test]
+    fn only_the_two_collector_masks_are_always_pushed() {
+        let pushed: Vec<(&str, &str, bool)> = HEAD.iter().chain(BOOTS.iter()).filter(|g| g.push_always).map(|g| (g.name, g.owned, g.quest)).collect();
+        assert_eq!(pushed, [("Armor_Child_Mask_Amiibo0", "IsGet.Armor_Child_Mask_Amiibo0", false), ("Armor_Child_Mask_Amiibo1", "IsGet.Armor_Child_Mask_Amiibo1", false)]);
+        assert_eq!(HEAD.iter().filter(|g| g.quest).count(), 8);
     }
 
     #[test]
@@ -554,7 +570,7 @@ mod tests {
         let bunny = found.iter().find(|f| f.0 == "Armor_Child_Mask_Bunny").unwrap();
         assert_eq!(bunny.1, [&names[4..], &names[..3]].concat());
         let child_lens = found.iter().find(|f| f.0 == "Armor_Child_GlassTruth").unwrap();
-        assert_eq!(child_lens.1, names[..8].to_vec(), "the Lens wraps round to the masks");
+        assert_eq!(child_lens.1, names[..10].to_vec(), "the Lens wraps round to the masks");
         assert_eq!(tried(&a, pick, dummy), names, "an unknown current item starts from the first owned");
         let first_set: usize = kid(&a, pick, "True");
         assert_eq!(a.el_type(first_set), BOOL_SELECTOR);
@@ -576,13 +592,20 @@ mod tests {
         assert_eq!(a.in_str(step, "GameDataFullName"), Some(MASK_QUEST));
         let value = a.input(5, a.find_in(done, 5, "ValueB").unwrap()).unwrap().src as usize;
         assert_eq!(a.in_str(value, "String"), Some(QUEST_DONE));
-        let lens_first: usize = {
-            let mut i: usize = pick;
-            for _ in 0..8 {
-                i = kid(&a, i, "False");
-            }
-            i
-        };
+        let step_at = |n: usize| (0..n).fold(pick, |i, _| kid(&a, i, "False"));
+        for j in [8, 9] {
+            let at: usize = step_at(j);
+            assert_eq!(a.in_str(reads(&a, at, BOOL).0, "GameDataFullName"), Some(HEAD[j].owned), "the mask quest does not lend a collector's mask");
+            let steps: Vec<usize> = kids(&a, kid(&a, at, "True"));
+            assert_eq!(
+                steps.iter().map(|&i| a.el_name(i)).collect::<Vec<&str>>(),
+                [PUSH, "SeqOneShotSetNonStructGameDataString64", "SeqSyncPlayerEquipmentAndGameData", "SeqOneShotPouchTargetSyncEquipmentIndex"],
+                "a collector's mask always goes into the pouch before it is worn"
+            );
+            let path: String = format!("Work/Actor/{}.engine__actor__ActorParam.gyml", HEAD[j].name);
+            assert_eq!((a.in_str(steps[0], "ActorName"), a.in_str(steps[1], "Value")), (Some(path.as_str()), Some(HEAD[j].name)));
+        }
+        let lens_first: usize = step_at(10);
         assert_eq!(a.in_str(reads(&a, lens_first, BOOL).0, "GameDataFullName"), Some("IsGet.Armor_GlassTruth"), "the Lens needs the Lens itself");
 
         let down: usize = kid(&a, held, "False");

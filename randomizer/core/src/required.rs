@@ -44,6 +44,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(fast::reveal::files());
     out.insert(intro_skip::FILE.to_string());
     out.extend(crate::qol::files());
+    out.extend(crate::qol::mask_shelf::sources());
     out.extend(crate::qol::owl_exit::sources());
     out.extend(crate::qol::owl_land::sources());
     out.extend(SPOTS.iter().map(|s| s.flow.to_string()));

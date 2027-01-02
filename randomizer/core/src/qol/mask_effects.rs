@@ -816,6 +816,7 @@ mod tests {
     use super::*;
     use crate::byml::Byml;
     use crate::difficulty;
+    use crate::qol::mask_shelf::SHELVES;
     use crate::qol::{self, bunny};
     use crate::romfs::Romfs;
     use crate::rsizetable::{self, Rst};
@@ -891,7 +892,13 @@ mod tests {
             let on: Generated = generate_data(&d, &with(&[(SETTING, Value::Bool(true))]), seed, &GenOpts::default()).unwrap();
             assert_eq!(off.seed_file.placements, on.seed_file.placements, "{seed}");
             assert_eq!(off.seed_file.enemies, on.seed_file.enemies, "{seed}");
+            assert_eq!(off.seed_file.drops, on.seed_file.drops, "{seed}");
+            assert!(SHELVES.iter().all(|s| !on.seed_file.placements.keys().any(|l| l.contains(s.item) || l.contains(s.flow))), "{seed}: the shelf is no check");
         }
+        let mut bad: Vec<String> = Vec::new();
+        let (off, on): (qol::Opts, qol::Opts) = (qol::read(&Settings::default(), &mut bad), qol::read(&with(&[(SETTING, Value::Bool(true))]), &mut bad));
+        assert!(bad.is_empty());
+        assert_eq!(off.logic(), on.logic());
     }
 
     #[test]

@@ -96,7 +96,7 @@ fn slot(list: &mut Vec<String>, name: &str) -> u16 {
     (list.len() - 1) as u16
 }
 
-pub(super) fn query(f: &mut Flow, actor: &str, name: &str) -> Res<(u16, u16)> {
+pub(crate) fn query(f: &mut Flow, actor: &str, name: &str) -> Res<(u16, u16)> {
     let a: usize = actor_at(f, actor)?;
     Ok((a as u16, slot(&mut f.actors[a].queries, name)))
 }
@@ -106,7 +106,7 @@ pub(super) fn action(f: &mut Flow, actor: &str, name: &str) -> Res<(u16, u16)> {
     Ok((a as u16, slot(&mut f.actors[a].actions, name)))
 }
 
-pub(super) fn cont(items: Vec<(&str, Val)>) -> Option<Cont> {
+pub(crate) fn cont(items: Vec<(&str, Val)>) -> Option<Cont> {
     Some(Cont { items: items.into_iter().map(|(k, v)| (k.to_string(), v)).collect() })
 }
 
@@ -133,7 +133,7 @@ pub fn lose_heart_boot(raw: &[u8]) -> Res<Vec<u8>> {
     lose_heart_boot_with(raw, KEEP)
 }
 
-pub(super) fn trigger(f: &mut Flow, name: String, next: u16, actor: &str, act: &str, params: Option<Cont>) -> Res<u16> {
+pub(crate) fn trigger(f: &mut Flow, name: String, next: u16, actor: &str, act: &str, params: Option<Cont>) -> Res<u16> {
     let (a, n): (u16, u16) = action(f, actor, act)?;
     f.push(name, Kind::Action { next, actor: a, act: n, params })
 }
