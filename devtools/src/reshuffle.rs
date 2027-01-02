@@ -1045,4 +1045,20 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn bug_dmc_child_flood_stays_inside_the_crater_wall() {
+        let Some(mut g) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let gr: pa::Ground = pa::ground_of(&mut g.lib, &g.names, "DeathMountainCrater_Child").unwrap();
+        let s: &crate::solid::Solid = &gr.land.solid;
+        for out in [[3.5, 128.92, 58.5], [2.5, 127.147, 69.5], [-16.5, 127.262, 61.5]] {
+            assert!(!gr.reach.holds(s, out), "outer hillside {out:?} leaked through crater wall");
+        }
+        for inside in [[1.54, 128.1, 48.32], [-17.373, 68.89, 52.575], [-50.847, 71.165, -0.197]] {
+            assert!(gr.reach.holds(s, inside), "playable spot {inside:?} lost");
+        }
+    }
 }

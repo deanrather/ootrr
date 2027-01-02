@@ -11,6 +11,7 @@ pub const WIDE_CELL: f64 = 1.0;
 pub const WIDE_FROM: usize = 150_000;
 pub const UP: f64 = 1.3;
 pub const WAIST: f64 = 0.6;
+pub const CHEST: f64 = 1.0;
 pub const ROOM: f64 = 0.9;
 pub const LAYER: f64 = 0.3;
 pub const SLOPE: f64 = 0.5;
@@ -126,8 +127,9 @@ impl Reach {
     fn step(&self, s: &Solid, a: (i32, i32), ya: f64, b: (i32, i32), yb: f64) -> bool {
         let (ax, az): (f64, f64) = self.mid(a);
         let (bx, bz): (f64, f64) = self.mid(b);
-        let top: f64 = ya.max(yb) + WAIST;
-        if !clear(s, [ax, top, az], [bx, top, bz]) {
+        let hi: f64 = ya.max(yb);
+        let top: f64 = hi + WAIST;
+        if !clear(s, [ax, top, az], [bx, top, bz]) || !clear(s, [ax, hi + CHEST, az], [bx, hi + CHEST, bz]) {
             return false;
         }
         if yb > ya + LAYER && !clear(s, [ax, ya + LAYER, az], [ax, top, az]) {
@@ -355,6 +357,15 @@ mod tests {
         let r: Reach = Reach::of(&s, None, &[[-5.0, 2.0, 0.0], [5.0, 0.0, 0.0]], CELL);
         assert!(r.seeds == 1 && r.holds(&s, [-2.0, 2.0, 3.0]));
         assert!(!r.holds(&s, [3.0, 0.0, 0.0]) && !r.holds(&s, [3.0, -1.0, 0.0]) && !r.holds(&s, [5.0, 0.5, 0.0]));
+    }
+
+    #[test]
+    fn bug_a_wall_hanging_above_waist_still_stops_the_flood() {
+        let mut s: Solid = Solid::default();
+        floor(&mut s, 20.0, 0.0, YES);
+        quad(&mut s, [[5.0, 0.85, -20.0], [5.0, 0.85, 20.0], [5.0, 6.0, 20.0], [5.0, 6.0, -20.0]], YES, 2);
+        let r: Reach = Reach::of(&s, None, &[[0.0, 0.0, 0.0]], WIDE_CELL);
+        assert!(r.holds(&s, [3.0, 0.0, 0.0]) && !r.holds(&s, [7.0, 0.0, 0.0]));
     }
 
     #[test]
