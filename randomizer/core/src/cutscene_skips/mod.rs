@@ -1,6 +1,7 @@
 mod check;
 mod emit;
 mod facts;
+mod ocarina;
 mod plan;
 mod scenes;
 
@@ -30,7 +31,7 @@ fn live() -> impl Iterator<Item = &'static Row> {
 }
 
 pub(crate) fn sources() -> Vec<String> {
-    live().flat_map(files).map(|f| format!("Event/EventFlow/{f}.bfevfl.zs")).collect()
+    live().flat_map(files).chain([ocarina::FLOW.to_string()]).map(|f| format!("Event/EventFlow/{f}.bfevfl.zs")).collect()
 }
 
 pub(crate) fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, work: &P) -> Res<()> {
@@ -47,6 +48,7 @@ pub(crate) fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, work: &P) -> Res<()> {
             }
         }
     }
+    crate::story_skip::stage_late(rf, outs, work, ocarina::FLOW, ocarina::patch)?;
     let staged: Vec<(String, Vec<u8>)> = outs.iter().map(|o| (o.path.clone(), o.z.clone())).collect();
     let mut all: std::collections::HashMap<String, Flow> = flows_in(rf, work)?;
     all.extend(flows_of(rf, &staged)?);

@@ -15,7 +15,7 @@ const DIR: &str = "Event/EventFlow";
 const EXT: &str = ".bfevfl.zs";
 const SHADOW: &str = "Dm_MelodyGet_Shadow";
 
-fn game() -> Option<Romfs> {
+pub(super) fn game() -> Option<Romfs> {
     let p: std::path::PathBuf = ootrr_game::test_romfs::path();
     if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
         eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
@@ -28,7 +28,7 @@ fn names(rf: &Romfs) -> Vec<String> {
     rf.list(DIR).unwrap().iter().filter_map(|n| n.rsplit('/').next()?.strip_suffix(EXT).map(str::to_string)).collect()
 }
 
-fn read(rf: &mut Romfs, flow: &str) -> Bf {
+pub(super) fn read(rf: &mut Romfs, flow: &str) -> Bf {
     Bf::parse(&rf.read_zs(&format!("{DIR}/{flow}{EXT}")).unwrap()).unwrap()
 }
 
