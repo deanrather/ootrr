@@ -1,8 +1,8 @@
 use super::feints::{distance_condition, edit_selectors};
 use super::*;
 
-const SELECTOR_FILE: &str = ".game__bsa__ActionVerbContainerSelector.bgyml";
-const ROWS: &str = "ActionVerbContainers";
+pub(super) const SELECTOR_FILE: &str = ".game__bsa__ActionVerbContainerSelector.bgyml";
+pub(super) const ROWS: &str = "ActionVerbContainers";
 const NO_VERB: u32 = 3_069_107_721;
 const RESULT_POLICY: u32 = 192_803_401;
 const START_FAILED: u32 = 1_735_033_987;
@@ -11,7 +11,7 @@ const LOS_SLOT: u32 = 460_120_899;
 const TARGET_HASH: u32 = 3_302_911_485;
 const TARGET_SLOT: u32 = 2_100_190_989;
 const TARGET_ATTENTION: u32 = 1_217_591_945;
-const MAX_WEIGHT: f32 = 100.0;
+pub(super) const MAX_WEIGHT: f32 = 100.0;
 
 pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
     id: "selector_row",

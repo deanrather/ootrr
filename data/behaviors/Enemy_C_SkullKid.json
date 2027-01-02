@@ -53,7 +53,7 @@
         "replacement_brain_verb": 12,
         "lost_sight_brain_verb": 12,
         "territory_outside_brain_verb": 12,
-        "wait_sense_type": 0,
+        "wait_sense_type": 1,
         "disable_hit_dodge": true,
         "enable_environmental_deaths": true
       }

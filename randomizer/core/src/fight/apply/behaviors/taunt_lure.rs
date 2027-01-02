@@ -172,7 +172,7 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     }
     let verb: &str = lure.command.split(':').next().unwrap_or_default();
     let taunt: String = format!("{verb}:{LURE}");
-    let wait: String = format!("{HOLD_VERB}:{LURE}");
+    let wait: String = if verb == HOLD_VERB { format!("{taunt}Hold") } else { format!("{HOLD_VERB}:{LURE}") };
     if !valid_command_name(&taunt) {
         return Err(refuse(format!("invalid command {:?}", lure.command)).into());
     }

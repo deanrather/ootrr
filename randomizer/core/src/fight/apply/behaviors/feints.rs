@@ -373,7 +373,7 @@ fn is_matching_action(item: &Nd, verb_hash: u32, base_var: &str) -> bool {
     verb_ok && item.get("ActionVerbVariation").and_then(Nd::as_str) == Some(base_var)
 }
 
-fn container_matches(c: &Nd, verb_hash: u32, base_var: &str) -> bool {
+pub(super) fn container_matches(c: &Nd, verb_hash: u32, base_var: &str) -> bool {
     c.get("ActionList")
         .and_then(Nd::as_arr)
         .is_some_and(|list| list.iter().any(|item| is_matching_action(item, verb_hash, base_var)))

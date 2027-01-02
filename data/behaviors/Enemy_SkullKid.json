@@ -6,15 +6,86 @@
   "enhanced": [
     {
       "op": "behavior",
+      "id": "volley_mix",
+      "card": "selector_equalize",
+      "values": {
+        "selector": "LandBattle",
+        "commands": ["BasicAttack:once", "BasicAttack:twice", "BasicAttack:thrice"],
+        "weight": 1.0
+      }
+    },
+    {
+      "op": "behavior",
       "id": "split_volley",
       "card": "attack_chain",
-      "values": { "move": "Skull Kid: split volley", "gap": 6, "recovery": 36 }
+      "values": { "move": "Skull Kid: split volley", "gap": 6, "recovery": 42 }
     },
     {
       "op": "behavior",
       "id": "vault_triple",
       "card": "attack_chain",
-      "values": { "move": "Skull Kid: vault before triple shot", "gap": 6, "recovery": 36 }
+      "values": { "move": "Skull Kid: vault before triple shot", "gap": 6, "recovery": 48 }
+    },
+    {
+      "op": "behavior",
+      "id": "flute_taunt",
+      "card": "taunt_lure",
+      "values": {
+        "route": "selector",
+        "selector": "LandBattle",
+        "command": "Wait",
+        "min_dist": 5.0,
+        "max_dist": 18.0,
+        "weight": 1.5,
+        "taunt_frames": 96,
+        "hold_frames": 36
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "forest_nut",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack:twice",
+        "variation": "ForestNut",
+        "chance": 50,
+        "donor_actor": "Enemy_Octorok",
+        "donor_projectile": "Octorok_Bullet",
+        "slot": "ForestNut",
+        "bone": "Weapon_L",
+        "charge": 66,
+        "charge_as": "Surprise",
+        "face_frames": 42,
+        "speed": 14.0,
+        "damage": 4,
+        "min_distance": 4.5,
+        "recovery": 54,
+        "recover_as": "Battle_Wait",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "spin_dart",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack:thrice",
+        "variation": "SpinDart",
+        "chance": 40,
+        "donor_actor": "Enemy_SkullKid",
+        "donor_projectile": "SkullKid_Bullet",
+        "slot": "SpinDart",
+        "bone": "Weapon_L",
+        "charge": 72,
+        "charge_as": "Surprise",
+        "spin_revolutions": 1.0,
+        "speed": 30.0,
+        "damage": 4,
+        "min_distance": 4.0,
+        "recovery": 54,
+        "recover_as": "Battle_Wait",
+        "in_action_root": true
+      }
     }
   ]
 }

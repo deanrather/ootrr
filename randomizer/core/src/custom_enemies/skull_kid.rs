@@ -222,7 +222,7 @@ mod tests {
 
         let bw: Ainb = Ainb::parse(&made.iter().find(|e| e.name == format!("AI/{wait_file}")).unwrap().data).unwrap();
         let bw_ts: usize = bw.find_els(TARGET_SEARCH)[0];
-        assert_eq!(bw.in_s32(bw_ts, "SenseType"), Some(0));
+        assert_eq!(bw.in_s32(bw_ts, "SenseType"), Some(1));
 
         let ar: Ainb = Ainb::parse(&made.iter().find(|e| e.name == action_root_path).unwrap().data).unwrap();
         assert!(audit(&ar).is_empty(), "{:?}", audit(&ar));
@@ -257,6 +257,146 @@ mod tests {
         assert!(pk::sized(&mut rf, &mut rst, &m1).unwrap() >= m1.sizes.len());
         for (p, sz) in &m1.sizes {
             assert_eq!(rst.get(p), Some(*sz), "missing rsize for {p}");
+        }
+    }
+
+    fn base_recipe(on: bool) -> Recipe {
+        let (_, raw): &(&str, &str) = crate::custom_enemies::IN_PLACE_RECIPES.iter().find(|(e, _)| *e == BASE).unwrap();
+        Layers::enhanced(on).resolve(&parse(raw).unwrap()).unwrap()
+    }
+
+    fn kids(a: &Ainb, i: usize) -> Vec<usize> {
+        a.params[i].group(2).iter().map(|p| p.a as usize).collect()
+    }
+
+    fn walk(a: &Ainb, i: usize, above: &mut Vec<usize>, seen: &mut Vec<usize>) {
+        assert!(!above.contains(&i), "node {i} {} calls itself", a.el_name(i));
+        if !seen.contains(&i) {
+            seen.push(i);
+            above.push(i);
+            for kid in kids(a, i) {
+                walk(a, kid, above, seen);
+            }
+            above.pop();
+        }
+    }
+
+    fn reached(a: &Ainb, command: &str) -> Vec<usize> {
+        let mut seen: Vec<usize> = Vec::new();
+        walk(a, a.cmd_root(command).unwrap(), &mut Vec::new(), &mut seen);
+        seen
+    }
+
+    fn own_entry<'a>(es: &'a [Entry], vanilla: &[Entry], part: &str) -> &'a Entry {
+        let hits: Vec<&Entry> = es.iter().filter(|e| e.name.contains(part) && !vanilla.iter().any(|v| v.name == e.name)).collect();
+        assert_eq!(hits.len(), 1, "{part}: {:?}", hits.iter().map(|e| &e.name).collect::<Vec<&String>>());
+        hits[0]
+    }
+
+    fn assert_moves(es: &[Entry], vanilla: &[Entry], who: &str) {
+        let was: Ainb = vanilla
+            .iter()
+            .filter(|e| e.name.ends_with(".action.root.ainb"))
+            .map(|e| Ainb::parse(&e.data).unwrap())
+            .find(|a| a.cmd_root("BasicAttack:thrice").is_some())
+            .unwrap();
+        let old = |command: &str| -> usize { was.cmd_root(command).unwrap() };
+        let root: Ainb = Ainb::parse(&own_entry(es, vanilla, ".action.root.").data).unwrap();
+        let wave: usize = root.cmd_root("BasicAttack:SpinDart").unwrap();
+        let nut: usize = root.cmd_root("BasicAttack:ForestNut").unwrap();
+        assert_eq!(root.cmd_root("BackFlip"), Some(old("BackFlip")), "{who}");
+
+        let thrice: Vec<usize> = reached(&root, "BasicAttack:thrice");
+        assert!(thrice.contains(&wave) && thrice.contains(&old("BackFlip")) && thrice.contains(&old("BasicAttack:thrice")), "{who}");
+        assert!(!thrice.contains(&nut), "{who}");
+
+        let twice: Vec<usize> = reached(&root, "BasicAttack:twice");
+        assert!(twice.contains(&nut) && twice.contains(&old("BasicAttack:twice")) && !twice.contains(&wave), "{who}");
+        let once: Vec<usize> = reached(&root, "BasicAttack:once");
+        for step in ["BasicAttack:once", "SideStep", "BasicAttack:twice"] {
+            assert!(once.contains(&old(step)), "{who} {step}");
+        }
+        assert!(!once.contains(&nut) && !once.contains(&wave), "{who}");
+        for (command, frames) in [("Wait:TauntLure", 96.0), ("Wait:TauntLureHold", 36.0)] {
+            let timer: usize = kids(&root, root.cmd_root(command).unwrap())[0];
+            assert_eq!(root.prop_f32(timer, "BaseFrameTime"), Some(frames), "{who} {command}");
+        }
+
+        let picks: By = By::parse(&own_entry(es, vanilla, "ActionVerbContainerSelector.bgyml").data).unwrap();
+        let rows: &[Nd] = picks.root.get("ActionVerbContainers").and_then(Nd::as_arr).unwrap();
+        let named = |row: &Nd| -> Vec<String> {
+            row.get("ActionList")
+                .and_then(Nd::as_arr)
+                .unwrap()
+                .iter()
+                .map(|x| x.get("ActionVerbVariation").and_then(Nd::as_str).unwrap().to_string())
+                .collect()
+        };
+        for dart in ["once", "twice", "thrice"] {
+            let row: &Nd = rows.iter().find(|r| named(r) == [dart]).unwrap();
+            assert_eq!(row.get("PickConditions"), Some(&Nd::Arr(Vec::new())), "{who} {dart}");
+            assert_eq!(row.get("RandomWeight"), Some(&Nd::F32(1.0)), "{who} {dart}");
+        }
+        let lure: &Nd = rows.last().unwrap();
+        assert_eq!(named(lure), ["TauntLure", "TauntLureHold"], "{who}");
+        assert_eq!(lure.get("RandomWeight"), Some(&Nd::F32(1.5)), "{who}");
+
+        let shots: By = By::parse(&own_entry(es, vanilla, "ShooterParam.bgyml").data).unwrap();
+        let slots: &[Nd] = shots.root.get("ShootableActorSettings").and_then(Nd::as_arr).unwrap();
+        assert_eq!(slots.len(), 3, "{who}");
+        assert!(slots[0].get("Actor").and_then(Nd::as_str).unwrap().contains("SkullKid_Bullet"), "{who}");
+    }
+
+    #[test]
+    fn feat_enhanced_skull_kids_reach_every_move_without_a_loop() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let vanilla: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(BASE)).unwrap()).unwrap();
+        let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let layers: Layers = Layers::enhanced(true);
+        let (plain, notes): (Made, Vec<fa::Note>) = fa::stage_layers(&mut rf, &|_| None, &rst, &base_recipe(true), &layers).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        let custom: Made = stage_with(&mut rf, &|_| None, &rst, &layers).unwrap();
+        for (who, made) in [(BASE, &plain), (CLASS, &custom)] {
+            pk::sized(&mut rf, &mut rst, made).unwrap();
+            let packs: Vec<&Out> = made.outs.iter().filter(|o| o.path.starts_with("Pack/Actor/")).collect();
+            assert_eq!(packs.len(), 3, "{who}");
+            for out in packs {
+                let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+                for e in &es {
+                    assert!(e.name.len() <= 159, "{who}: {} is too long", e.name);
+                    if !e.name.starts_with("Debug/") {
+                        assert!(rst.get(&e.name).is_some(), "{who}: {} has no size", e.name);
+                    }
+                    if e.name.ends_with(".ainb") {
+                        let a: Ainb = Ainb::parse(&e.data).unwrap();
+                        assert!(audit(&a).is_empty(), "{who} {}: {:?}", e.name, audit(&a));
+                    }
+                }
+                if out.path == pk::pack_of(who) {
+                    for v in vanilla.iter().filter(|v| v.name != pk::actor_file(who) && v.name != pk::actor_file(BASE)) {
+                        assert_eq!(es.iter().find(|e| e.name == v.name).unwrap().data, v.data, "{who} {}", v.name);
+                    }
+                    assert_moves(&es, &vanilla, who);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn feat_skull_kid_without_enhanced_keeps_the_games_own_pack() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(BASE)).unwrap()).unwrap();
+        let r: Recipe = base_recipe(false);
+        assert!(r.changes.is_empty());
+        let ap: fa::Applied = fa::apply(&es, &r, &mut rf).unwrap();
+        assert!(ap.own.is_empty() && ap.extra_packs.is_empty());
+        assert_eq!(ap.entries.len(), es.len());
+        for e in &es {
+            assert_eq!(ap.entries.iter().find(|x| x.name == e.name).unwrap().data, e.data, "{}", e.name);
         }
     }
 }
