@@ -120,8 +120,7 @@ impl<'a> Source<'a> {
         let shared: BS<String> = detect.shared(d)?;
         let name = |i: ItemId| -> String { w.items.names[i].clone() };
         let mut copies: BM<String, usize> = BM::new();
-        let away = crate::slice::data::away().items.into_iter().map(|(i, _)| i);
-        for i in w.real.iter().filter_map(|l| pl.get(*l)).map(name).chain(away) {
+        for i in w.real.iter().filter_map(|l| pl.get(*l)).map(name).chain(crate::slice::data::away().items.into_iter().map(|(i, _)| i)) {
             *copies.entry(i).or_default() += 1;
         }
         let mut start: BM<String, usize> = BM::new();
@@ -364,7 +363,7 @@ pub fn patch(b: &mut Bf, cards: &[Card], stones: &BM<u32, String>) -> Res<()> {
 pub mod tests {
     use super::super::card::{check_all, BODY_CHARS, BODY_ROWS, TITLE_CHARS};
     use super::*;
-    use crate::hints::SKIP;
+    use crate::hints::{Hint, SKIP};
 
     pub const CHESTS: [&str; 4] = ["KF Midos Top Left Chest", "KF Midos Top Right Chest", "KF Midos Bottom Left Chest", "KF Midos Bottom Right Chest"];
     const POT: &str = "LLR Talons House Pot 1";
@@ -382,7 +381,7 @@ pub mod tests {
     }
 
     pub fn hint(kind: HintKind, raw: &str, place: &str, locs: &[&str]) -> Said {
-        let mut t: Told = Told::new(kind, raw, place.to_string(), None);
+        let mut t: Told = Told::new(kind, raw, Hint::own(raw, place.to_string(), false), None);
         t.locations = locs.iter().map(|l| l.to_string()).collect();
         Said::Item(t)
     }
@@ -430,8 +429,8 @@ pub mod tests {
         assert!(m.cards.iter().all(|c| c.kind == Ck::Single && c.done.is_none() && c.quiet_done && is_hint(c) && c.lines.is_empty()));
         assert_eq!((one.id.as_str(), one.title.as_str(), one.unlock.as_deref()), ("OOTRR_Hint_01", "Hint: Gossip Stone", Some("OOTRR_HintActive_01_Exp")));
         assert_eq!(one.any, [AnyOf { unset: vec![chest_flag(&d, CHESTS[0])], ..AnyOf::all("OOTRR_HintActive_01_Exp", &[&seen(1)]) }]);
-        assert_eq!(one.body, "A Gossip Stone whispered:\n\"They say that a Progressive Hookshot lies in Kokiri\nForest.\"");
-        assert_eq!(one.heading, "Find a Hookshot in Kokiri Forest");
+        assert_eq!(one.body, "A Gossip Stone whispered:\n\"They say that a grappling tool lies in Kokiri Forest.\"");
+        assert_eq!(one.heading, "Find a grappling tool in Kokiri Forest");
         assert_eq!((two.id.as_str(), two.title.as_str()), ("OOTRR_Hint_02", "Hint: Sacred Meadow"));
         assert!(two.body.starts_with("A Gossip Stone in the Sacred Forest Meadow whispered:\n\"They say that "), "{}", two.body);
         assert_eq!((wants(one), wants(two)), (vec![chest_flag(&d, CHESTS[0])], vec![chest_flag(&d, CHESTS[2])]));
@@ -452,9 +451,7 @@ pub mod tests {
     #[test]
     fn feat_every_hint_text_fits_its_pane_and_keeps_the_quest_voice() {
         let d: Data = Data::load().unwrap();
-        let names = d.items.iter().filter(|i| i.adv && !SKIP.contains(&i.kind.as_str())).map(|i| i.name.as_str());
-        let souls = crate::enemy_souls::souls::all().chain(crate::boss_souls::all()).map(|b| b.item);
-        let items: BS<&str> = names.chain(souls).collect();
+        let items: BS<&str> = d.items.iter().filter(|i| i.adv && !SKIP.contains(&i.kind.as_str())).map(|i| i.name.as_str()).chain(crate::enemy_souls::souls::all().chain(crate::boss_souls::all()).map(|b| b.item)).collect();
         assert!(items.len() > 100);
         let titles: BS<String> = AREAS.iter().map(|(_, a)| title(Some(a))).chain([title(None)]).collect();
         assert_eq!(titles.len(), AREAS.len() + 1);
@@ -464,7 +461,7 @@ pub mod tests {
         }
         for raw in items {
             for (place, _) in crate::hints::area::AREAS {
-                let t: Told = Told::wanted(raw, place.to_string(), None);
+                let t: Told = Told::wanted(raw, Hint::own(raw, place.to_string(), false), None);
                 let h: String = heading(&t);
                 assert!(h.chars().count() <= LINE_CHARS && h.starts_with("Find "), "{h}");
                 assert!(!h.contains("Link") && !h.to_lowercase().contains("forge") && !h.contains('/') && !h.contains("in the area"), "{h}");
@@ -484,7 +481,7 @@ pub mod tests {
             let word: &str = if key == "DEATH_MOUNTAIN_TRAIL" { "on" } else { "in" };
             assert!(body(Some(a), "x").starts_with(&format!("A Gossip Stone {word} {a} whispered:\n")), "{a}");
         }
-        let find = |place: &str| -> String { heading(&Told::wanted("Bow", place.to_string(), None)) };
+        let find = |place: &str| -> String { heading(&Told::wanted("Bow", Hint { item: "the Bow".to_string(), place: place.to_string(), family: None }, None)) };
         assert!(find("Death Mountain Trail").ends_with(" on Death Mountain Trail"));
         assert!(find("Death Mountain Crater").ends_with(" in Death Mountain Crater"));
     }
@@ -545,8 +542,7 @@ pub mod tests {
     fn feat_only_an_item_found_once_is_read_as_held() {
         let (d, l): (Data, FlagList) = (Data::load().unwrap(), list());
         let src: Source = source(&d, &l, &[], &[]);
-        let kinds = d.items.iter().filter(|i| UNIQUE_KINDS.contains(&i.kind.as_str())).map(|i| i.name.as_str());
-        for raw in UNIQUE.into_iter().chain(WORN.map(|w| w.0)).chain(kinds) {
+        for raw in UNIQUE.into_iter().chain(WORN.map(|w| w.0)).chain(d.items.iter().filter(|i| UNIQUE_KINDS.contains(&i.kind.as_str())).map(|i| i.name.as_str())) {
             assert!(src.held(raw).is_some(), "{raw}");
         }
         for raw in ["Bottle with Milk", "Bombchus (10)", "Hylian Shield", "Magic Bean", "Buy Deku Nut (5)", "Triforce Piece"] {
@@ -558,8 +554,7 @@ pub mod tests {
     fn feat_an_enemy_check_reads_the_flag_of_its_drop_before_the_build_adds_it() {
         let (d, l): (Data, FlagList) = (Data::load().unwrap(), list());
         let src: Source = source(&d, &l, &[], &[]);
-        let foes = crate::enemy_rando::data::data().unwrap();
-        let loc: &str = foes.placements.iter().filter_map(|p| p.drop.as_deref()).find(|n| !src.exact(n).unwrap().is_empty()).unwrap();
+        let loc: &str = crate::enemy_rando::data::data().unwrap().placements.iter().filter_map(|p| p.drop.as_deref()).find(|n| !src.exact(n).unwrap().is_empty()).unwrap();
         let got: Vec<String> = src.exact(loc).unwrap();
         assert!(got.iter().all(|f| f.starts_with(crate::enemy_insanity::check::FLAG_HEAD) && !src.is(f, "Bool")), "{got:?}");
     }

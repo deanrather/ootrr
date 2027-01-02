@@ -1632,7 +1632,7 @@ mod tests {
         let was: Ainb = Ainb::parse(&sarc::get(&old, CHALLENGE_ACTOR_EVENT).unwrap().data).unwrap();
         assert_eq!(runs(&was, SHOW_EVENT), [SHOW_ACTION]);
         let mut more: Vec<Out> = Vec::new();
-        stage(&mut rf, &mut more, &Log { cards: quest_cards() }).unwrap();
+        stage(&mut rf, &mut more, &Log { cards: quest_cards(), stones: BM::new() }).unwrap();
         let o: &Out = more.iter().find(|o| o.path == CHALLENGE_ACTOR_PACK).unwrap();
         let raw: Vec<u8> = rf.zs.decompress(&o.z).unwrap();
         assert_eq!((o.old, o.new), (raw.len(), raw.len()), "the pack does not grow");
@@ -2627,7 +2627,7 @@ mod tests {
         stage_flows(&mut rf, &mut late, work, &log).unwrap();
         let files: Vec<(String, Vec<u8>)> = late.iter().filter(|o| o.path == crate::hints::FLOW).map(|o| (o.path.clone(), o.z.clone())).collect();
         assert_eq!(files.len(), 1);
-        let flows = crate::flow_extra::analyzed::flows_of(&mut rf, &files).unwrap();
+        let flows: std::collections::HashMap<String, Flow> = crate::flow_extra::analyzed::flows_of(&mut rf, &files).unwrap();
         assert!(crate::flow_extra::analyzed::stage(&mut rf, &|_: &str| None, flows).unwrap().is_none(), "a stone calls a flow its row does not load");
         let mut plain: Vec<Out> = Vec::new();
         stage_flows(&mut rf, &mut plain, work, &Log { cards: everything(), stones: BM::new() }).unwrap();
