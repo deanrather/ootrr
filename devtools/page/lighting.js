@@ -207,11 +207,21 @@
     return JSON.parse(JSON.stringify(v));
   }
 
+  const HANDS_DEFAULT = {
+    curve: "exponential_half_life",
+    max_density_per_10k_m2: 150,
+    min_density_per_10k_m2: 0.95,
+    half_life_m: 7.5,
+    inner_start_radius_m: 6,
+    min_hand_spacing_m: 6,
+    multi_boss_blend: "max"
+  };
+
   function extractConfig(res) {
     const out = { version: res.version || 2 };
     if (Array.isArray(res.bgm_candidates)) out.bgm_candidates = res.bgm_candidates;
     if (res.navi && typeof res.navi === "object" && !Array.isArray(res.navi)) out.navi = res.navi;
-    out.default = res.default || { storm: false, hands: { max_active: 3, interval_frames: 300 }, factors: {} };
+    out.default = res.default || { storm: false, hands: cloneJson(HANDS_DEFAULT), factors: {} };
     out.areas = res.areas || {};
     return cloneJson(out);
   }
@@ -402,11 +412,16 @@
   }
 
   function defaultHandsOf(cfg) {
-    const h = cfg && cfg.default && cfg.default.hands;
-    return {
-      max_active: h && Number.isInteger(h.max_active) ? h.max_active : 3,
-      interval_frames: h && Number.isInteger(h.interval_frames) ? h.interval_frames : 300
-    };
+    return { ...HANDS_DEFAULT, ...(cfg && cfg.default && cfg.default.hands) };
+  }
+
+  function handsWith(base, densityRaw, halfRaw) {
+    const out = { ...base };
+    const density = parseFloat(densityRaw);
+    const half = parseFloat(halfRaw);
+    if (Number.isFinite(density)) out.max_density_per_10k_m2 = Math.max(out.min_density_per_10k_m2, density);
+    if (half > 0 && Number.isFinite(half)) out.half_life_m = half;
+    return out;
   }
 
   function getActiveFactorMap(cfg, areaKey, palKey) {
@@ -516,7 +531,7 @@
   function handsEqual(a, b) {
     if (!a && !b) return true;
     if (!a || !b) return false;
-    return Number(a.max_active) === Number(b.max_active) && Number(a.interval_frames) === Number(b.interval_frames);
+    return Object.keys(HANDS_DEFAULT).every((k) => a[k] === b[k]);
   }
 
   function countFactorDiffs(a, b) {
@@ -1300,8 +1315,8 @@
     const dhSel = byId("lt-dead-hands-select");
     const cbSel = byId("lt-cursed-by-select");
     const bgmSel = byId("lt-bgm-select");
-    const handsMax = byId("lt-hands-max");
-    const handsInt = byId("lt-hands-interval");
+    const handsDensity = byId("lt-hands-density");
+    const handsHalf = byId("lt-hands-half");
     const handsClr = byId("lt-hands-clear");
     const areaMeta = byId("lt-area-meta");
     const detailsSum = byId("lt-details-summary");
@@ -1390,31 +1405,31 @@
     }
 
     const defH = defaultHandsOf(LT.draftConfig);
-    if (handsMax && handsInt) {
+    if (handsDensity && handsHalf) {
       if (!isArea) {
-        handsMax.value = String(defH.max_active);
-        handsMax.placeholder = String(defH.max_active);
-        handsInt.value = String(defH.interval_frames);
-        handsInt.placeholder = String(defH.interval_frames);
+        handsDensity.value = String(defH.max_density_per_10k_m2);
+        handsDensity.placeholder = String(defH.max_density_per_10k_m2);
+        handsHalf.value = String(defH.half_life_m);
+        handsHalf.placeholder = String(defH.half_life_m);
         if (handsClr) handsClr.disabled = true;
       } else if (entry.hands) {
-        handsMax.value = String(entry.hands.max_active);
-        handsMax.placeholder = String(defH.max_active);
-        handsInt.value = String(entry.hands.interval_frames);
-        handsInt.placeholder = String(defH.interval_frames);
+        handsDensity.value = String(entry.hands.max_density_per_10k_m2);
+        handsDensity.placeholder = String(defH.max_density_per_10k_m2);
+        handsHalf.value = String(entry.hands.half_life_m);
+        handsHalf.placeholder = String(defH.half_life_m);
         if (handsClr) handsClr.disabled = false;
       } else {
-        handsMax.value = "";
-        handsMax.placeholder = String(defH.max_active) + " (default)";
-        handsInt.value = "";
-        handsInt.placeholder = String(defH.interval_frames) + " (default)";
+        handsDensity.value = "";
+        handsDensity.placeholder = String(defH.max_density_per_10k_m2) + " (default)";
+        handsHalf.value = "";
+        handsHalf.placeholder = String(defH.half_life_m) + " (default)";
         if (handsClr) handsClr.disabled = true;
       }
     }
 
     if (detailsSum && entry) {
       if (!isArea) {
-        detailsSum.textContent = "Storm " + (entry.storm ? "ON" : "OFF") + " · Hands " + defH.max_active + " / " + defH.interval_frames + "f";
+        detailsSum.textContent = "Storm " + (entry.storm ? "ON" : "OFF") + " · Hands " + defH.max_density_per_10k_m2 + " / " + defH.half_life_m + "m";
       } else {
         const dh = Number(entry.dead_hands ?? 1);
         const dhStr = dh === 0 ? ("Linked -> " + (entry.cursed_by || "?")) : (dh + "DH");
@@ -2564,29 +2579,27 @@
 
   function updateHandsField() {
     if (!LT.draftConfig) return;
-    const maxEl = byId("lt-hands-max");
-    const intEl = byId("lt-hands-interval");
-    if (!maxEl || !intEl) return;
+    const densityEl = byId("lt-hands-density");
+    const halfEl = byId("lt-hands-half");
+    if (!densityEl || !halfEl) return;
     const defH = defaultHandsOf(LT.draftConfig);
-    const maxRaw = String(maxEl.value || "").trim();
-    const intRaw = String(intEl.value || "").trim();
+    const densityRaw = String(densityEl.value || "").trim();
+    const halfRaw = String(halfEl.value || "").trim();
+    const show = (h) => {
+      densityEl.value = String(h.max_density_per_10k_m2);
+      halfEl.value = String(h.half_life_m);
+    };
     if (LT.selectedArea === "default") {
-      const m = Math.max(0, Math.round(parseFloat(maxRaw) || 0));
-      const iv = Math.max(1, Math.round(parseFloat(intRaw) || 1));
-      LT.draftConfig.default.hands = { max_active: m, interval_frames: iv };
-      maxEl.value = String(m);
-      intEl.value = String(iv);
+      LT.draftConfig.default.hands = handsWith(defH, densityRaw, halfRaw);
+      show(LT.draftConfig.default.hands);
     } else {
       const entry = getEntry(LT.draftConfig, LT.selectedArea);
       if (!entry) return;
-      if (!maxRaw && !intRaw) {
+      if (!densityRaw && !halfRaw) {
         delete entry.hands;
       } else {
-        const m = maxRaw ? Math.max(0, Math.round(parseFloat(maxRaw) || 0)) : (entry.hands ? entry.hands.max_active : defH.max_active);
-        const iv = intRaw ? Math.max(1, Math.round(parseFloat(intRaw) || 1)) : (entry.hands ? entry.hands.interval_frames : defH.interval_frames);
-        entry.hands = { max_active: m, interval_frames: iv };
-        maxEl.value = String(m);
-        intEl.value = String(iv);
+        entry.hands = handsWith(entry.hands || defH, densityRaw, halfRaw);
+        show(entry.hands);
       }
       const clr = byId("lt-hands-clear");
       if (clr) clr.disabled = !entry.hands;
@@ -2680,8 +2693,8 @@
           ),
           mk("div", { className: "lt-row" },
             mk("label", { className: "lt-lbl" }, "Spooky BGM", mk("select", { id: "lt-bgm-select", disabled: true })),
-            mk("label", { className: "lt-lbl" }, "Hands Max", mk("input", { id: "lt-hands-max", type: "number", className: "lt-num", min: "0", max: "20", step: "1", style: { width: "64px" } })),
-            mk("label", { className: "lt-lbl" }, "Interval (f)", mk("input", { id: "lt-hands-interval", type: "number", className: "lt-num", min: "1", max: "3600", step: "30", style: { width: "76px" } })),
+            mk("label", { className: "lt-lbl" }, "Hand Density", mk("input", { id: "lt-hands-density", type: "number", className: "lt-num", min: "0", step: "any", style: { width: "64px" } })),
+            mk("label", { className: "lt-lbl" }, "Half-life (m)", mk("input", { id: "lt-hands-half", type: "number", className: "lt-num", min: "0", step: "any", style: { width: "76px" } })),
             mk("button", { id: "lt-hands-clear", type: "button", disabled: true, text: "Use Default" })
           )
         )
@@ -3010,12 +3023,12 @@
       updateSaveBar();
     });
 
-    const handsMaxEl = byId("lt-hands-max");
-    const handsIntEl = byId("lt-hands-interval");
-    guardEdit(handsMaxEl);
-    guardEdit(handsIntEl);
-    handsMaxEl.addEventListener("change", updateHandsField);
-    handsIntEl.addEventListener("change", updateHandsField);
+    const densityEl = byId("lt-hands-density");
+    const halfEl = byId("lt-hands-half");
+    guardEdit(densityEl);
+    guardEdit(halfEl);
+    densityEl.addEventListener("change", updateHandsField);
+    halfEl.addEventListener("change", updateHandsField);
     byId("lt-hands-clear").addEventListener("click", () => {
       if (LT.selectedArea === "default") return;
       const entry = getEntry(LT.draftConfig, LT.selectedArea);

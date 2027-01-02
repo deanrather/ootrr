@@ -10,7 +10,6 @@ mod audit;
 mod audit_facts;
 #[cfg(test)]
 mod audit_probe;
-mod bin;
 mod body;
 mod boxes;
 mod byml_json;
@@ -58,8 +57,6 @@ mod links;
 mod live;
 mod logic_win;
 mod maps;
-mod mat;
-mod mesh;
 mod minimap;
 mod mods;
 mod movers;
@@ -127,6 +124,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use ootrr_core::error::{Error, Res};
+use ootrr_core::geom::{bin, mat, mesh};
 
 use crate::api::Api;
 use crate::args::Args;

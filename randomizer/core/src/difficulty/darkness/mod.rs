@@ -5,6 +5,7 @@ mod fairy_note;
 mod lantern_light;
 pub mod navi_light;
 mod river_picture;
+mod roam;
 pub mod spotlights;
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
@@ -13,6 +14,7 @@ use std::path::PathBuf as PB;
 use std::sync::OnceLock as Once;
 
 use crate::byml::{Byml, Node};
+pub(crate) use crate::difficulty::darkness::dynamic::{planned_joints, Layouts};
 use crate::difficulty::hook;
 use crate::difficulty::saved_flags;
 use crate::error::{Error, Res};
@@ -62,6 +64,8 @@ pub const MIN_FACTOR: f32 = 0.0;
 pub const MAX_FACTOR: f32 = 16.0;
 pub const MAX_DEAD_HANDS: u8 = 3;
 pub const BGM_AUTO: &str = "auto";
+const EXPONENTIAL_HALF_LIFE: &str = "exponential_half_life";
+const BLEND_MAX: &str = "max";
 pub const FACTOR_KEYS: [&str; 33] = [
     "bgdif",
     "skysun",
@@ -120,10 +124,81 @@ struct DistanceFog {
     end: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Curve {
+    ExponentialHalfLife,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Blend {
+    Max,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct HandsConfig {
-    pub max_active: u32,
-    pub interval_frames: u32,
+    pub curve: Curve,
+    pub max_density_per_10k_m2: f64,
+    pub min_density_per_10k_m2: f64,
+    pub half_life_m: f64,
+    pub inner_start_radius_m: f64,
+    pub min_hand_spacing_m: f64,
+    pub multi_boss_blend: Blend,
+}
+
+impl Default for HandsConfig {
+    fn default() -> Self {
+        Self {
+            curve: Curve::ExponentialHalfLife,
+            max_density_per_10k_m2: 150.0,
+            min_density_per_10k_m2: 0.95,
+            half_life_m: 7.5,
+            inner_start_radius_m: 6.0,
+            min_hand_spacing_m: 6.0,
+            multi_boss_blend: Blend::Max,
+        }
+    }
+}
+
+impl HandsConfig {
+    pub fn max_density(&self) -> f64 {
+        self.max_density_per_10k_m2 / 10_000.0
+    }
+
+    pub fn density(&self, r: f64) -> f64 {
+        if r < self.inner_start_radius_m {
+            return 0.0;
+        }
+        let lo: f64 = self.min_density_per_10k_m2 / 10_000.0;
+        match self.curve {
+            Curve::ExponentialHalfLife => lo + (self.max_density() - lo) * (-(r - self.inner_start_radius_m) / self.half_life_m).exp2(),
+        }
+    }
+
+    pub fn blended(&self, dists: &[f64]) -> f64 {
+        if dists.iter().any(|r| *r < self.inner_start_radius_m) {
+            return 0.0;
+        }
+        match self.multi_boss_blend {
+            Blend::Max => dists.iter().map(|r| self.density(*r)).fold(0.0, f64::max),
+        }
+    }
+
+    pub fn to_json(&self) -> Json {
+        let curve: &str = match self.curve {
+            Curve::ExponentialHalfLife => EXPONENTIAL_HALF_LIFE,
+        };
+        let blend: &str = match self.multi_boss_blend {
+            Blend::Max => BLEND_MAX,
+        };
+        Json::obj()
+            .with("curve", Json::Str(curve.to_string()))
+            .with("max_density_per_10k_m2", Json::Num(self.max_density_per_10k_m2))
+            .with("min_density_per_10k_m2", Json::Num(self.min_density_per_10k_m2))
+            .with("half_life_m", Json::Num(self.half_life_m))
+            .with("inner_start_radius_m", Json::Num(self.inner_start_radius_m))
+            .with("min_hand_spacing_m", Json::Num(self.min_hand_spacing_m))
+            .with("multi_boss_blend", Json::Str(blend.to_string()))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -304,26 +379,49 @@ fn parse_str_list(j: &Json, field: &str) -> Res<Vec<String>> {
     Ok(out)
 }
 
-fn parse_hands(j: &Json, field: &str) -> Res<HandsConfig> {
+pub fn parse_hands(j: &Json, field: &str) -> Res<HandsConfig> {
     if j.as_obj().is_none() {
         return Err(bad(&format!("{field} must be an object")));
     }
-    let raw_max: i64 = j
-        .get("max_active")
-        .and_then(Json::as_i64)
-        .ok_or_else(|| bad(&format!("{field}.max_active must be an integer")))?;
-    let max_active: u32 = u32::try_from(raw_max)
-        .map_err(|_| bad(&format!("{field}.max_active must be non-negative")))?;
-    let raw_int: i64 = j
-        .get("interval_frames")
-        .and_then(Json::as_i64)
-        .ok_or_else(|| bad(&format!("{field}.interval_frames must be an integer")))?;
-    if raw_int <= 0 {
-        return Err(bad(&format!("{field}.interval_frames must be positive")));
+    let word = |key: &str| -> Res<&str> {
+        j.get(key).and_then(Json::as_str).ok_or_else(|| bad(&format!("{field}.{key} must be a string")))
+    };
+    let number = |key: &str| -> Res<f64> {
+        let n: f64 = j.get(key).and_then(Json::as_f64).ok_or_else(|| bad(&format!("{field}.{key} must be a number")))?;
+        if !n.is_finite() || n < 0.0 {
+            return Err(bad(&format!("{field}.{key} must be finite and non-negative")));
+        }
+        Ok(n)
+    };
+    let positive = |key: &str| -> Res<f64> {
+        let n: f64 = number(key)?;
+        if n <= 0.0 {
+            return Err(bad(&format!("{field}.{key} must be positive")));
+        }
+        Ok(n)
+    };
+    let curve: Curve = match word("curve")? {
+        EXPONENTIAL_HALF_LIFE => Curve::ExponentialHalfLife,
+        other => return Err(bad(&format!("{field}.curve has unknown value {other}"))),
+    };
+    let multi_boss_blend: Blend = match word("multi_boss_blend")? {
+        BLEND_MAX => Blend::Max,
+        other => return Err(bad(&format!("{field}.multi_boss_blend has unknown value {other}"))),
+    };
+    let max_density_per_10k_m2: f64 = number("max_density_per_10k_m2")?;
+    let min_density_per_10k_m2: f64 = number("min_density_per_10k_m2")?;
+    if min_density_per_10k_m2 > max_density_per_10k_m2 {
+        return Err(bad(&format!("{field}.min_density_per_10k_m2 must not be above max_density_per_10k_m2")));
     }
-    let interval_frames: u32 = u32::try_from(raw_int)
-        .map_err(|_| bad(&format!("{field}.interval_frames is out of range")))?;
-    Ok(HandsConfig { max_active, interval_frames })
+    Ok(HandsConfig {
+        curve,
+        max_density_per_10k_m2,
+        min_density_per_10k_m2,
+        half_life_m: positive("half_life_m")?,
+        inner_start_radius_m: number("inner_start_radius_m")?,
+        min_hand_spacing_m: positive("min_hand_spacing_m")?,
+        multi_boss_blend,
+    })
 }
 
 fn parse_fixed_pos(j: &Json, field: &str) -> Res<[f32; 3]> {
@@ -374,7 +472,7 @@ pub fn parse_config(raw: &str) -> Res<Config> {
     let def_storm: bool = def_j.get("storm").and_then(Json::as_bool).unwrap_or(false);
     let def_hands: HandsConfig = match def_j.get("hands") {
         Some(h) => parse_hands(h, "default.hands")?,
-        None => HandsConfig { max_active: 3, interval_frames: 300 },
+        None => HandsConfig::default(),
     };
     let def_factors: BM<String, f32> = match def_j.get("factors") {
         Some(f) => parse_factors(f)?,
@@ -1246,11 +1344,32 @@ fn register_bgm_params(es: &mut [Entry], tracks: &BS<String>) -> Res<bool> {
     Ok(changed)
 }
 
-pub fn stage(
+pub fn lay_out(rf: &mut Romfs, have: Have, seed: &str, level: i64, encounters: bool) -> Res<Layouts> {
+    if level <= 0 {
+        return Ok(Layouts::new());
+    }
+    dynamic::lay_out(rf, have, seed, &plan(seed, level, config()?), encounters)
+}
+
+#[cfg(test)]
+pub(crate) fn stage(
     rf: &mut Romfs,
     have: Have,
     seed: &str,
     level: i64,
+    soul_mode: crate::enemy_souls::Mode,
+    notes: &mut Vec<String>,
+) -> Res<Vec<Out>> {
+    let layouts: Layouts = lay_out(rf, have, seed, level, false)?;
+    stage_laid(rf, have, seed, level, &layouts, soul_mode, notes)
+}
+
+pub fn stage_laid(
+    rf: &mut Romfs,
+    have: Have,
+    seed: &str,
+    level: i64,
+    layouts: &Layouts,
     soul_mode: crate::enemy_souls::Mode,
     notes: &mut Vec<String>,
 ) -> Res<Vec<Out>> {
@@ -1285,7 +1404,7 @@ pub fn stage(
         let flag_refs: Vec<&str> = p.flags.iter().map(String::as_str).collect();
         outs.push(edit_zs(rf, have, crate::chest_slot::LIST, |raw| saved_flags::register_list(raw, &flag_refs))?);
     }
-    let dyn_outs: Vec<Out> = dynamic::stage_all(rf, have, seed, &p, soul_mode)?;
+    let dyn_outs: Vec<Out> = dynamic::stage_all(rf, have, &p, layouts, soul_mode)?;
     let dyn_count: usize = dyn_outs.len();
     outs.extend(dyn_outs);
     outs.extend(clear_sky::stage(rf, have)?);
@@ -1303,14 +1422,6 @@ pub fn stage(
         p.flags.len()
     ));
     Ok(outs)
-}
-
-pub fn planned_joints(seed: &str, level: i64) -> Res<Vec<(String, crate::enemy_rando::data::Age, [f64; 3], u32)>> {
-    if level <= 0 {
-        return Ok(Vec::new());
-    }
-    let cfg: &Config = config()?;
-    dynamic::planned_joints(seed, &plan(seed, level, cfg))
 }
 
 pub fn register_env_palettes(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>) -> Res<()> {
@@ -1413,14 +1524,15 @@ mod tests {
         let cfg: &Config = config().unwrap();
         assert_eq!(cfg.version, 2);
         assert_eq!(cfg.bgm_candidates.len(), 12);
-        assert_eq!(cfg.default.hands, HandsConfig { max_active: 6, interval_frames: 300 });
+        assert_eq!(cfg.default.hands, HandsConfig::default());
+        assert!(cfg.areas.values().all(|a| a.hands.is_none()));
         assert_eq!(cfg.areas.len(), 37);
         let host_count: usize = cfg.areas.values().filter(|a| a.dead_hands >= 1).count();
         let linked_count: usize = cfg.areas.values().filter(|a| a.cursed_by.is_some()).count();
         assert_eq!(host_count, 20);
         assert_eq!(linked_count, 17);
         for (k, a) in cfg.areas.iter().filter(|(_, a)| a.dead_hands >= 1) {
-            assert_eq!(a.dead_hands, if k == "HyruleField" { 2 } else { 1 }, "{k}");
+            assert_eq!(a.dead_hands, 1, "{k}");
         }
         for (k, host) in [
             ("KokiriForestAdult", "LostWoods"),
@@ -1504,6 +1616,51 @@ mod tests {
     }
 
     #[test]
+    fn feat_the_hand_curve_is_read_from_the_config_and_bad_curves_are_refused() {
+        let good: HandsConfig = HandsConfig::default();
+        assert_eq!(parse_hands(&good.to_json(), "hands").unwrap(), good);
+        for (key, value) in [
+            ("curve", Json::Str("linear".to_string())),
+            ("curve", Json::Int(1)),
+            ("max_density_per_10k_m2", Json::Num(-1.0)),
+            ("max_density_per_10k_m2", Json::Num(0.5)),
+            ("max_density_per_10k_m2", Json::Num(f64::NAN)),
+            ("max_density_per_10k_m2", Json::Num(f64::INFINITY)),
+            ("min_density_per_10k_m2", Json::Num(-0.1)),
+            ("min_density_per_10k_m2", Json::Num(151.0)),
+            ("half_life_m", Json::Num(0.0)),
+            ("half_life_m", Json::Num(-7.5)),
+            ("half_life_m", Json::Num(f64::INFINITY)),
+            ("inner_start_radius_m", Json::Num(-0.1)),
+            ("min_hand_spacing_m", Json::Num(0.0)),
+            ("min_hand_spacing_m", Json::Num(-6.0)),
+            ("multi_boss_blend", Json::Str("sum".to_string())),
+        ] {
+            let bad_hands: Json = good.to_json().with(key, value.clone());
+            assert!(parse_hands(&bad_hands, "hands").is_err(), "accepted {key} {value:?}");
+        }
+        for (key, _) in good.to_json().as_obj().unwrap() {
+            let short: Vec<(String, Json)> = good.to_json().as_obj().unwrap().iter().filter(|(k, _)| k != key).cloned().collect();
+            assert!(parse_hands(&Json::Obj(short), "hands").is_err(), "accepted hands without {key}");
+        }
+        let old: Json = js::parse(r#"{"max_active": 6, "interval_frames": 300}"#).unwrap();
+        assert!(parse_hands(&old, "hands").is_err());
+    }
+
+    #[test]
+    fn feat_hand_density_halves_every_half_life_and_takes_the_nearest_boss() {
+        let c: HandsConfig = HandsConfig::default();
+        let near = |a: f64, b: f64| -> bool { (a - b).abs() < 1e-9 };
+        assert_eq!(c.density(5.99), 0.0);
+        assert!(near(c.density(6.0), 0.015));
+        assert!(near(c.density(13.5), 0.000_095 + (0.015 - 0.000_095) / 2.0));
+        assert!(near(c.density(21.0), 0.000_095 + (0.015 - 0.000_095) / 4.0));
+        assert!(near(c.density(10_000.0), 0.000_095));
+        assert!(near(c.blended(&[400.0, 13.5]), c.density(13.5)));
+        assert_eq!(c.blended(&[13.5, 2.0]), 0.0);
+    }
+
+    #[test]
     fn plan_is_deterministic_and_resolves_links_flags_palettes_and_bgm() {
         let cfg: &Config = config().unwrap();
         let p0: DarknessPlan = plan("seed-a", 0, cfg);
@@ -1553,10 +1710,11 @@ mod tests {
 
         let hf: &MapPlan = p10.maps.get("HyruleField_Child").unwrap();
         assert!(hf.is_host);
-        assert_eq!(hf.dead_hands, 2);
-        assert_eq!(hf.flags, vec!["Ootrr_Darkness_HyruleField_Child_0", "Ootrr_Darkness_HyruleField_Child_1"]);
+        assert_eq!(hf.dead_hands, 1);
+        assert_eq!(hf.hands, HandsConfig::default());
+        assert_eq!(hf.flags, vec!["Ootrr_Darkness_HyruleField_Child_0"]);
         assert_eq!(hf.palettes.get(&Tier::Super).map(String::as_str), Some("OotrrDark_HyruleField_Child_Super"));
-        assert_eq!(hf.palettes.get(&Tier::Medium).map(String::as_str), Some("OotrrDark_HyruleField_Child_Med"));
+        assert_eq!(hf.palettes.get(&Tier::Medium), None);
     }
 
     #[test]
@@ -1582,7 +1740,9 @@ mod tests {
 
     #[test]
     fn bug_dungeon_exposure_and_bgm_flag() {
-        let cfg: &Config = config().unwrap();
+        let mut two_tiers: Config = config().unwrap().clone();
+        two_tiers.areas.get_mut("HyruleField").unwrap().dead_hands = 2;
+        let cfg: &Config = &two_tiers;
         let parent_name: String = "WorldMgr/ResEnvPalette/Parent_Dungeon.game__wm__ResEnvPalette.bgyml".to_string();
         let deku_name: String = "WorldMgr/ResEnvPalette/InsideTheDekuTree.game__wm__ResEnvPalette.bgyml".to_string();
         let hf_name: String = "WorldMgr/ResEnvPalette/MainField_Bluesky_3_Noon.game__wm__ResEnvPalette.bgyml".to_string();
@@ -1729,7 +1889,7 @@ mod tests {
                 cloned_count += 1;
             }
         }
-        assert!(cloned_count >= 50);
+        assert!(cloned_count >= 45, "{cloned_count}");
         let p10: DarknessPlan = plan("dark-romfs-test", 10, cfg);
         let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
         for mp in p10.maps.values() {
@@ -1825,7 +1985,7 @@ mod tests {
                 checked += 1;
             }
         }
-        assert!(checked >= 5, "expected mob + 4 hands in Graveyard_Child, got {checked}");
+        assert!(checked >= 7, "expected mob + 6 hands in Graveyard_Child, got {checked}");
         let (_, graph_path): (String, String) = dynamic::logic_paths("Graveyard_Child");
         let g_out: &Out = outs.iter().find(|o| o.path == graph_path).unwrap();
         let ainb: Ainb = Ainb::parse(&g_out.z).unwrap();
@@ -2007,7 +2167,7 @@ mod tests {
                 counts.insert(mp.flags.len());
             }
         }
-        assert_eq!(counts, BS::from([1, 2]));
+        assert_eq!(counts, BS::from([1]));
     }
 
     #[test]

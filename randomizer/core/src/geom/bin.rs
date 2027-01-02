@@ -1,4 +1,4 @@
-use ootrr_core::error::{Error, Res};
+use crate::error::{Error, Res};
 
 fn cut() -> Error {
     Error::Format("collision: read past the end")

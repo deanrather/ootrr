@@ -17,8 +17,13 @@
   "default": {
     "storm": false,
     "hands": {
-      "max_active": 6,
-      "interval_frames": 300
+      "curve": "exponential_half_life",
+      "max_density_per_10k_m2": 150.0,
+      "min_density_per_10k_m2": 0.95,
+      "half_life_m": 7.5,
+      "inner_start_radius_m": 6.0,
+      "min_hand_spacing_m": 6.0,
+      "multi_boss_blend": "max"
     },
     "factors": {
       "bgdif": 0.0,
@@ -113,13 +118,9 @@
       "label": "Hyrule Field",
       "maps": ["HyruleField_Child", "HyruleField_Adult"],
       "palettes": ["MainField_"],
-      "dead_hands": 2,
+      "dead_hands": 1,
       "storm": true,
       "bgm": "auto",
-      "hands": {
-        "max_active": 16,
-        "interval_frames": 300
-      },
       "factors": {},
       "tier_overrides": {},
       "palette_overrides": {}

@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration as Dur;
 
 use ootrr_core::difficulty::darkness::{
-    self, AreaConfig, BGM_AUTO, Config, DefaultConfig, FACTOR_KEYS, MAX_DEAD_HANDS, Tier,
+    self, AreaConfig, BGM_AUTO, Config, DefaultConfig, FACTOR_KEYS, HandsConfig, MAX_DEAD_HANDS, Tier,
 };
 use ootrr_core::json::{self, Json};
 use ootrr_web::body;
@@ -175,27 +175,9 @@ fn validate_str_list(v: &Json, label: &str) -> Hr<Json> {
 }
 
 fn validate_hands_obj(v: &Json, label: &str) -> Hr<Json> {
-    if v.as_obj().is_none() {
-        return Err(Fail::bad(&format!("{label} must be an object")));
-    }
-    let raw_max: i64 = v
-        .get("max_active")
-        .and_then(Json::as_i64)
-        .ok_or_else(|| Fail::bad(&format!("{label}.max_active must be an integer")))?;
-    let max_active: u32 = u32::try_from(raw_max)
-        .map_err(|_| Fail::bad(&format!("{label}.max_active must be non-negative")))?;
-    let raw_int: i64 = v
-        .get("interval_frames")
-        .and_then(Json::as_i64)
-        .ok_or_else(|| Fail::bad(&format!("{label}.interval_frames must be an integer")))?;
-    if raw_int <= 0 {
-        return Err(Fail::bad(&format!("{label}.interval_frames must be positive")));
-    }
-    let interval_frames: u32 = u32::try_from(raw_int)
-        .map_err(|_| Fail::bad(&format!("{label}.interval_frames is out of range")))?;
-    Ok(Json::obj()
-        .with("max_active", Json::Int(max_active as i64))
-        .with("interval_frames", Json::Int(interval_frames as i64)))
+    darkness::parse_hands(v, label)
+        .map(|h| h.to_json())
+        .map_err(|e| Fail::bad(&e.to_string()))
 }
 
 fn validate_tier_overrides(v: &Json, label: &str) -> Hr<Json> {
@@ -263,11 +245,7 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
     let def_hands: Option<Json> = match def_raw.get("hands") {
         None | Some(Json::Null) => {
             if version == 2 {
-                Some(
-                    Json::obj()
-                        .with("max_active", Json::Int(3))
-                        .with("interval_frames", Json::Int(300)),
-                )
+                Some(HandsConfig::default().to_json())
             } else {
                 None
             }
@@ -1094,7 +1072,7 @@ mod tests {
         assert_eq!(reread.get("editable").and_then(Json::as_bool), Some(true));
         assert_eq!(
             reread.get("areas").and_then(|a| a.get("HyruleField")).and_then(|hf| hf.get("dead_hands")).and_then(Json::as_i64),
-            Some(2)
+            Some(1)
         );
         assert_eq!(
             reread.get("default").and_then(|d| d.get("factors")).and_then(|f| f.get("hemi")).and_then(Json::as_f64),
@@ -1201,8 +1179,6 @@ mod tests {
         for bad in [
             r#"{"version":2,"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":1,"storm":false,"bgm":"auto","factors":{}}}}"#,
             r#"{"version":2,"bgm_candidates":[],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":1,"storm":false,"bgm":"auto","factors":{}}}}"#,
-            r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"hands":{"max_active":-1,"interval_frames":300},"factors":{}},"areas":{"A":{"dead_hands":1,"storm":false,"bgm":"auto","factors":{}}}}"#,
-            r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"hands":{"max_active":3,"interval_frames":0},"factors":{}},"areas":{"A":{"dead_hands":1,"storm":false,"bgm":"auto","factors":{}}}}"#,
             r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":4,"storm":false,"bgm":"auto","factors":{}}}}"#,
             r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":-1,"storm":false,"bgm":"auto","factors":{}}}}"#,
             r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":0,"storm":false,"bgm":"auto","factors":{}}}}"#,
@@ -1212,7 +1188,6 @@ mod tests {
             r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":0,"cursed_by":"B","storm":false,"bgm":"auto","factors":{}},"B":{"dead_hands":0,"cursed_by":"A","storm":false,"bgm":"auto","factors":{}}}}"#,
             r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"H":{"dead_hands":1,"storm":false,"bgm":"auto","factors":{}},"L1":{"dead_hands":0,"cursed_by":"H","storm":false,"bgm":"auto","factors":{}},"L2":{"dead_hands":0,"cursed_by":"L1","storm":false,"bgm":"auto","factors":{}}}}"#,
             r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":1,"storm":false,"bgm":"BGM_Unknown","factors":{}}}}"#,
-            r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":1,"storm":false,"bgm":"auto","hands":{"max_active":2,"interval_frames":0},"factors":{}}}}"#,
             r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":1,"storm":false,"bgm":"auto","factors":{},"tier_overrides":{"super":{"hemi":0.1}}}}}"#,
         ] {
             let doc: Json = json::parse(bad).unwrap();
@@ -1223,7 +1198,7 @@ mod tests {
         let good: &str = r#"{
             "version": 2,
             "bgm_candidates": ["BGM_A", "BGM_B"],
-            "default": {"storm": false, "hands": {"max_active": 3, "interval_frames": 300}, "factors": {"hemi": 0.2}},
+            "default": {"storm": false, "factors": {"hemi": 0.2}},
             "areas": {
                 "Host": {
                     "label": "Host Area",
@@ -1232,7 +1207,7 @@ mod tests {
                     "dead_hands": 3,
                     "storm": true,
                     "bgm": "BGM_B",
-                    "hands": {"max_active": 5, "interval_frames": 180},
+                    "hands": {"curve": "exponential_half_life", "max_density_per_10k_m2": 90, "min_density_per_10k_m2": 1, "half_life_m": 12.5, "inner_start_radius_m": 5, "min_hand_spacing_m": 4, "multi_boss_blend": "max"},
                     "factors": {"hemi": 0.1},
                     "tier_overrides": {"medium": {"hemi": 0.4}, "little": {"hemi": 0.7}},
                     "palette_overrides": {}
@@ -1258,13 +1233,50 @@ mod tests {
             Some("BGM_B")
         );
         assert_eq!(
-            valid.get("areas").and_then(|a| a.get("Host")).and_then(|h| h.get("hands")).and_then(|x| x.get("max_active")).and_then(Json::as_i64),
-            Some(5)
+            valid.get("areas").and_then(|a| a.get("Host")).and_then(|h| h.get("hands")).and_then(|x| x.get("half_life_m")).and_then(Json::as_f64),
+            Some(12.5)
         );
+        assert_eq!(valid.get("default").and_then(|d| d.get("hands")), Some(&HandsConfig::default().to_json()));
         assert_eq!(
             valid.get("areas").and_then(|a| a.get("Safe")).and_then(|s| s.get("cursed_by")).and_then(Json::as_str),
             Some("Host")
         );
+    }
+
+    #[test]
+    fn feat_the_hand_curve_survives_saving_and_bad_curves_are_refused() {
+        let good: Json = HandsConfig::default().to_json();
+        let doc = |hands: &Json, on_area: bool| -> Json {
+            let mut def: Json = json::parse(r#"{"storm":false,"factors":{}}"#).unwrap();
+            let mut area: Json = json::parse(r#"{"dead_hands":1,"storm":false,"bgm":"auto","factors":{}}"#).unwrap();
+            if on_area { &mut area } else { &mut def }.put("hands", hands.clone());
+            json::parse(r#"{"version":2,"bgm_candidates":["BGM_A"]}"#)
+                .unwrap()
+                .with("default", def)
+                .with("areas", Json::obj().with("A", area))
+        };
+        for on_area in [false, true] {
+            assert!(validate_config(&doc(&good, on_area)).is_ok());
+            for (key, val) in [
+                ("curve", "\"linear\""),
+                ("curve", "3"),
+                ("max_density_per_10k_m2", "-1"),
+                ("min_density_per_10k_m2", "-1"),
+                ("min_density_per_10k_m2", "151"),
+                ("half_life_m", "0"),
+                ("half_life_m", "\"x\""),
+                ("inner_start_radius_m", "-0.5"),
+                ("min_hand_spacing_m", "0"),
+                ("multi_boss_blend", "\"sum\""),
+            ] {
+                let mut bad: Json = good.clone();
+                bad.put(key, json::parse(val).unwrap());
+                let err: Fail = validate_config(&doc(&bad, on_area)).unwrap_err();
+                assert_eq!(err.status, 400, "{key} {val}");
+            }
+            let old: Json = json::parse(r#"{"max_active":3,"interval_frames":300}"#).unwrap();
+            assert!(validate_config(&doc(&old, on_area)).is_err());
+        }
     }
 
     #[test]
@@ -1311,7 +1323,7 @@ mod tests {
         let custom_raw: &str = r#"{
             "version": 2,
             "bgm_candidates": ["BGM_A"],
-            "default": {"storm": false, "hands": {"max_active": 3, "interval_frames": 300}, "factors": {"hemi": 0.2}},
+            "default": {"storm": false, "factors": {"hemi": 0.2}},
             "areas": {
                 "Custom": {
                     "label": "Custom",

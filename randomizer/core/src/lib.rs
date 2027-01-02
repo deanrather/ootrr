@@ -65,6 +65,7 @@ pub mod fast;
 pub mod fight;
 pub mod field_palette;
 pub mod gates;
+pub mod geom;
 pub mod gerudo_card;
 pub mod malon_song;
 pub mod master_sword;

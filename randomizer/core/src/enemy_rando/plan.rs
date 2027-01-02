@@ -5,7 +5,7 @@ use crate::custom_enemies::moblin_spear as rl;
 use crate::enemy_insanity::pick::counts;
 use crate::difficulty::size_data::SizeTable;
 use crate::difficulty::size_place as sp;
-use crate::enemy_rando::joint_budget::{self as jb, Joints, JOINT_BUDGET};
+use crate::enemy_rando::joint_budget::{self as jb, Joints, Reserved, JOINT_BUDGET};
 use crate::enemy_rando::write::clings as cl;
 use crate::enemy_rando::swap_mix::{self as mx, Mix, RANKS};
 use crate::enemy_rando::swap_plando::Entry;
@@ -150,7 +150,7 @@ pub fn holding<'a>(d: &'a Data, mut f: Fits<'a>, insanity: bool) -> Fits<'a> {
     f
 }
 
-fn always(d: &Data) -> impl Iterator<Item = &Placement> + '_ {
+pub(crate) fn always(d: &Data) -> impl Iterator<Item = &Placement> + '_ {
     d.placements.iter().filter(|p| p.source == Source::Extra && p.scope == Scope::Enemy && p.setting.as_deref() == Some("more_enemies") && p.always)
 }
 
@@ -562,7 +562,7 @@ pub(crate) fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data) -> Res<Vec<
 
 #[cfg(test)]
 pub(crate) fn extras_with<'a>(seed: &str, mix: Mix, extra_pct: i64, d: &'a Data, groups: Option<&[String]>, base: &[Pick]) -> Res<Extras> {
-    extras_with_joints(seed, mix, extra_pct, d, groups, base, &[])
+    extras_with_joints(seed, mix, extra_pct, d, groups, base, &Reserved::default())
 }
 
 pub(crate) fn extras_with_joints<'a>(
@@ -572,7 +572,7 @@ pub(crate) fn extras_with_joints<'a>(
     d: &'a Data,
     groups: Option<&[String]>,
     base: &[Pick],
-    extra_joints: &'a [(String, Age, [f64; 3], u32)],
+    reserved: &Reserved,
 ) -> Res<Extras> {
     let mut joints: Joints<'_> = Joints::after(d, base)?;
     let mut res: Extras = Extras::default();
@@ -585,9 +585,7 @@ pub(crate) fn extras_with_joints<'a>(
             }
         }
     }
-    for (map, age, pos, cost) in extra_joints {
-        joints.put(map.as_str(), *age, *pos, *cost);
-    }
+    joints.reserve(reserved);
     overrun(&joints, &swapped, "plando or gate guard", &mut res.warn);
     if extra_pct <= 0 {
         return Ok(res);
@@ -607,6 +605,9 @@ pub(crate) fn extras_with_joints<'a>(
     let take: usize = ((pool.len() as f64) * share).round() as usize;
     let mut near: Near<'_> = Near::of(d, &always);
     let mut active: Vec<&Placement> = Vec::with_capacity(always.len() + take);
+    for p in &always {
+        joints.spend(&p.map, p.age, i64::from(jb::cost(d, &p.kind, &p.id)?));
+    }
     active.extend(always);
     for p in pool.into_iter().take(take) {
         if counted.contains(p.id.as_str()) {
@@ -621,6 +622,9 @@ pub(crate) fn extras_with_joints<'a>(
     let w: [u32; RANKS] = row(mix)?;
     for p in active {
         let mut kind: &str = if p.always { p.kind.as_str() } else { extra_kind_remap(p.kind.as_str()) };
+        if p.always {
+            joints.spend(&p.map, p.age, -i64::from(jb::cost(d, kind, &p.id)?));
+        }
         let mb_ok: bool = p.always || !(p.map == "KokiriForest" && p.age != Age::Adult);
         let mut r: Rng = Rng::from_text(&format!("enemy-extra|{seed}|{}", p.id));
         let swappable: bool = mix.on() && p.can_be_swapped;
@@ -666,6 +670,7 @@ pub(crate) fn extras_with_joints<'a>(
             continue;
         }
         joints.put(&p.map, p.age, p.pos, c);
+        joints.spend(&p.map, p.age, i64::from(c));
         res.adds.push(Add { id: p.id.clone(), map: p.map.clone(), age: p.age, room: p.room, kind: kind.to_string(), pos: [p.pos[0], d.lifted_on(kind, p), p.pos[2]], rot_y: p.rot_y, scale: p.scale, behavior: p.behavior.clone() });
     }
     overrun(&joints, &guarded, "fixed extra or a kind with no joints", &mut res.warn);
@@ -2290,8 +2295,28 @@ mod tests {
             .filter_map(|id| d.placement(id))
             .find(|p| jb::cost(d, extra_kind_remap(&p.kind), &p.id).unwrap() > 0)
             .unwrap();
-        let dark_joints: Vec<(String, Age, [f64; 3], u32)> = vec![(p0.map.clone(), p0.age, p0.pos, JOINT_BUDGET)];
-        let ex_dark: Extras = extras_with_joints("s1", Mix::Vanilla, 900, d, None, &[], &dark_joints).unwrap();
+        let near: Reserved = Reserved { joints: vec![(p0.map.clone(), p0.age, p0.pos, JOINT_BUDGET)], left: Vec::new() };
+        let ex_dark: Extras = extras_with_joints("s1", Mix::Vanilla, 900, d, None, &[], &near).unwrap();
         assert!(!ex_dark.adds.iter().any(|a| a.id == p0.id));
+    }
+
+    #[test]
+    fn feat_extra_enemies_stay_inside_the_joints_a_cursed_map_has_left() {
+        let d: &Data = data();
+        let spent = |adds: &[Add], map: &str, age: u8| -> u32 {
+            adds.iter().filter(|a| a.map == map && ages(a.age).contains(&age)).map(|a| jb::cost(d, &a.kind, &a.id).unwrap()).sum()
+        };
+        for mix in [Mix::Vanilla, Mix::VeryHard] {
+            let free: Extras = extras_with_joints("cap", mix, 900, d, None, &[], &Reserved::default()).unwrap();
+            let fixed: u32 = always(d).filter(|p| p.map == "HyruleField" && ages(p.age).contains(&1)).map(|p| jb::cost(d, &p.kind, &p.id).unwrap()).sum();
+            let room: u32 = fixed + 400;
+            assert!(spent(&free.adds, "HyruleField", 1) > room, "{mix:?}");
+            let held: Reserved = Reserved { joints: Vec::new(), left: vec![("HyruleField".to_string(), Age::Adult, room)] };
+            let capped: Extras = extras_with_joints("cap", mix, 900, d, None, &[], &held).unwrap();
+            let used: u32 = spent(&capped.adds, "HyruleField", 1);
+            assert!(used > fixed / 2 && used <= room, "{mix:?} {used} of {room}");
+            assert!(spent(&free.adds, "FireTemple", 1) > 0, "{mix:?}");
+            assert_eq!(spent(&capped.adds, "FireTemple", 1), spent(&free.adds, "FireTemple", 1), "{mix:?}");
+        }
     }
 }

@@ -30,6 +30,7 @@ pub mod enemy_shutters;
 pub mod extras;
 pub mod ground;
 pub mod moving_ground;
+mod pools;
 pub mod horde;
 pub mod fairy;
 pub mod enhance_enemies;
@@ -872,10 +873,13 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     }
     let mut adds: Vec<enemy_plan::Add> = Vec::new();
     let mut puts: Vec<enemy_write::Put> = Vec::new();
+    let dark: darkness::Layouts = {
+        let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
+        darkness::lay_out(rf, &seen, seed, o.extra_darkness, o.extra > 0)?
+    };
     if o.extra > 0 || (!gl.is_empty() && (o.mix.on() || !plando.is_empty())) {
         let base: Vec<enemy_plan::Pick> = picked.iter().chain(gate.iter()).cloned().collect();
-        let dark_joints: Vec<(String, enemy_data::Age, [f64; 3], u32)> = darkness::planned_joints(seed, o.extra_darkness)?;
-        let ex: enemy_plan::Extras = enemy_plan::extras_with_joints(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref(), &base, &dark_joints)?;
+        let ex: enemy_plan::Extras = enemy_plan::extras_with_joints(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref(), &base, &darkness::planned_joints(&dark))?;
         notes.extend(ex.note());
         notes.extend(ex.warn);
         adds = ex.adds;
@@ -895,7 +899,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     }
     if o.extra_darkness > 0 {
         let mut dn: Vec<String> = Vec::new();
-        step(rf, &mut outs, have, |rf, have| darkness::stage(rf, have, seed, o.extra_darkness, soul_mode, &mut dn))?;
+        step(rf, &mut outs, have, |rf, have| darkness::stage_laid(rf, have, seed, o.extra_darkness, &dark, soul_mode, &mut dn))?;
         notes.extend(dn);
     }
     if o.mix.on() || !plando.is_empty() || o.extra > 0 || !gl.is_empty() || o.backup || o.encounters || o.spawn_combo {

@@ -1,13 +1,15 @@
-use std::collections::BTreeSet as BS;
+use std::collections::{BTreeMap as BM, BTreeSet as BS, HashMap as HM};
 
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::dead_hand::{HAND_CLASS, MOB_CLASS, MOB_HAND_CLASS};
 use crate::custom_enemies::pack::{self as pk, Made, Tables};
-use crate::difficulty::ambush::{actor, euler, floats, fresh, link, Frame};
-use crate::difficulty::darkness::{clear_sky, navi_light, DarknessPlan, MapPlan, Tier, STORM};
-use crate::difficulty::encounters::{APPEAR, RING};
+use crate::difficulty::ambush::{actor, euler, floats, fresh, link};
+use crate::difficulty::darkness::{clear_sky, navi_light, roam, DarknessPlan, MapPlan, Tier, STORM};
+use crate::difficulty::encounters::{dead_hand_nodes, HANDS};
+use crate::difficulty::ground::{self, Ground as Gr};
+use crate::difficulty::pools::Pools;
 use crate::difficulty::{enemy_presence, hook};
 use crate::difficulty::gates::{
     id_for, map_file, BOOL, CREATE, DELETE, DELAY_NODE, F32, GRAPH, INT, NAME, NODE, RESPAWN,
@@ -15,11 +17,14 @@ use crate::difficulty::gates::{
 };
 use crate::difficulty::saved_flags;
 use crate::enemy_rando::data::{self as ed, Age, Anchor, Data, Placement, Scope};
+use crate::enemy_rando::joint_budget::Reserved;
+use crate::enemy_rando::plan::always;
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::gerudo_card::{bool_node, multi_node, AND, OR};
 use crate::modpack::Pack;
 use crate::murmur::murmur3_32;
+use crate::pickup_pack::rows::{self, ACTOR_INFO};
 use crate::pickup_pack::sizes::file_size;
 use crate::pickup_pack::PACK_DICT;
 use crate::placement::hash_of;
@@ -39,13 +44,14 @@ const FOUNTAIN_PARAM: &str = "Sound/Bgm/Game/AreaBgmParam/BGM_GreatFairyFountain
 const CURSE_PRIORITY: f32 = 10.0;
 const FOUNTAIN_PRIORITY: f32 = 11.0;
 pub const MAX_MAP_JOINTS: u32 = 3_000;
-pub const MOB_JOINTS: u32 = 117;
+const MOB_BODY_JOINTS: u32 = 45;
 pub const HAND_JOINTS: u32 = 18;
+pub const MOB_JOINTS: u32 = MOB_BODY_JOINTS + HANDS as u32 * HAND_JOINTS;
 const BGM_SCALE: [f32; 3] = [2000.0, 2000.0, 2000.0];
 const DEFAULT_BGM_POS: [f32; 3] = [0.0, -200.0, 0.0];
 const MIN_SPOT_DIST_SQ: f64 = 36.0;
 const SEEDED_DIST_SQ: f64 = 100.0 * 100.0;
-const OPEN_SKY_HEADROOM: f32 = 12.0;
+pub(super) const OPEN_SKY_HEADROOM: f32 = 12.0;
 const COLOSSUS_MAX_Y: f64 = 110.0;
 const MINIBOSS_STEMS: [&str; 8] = [
     "DarkLink",
@@ -62,7 +68,6 @@ const SEED: &str = "ootrr extra darkness";
 const SETTLE_FRAMES: f32 = 60.0;
 const CLEAR_SKY_DELAY_FRAMES: f32 = 12.0;
 const HAND_SINK: f32 = 0.35;
-const MOB_HAND_SINK: f32 = 0.25;
 const ENV_HOLD: &str = "HoldWmSetEnvPalette";
 const INDOOR_ENV_HOLD: &str = "HoldWmSetIndoorFixedEnvPalette";
 const ENV_CHANGE_SPEED: i32 = 3;
@@ -150,7 +155,7 @@ fn actor_joints(d: &Data, y: &Byml) -> u32 {
         let Some(g) = a.get("Gyaml").and_then(Node::as_str) else {
             continue;
         };
-        if let Some(k) = d.kind(g) {
+        if let Some(k) = d.kind(g).filter(|_| g != MOB_HAND_CLASS) {
             total += k.joint_count;
         }
     }
@@ -171,7 +176,7 @@ fn split_map_age(map: &str) -> (&str, Option<Age>) {
     }
 }
 
-fn floor_metrics(p: &Placement) -> Option<(f32, f32)> {
+pub(super) fn floor_metrics(p: &Placement) -> Option<(f32, f32)> {
     let sp: &ed::Spot = p.spot.as_ref()?;
     let mut best_r: f32 = -1.0;
     let mut best_h: f32 = 0.0;
@@ -226,7 +231,7 @@ fn spot_from(p: &Placement) -> Spot {
     }
 }
 
-fn dist_sq(a: [f32; 3], b: [f32; 3]) -> f64 {
+pub(super) fn dist_sq(a: [f32; 3], b: [f32; 3]) -> f64 {
     let dx: f64 = f64::from(a[0] - b[0]);
     let dy: f64 = f64::from(a[1] - b[1]);
     let dz: f64 = f64::from(a[2] - b[2]);
@@ -261,7 +266,7 @@ fn is_open_mob_spot(p: &Placement, min_clear: f32, strict_surface: bool) -> bool
     true
 }
 
-fn gather_raw_placements(d: &Data, map: &str, open_sky: bool, min_want: usize) -> Res<Vec<Placement>> {
+pub(super) fn gather_raw_placements(d: &Data, map: &str, open_sky: bool, min_want: usize) -> Res<Vec<Placement>> {
     let (base, want_age): (&str, Option<Age>) = split_map_age(map);
     let indoor: bool = !open_sky;
     let mut out: Vec<Placement> = Vec::new();
@@ -295,23 +300,8 @@ fn gather_raw_placements(d: &Data, map: &str, open_sky: bool, min_want: usize) -
     Ok(out)
 }
 
-fn hand_candidates(raw: &[Placement]) -> Vec<Spot> {
-    let mut out: Vec<Spot> = raw
-        .iter()
-        .filter(|p| is_open_mob_spot(p, 1.5, true))
-        .map(spot_from)
-        .collect();
-    if out.is_empty() {
-        out = raw
-            .iter()
-            .filter(|p| is_open_mob_spot(p, 0.5, true))
-            .map(spot_from)
-            .collect();
-    }
-    if out.is_empty() {
-        out = raw.iter().map(spot_from).collect();
-    }
-    out
+pub(super) fn hand_candidates(raw: &[Placement]) -> Vec<Spot> {
+    raw.iter().filter(|p| is_open_mob_spot(p, roam::WALL_CLEAR, true)).map(spot_from).collect()
 }
 
 fn pick_farthest(cands: &[Spot], chosen: &[Spot], prefer_distinct_room: bool, min_dist_sq: f64) -> Option<Spot> {
@@ -363,11 +353,11 @@ fn pick_from_cands(cands: &[Spot], mob_count: usize) -> Vec<Spot> {
     mobs
 }
 
-fn is_seeded_map(map: &str) -> bool {
+pub(super) fn is_seeded_map(map: &str) -> bool {
     matches!(split_map_age(map).0, "HyruleField" | "DesertColossus")
 }
 
-fn is_seeded_spot(p: &Placement) -> bool {
+pub(super) fn is_seeded_spot(p: &Placement) -> bool {
     let open: bool = floor_metrics(p).is_some_and(|(_, h)| h >= OPEN_SKY_HEADROOM);
     let dry: bool = p.spot.as_ref().is_some_and(|s| s.water_near != Some(true));
     let low: bool = p.map != "DesertColossus" || p.pos[1] <= COLOSSUS_MAX_Y;
@@ -429,7 +419,7 @@ fn pick_mobs(raw: &[Placement], mob_count: usize, avoid: &BS<i32>, mut rng: Opti
     Vec::new()
 }
 
-fn pick_spots(d: &Data, mp: &MapPlan, seed: &str, max_hands: usize) -> Res<(Vec<Spot>, Vec<Spot>)> {
+pub(super) fn mob_spots(d: &Data, mp:&MapPlan, seed: &str) -> Res<Vec<Spot>> {
     let map: &str = &mp.map;
     let mob_count: usize = mp.dead_hands as usize;
     let seeded: bool = is_seeded_map(map);
@@ -459,58 +449,29 @@ fn pick_spots(d: &Data, mp: &MapPlan, seed: &str, max_hands: usize) -> Res<(Vec<
             mobs.len()
         )));
     }
-    let hand_cands: Vec<Spot> = hand_candidates(&raw);
-    let mut all_chosen: Vec<Spot> = mobs.clone();
-    let mut hands: Vec<Spot> = Vec::with_capacity(max_hands);
-    for _ in 0..max_hands {
-        if let Some(s) = pick_farthest(&hand_cands, &all_chosen, true, MIN_SPOT_DIST_SQ) {
-            all_chosen.push(s);
-            hands.push(s);
-        } else {
-            break;
-        }
-    }
-    Ok((mobs, hands))
+    Ok(mobs)
 }
 
-fn mob_nodes(spot: &Spot, raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str) -> (Node, Vec<Node>) {
-    let yaw: f32 = spot.rot_deg.to_radians();
-    let body_h: u64 = next_hash(raws, taken, &format!("{seed} body"));
-    let ring: Frame = Frame { at: spot.pos, yaw };
-    let offsets: [([f32; 3], f32, (&str, Node)); 4] = [
-        ([0.0, -MOB_HAND_SINK, -RING], 0.0, ("DeadHandHand_IsEnableAppearDelay", Node::Bool(false))),
-        ([0.0, -MOB_HAND_SINK, RING], std::f32::consts::PI, ("DeadHandHand_AppearOrderNum", Node::I32(2))),
-        ([-RING, -MOB_HAND_SINK, 0.0], std::f32::consts::FRAC_PI_2, ("DeadHandHand_AppearOrderNum", Node::I32(3))),
-        ([RING, -MOB_HAND_SINK, 0.0], -std::f32::consts::FRAC_PI_2, ("DeadHandHand_AppearOrderNum", Node::I32(3))),
-    ];
-    let mut hands: Vec<Node> = Vec::with_capacity(4);
-    let mut ids: Vec<u64> = Vec::with_capacity(4);
-    for (i, (off, face, (k, v))) in offsets.into_iter().enumerate() {
-        let hh: u64 = next_hash(raws, taken, &format!("{seed} hand {i}"));
-        let mut h: Node = actor(MOB_HAND_CLASS, hh, ring.point(off), euler(0.0, ring.turn(face)));
-        let mut dyn_map: Vec<(String, Node)> = vec![(k.to_string(), v)];
-        if let Some(rm) = spot.room {
-            dyn_map.push((ROOM_KEY.to_string(), Node::I32(rm)));
-        }
-        dyn_map.sort_by(|a, b| a.0.cmp(&b.0));
-        h.set("Dynamic", Node::Map(dyn_map));
-        hands.push(h);
-        ids.push(hh);
-    }
-    let mut body: Node = actor(MOB_CLASS, body_h, spot.pos, euler(0.0, yaw));
-    let mut dyn_map: Vec<(String, Node)> = vec![
-        ("DeadHand_HoldActorCancelSleepFrame".to_string(), Node::F32(1800.0)),
-        ("DeadHand_IsManageHandNumByLife".to_string(), Node::Bool(true)),
-        ("DeadHand_RangeOfAppearArea".to_string(), Node::F32(APPEAR)),
-        ("Drop__DropTable".to_string(), Node::Str("None".to_string())),
-    ];
-    if let Some(rm) = spot.room {
-        dyn_map.push((ROOM_KEY.to_string(), Node::I32(rm)));
-    }
+fn set_room(n: &mut Node, room: i32) {
+    let mut dyn_map: Vec<(String, Node)> = match n.get("Dynamic") {
+        Some(Node::Map(m)) => m.clone(),
+        _ => Vec::new(),
+    };
+    dyn_map.push((ROOM_KEY.to_string(), Node::I32(room)));
     dyn_map.sort_by(|a, b| a.0.cmp(&b.0));
-    body.set("Dynamic", Node::Map(dyn_map));
-    body.set("Links", Node::Arr(ids.iter().map(|i| ref_link(body_h, *i)).collect()));
-    body.set("Name", Node::Str("DeadHand".to_string()));
+    n.set("Dynamic", Node::Map(dyn_map));
+}
+
+fn mob_nodes(spot: &Spot, raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str, ground: Option<&Gr>) -> (Node, Vec<Node>) {
+    let yaw: f32 = spot.rot_deg.to_radians();
+    let (mut body, mut hands): (Node, Vec<Node>) = dead_hand_nodes(spot.pos, yaw, raws, seed, ground);
+    body.set("Rotate", floats(euler(0.0, yaw)));
+    for n in std::iter::once(&mut body).chain(hands.iter_mut()) {
+        taken.extend(hash_of(n));
+        if let Some(rm) = spot.room {
+            set_room(n, rm);
+        }
+    }
     (body, hands)
 }
 
@@ -1013,22 +974,62 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds, soul_flag: Option<&str
     Ok(())
 }
 
-pub fn planned_joints(seed: &str, plan: &DarknessPlan) -> Res<Vec<(String, Age, [f64; 3], u32)>> {
-    let ed: &Data = ed::data()?;
-    let mut out: Vec<(String, Age, [f64; 3], u32)> = Vec::new();
+pub struct Layout {
+    pub mobs: Vec<Spot>,
+    pub hands: Vec<Spot>,
+    pub(super) ground: Option<Gr>,
+    pub(super) left: u32,
+}
+
+pub type Layouts = BM<String, Layout>;
+
+fn encounter_joints(d: &Data, map: &str) -> u32 {
+    let (stem, age): (&str, Option<Age>) = split_map_age(map);
+    always(d).filter(|p| p.map == stem && age_matches(p.age, age)).filter_map(|p| d.kind(&p.kind)).map(|k| k.joint_count).sum()
+}
+
+pub fn lay_out(rf: &mut Romfs, have: Have, seed: &str, plan: &DarknessPlan, encounters: bool) -> Res<Layouts> {
+    let d: &Data = ed::data()?;
+    let mut out: Layouts = BM::new();
+    if plan.maps.is_empty() {
+        return Ok(out);
+    }
+    let table: Byml = rf.read_byml(ACTOR_INFO)?;
+    let info: HM<&str, &Node> = rows::index(&table);
     for mp in plan.maps.values().filter(|m| m.is_host) {
-        let (stem, age): (&str, Option<Age>) = split_map_age(&mp.map);
-        let age: Age = age.unwrap_or(Age::Both);
-        let (mobs, hands): (Vec<Spot>, Vec<Spot>) = pick_spots(ed, mp, seed, mp.hands.max_active as usize)?;
-        out.extend(mobs.iter().map(|s| (stem.to_string(), age, s.pos.map(f64::from), MOB_JOINTS + 4 * HAND_JOINTS)));
-        out.extend(hands.iter().map(|s| (stem.to_string(), age, s.pos.map(f64::from), HAND_JOINTS)));
+        let mut files: Vec<Byml> = Vec::with_capacity(2);
+        for part in ["Static", "Dynamic"] {
+            let z: Vec<u8> = read_src(rf, have, &map_file(&mp.map, part))?;
+            files.push(Byml::parse(&rf.zs.decompress(&z)?)?);
+        }
+        let existing: u32 = map_joint_count(d, &files[0], &files[1]);
+        let mobs: Vec<Spot> = mob_spots(d, mp, seed)?;
+        let ground: Option<Gr> = ground::load(rf, &mp.map)?;
+        let budget_left: u32 = MAX_MAP_JOINTS.saturating_sub(existing + mobs.len() as u32 * MOB_JOINTS + 1);
+        let pools: Pools = Pools::read(rf, &info, &files)?;
+        let mut hands: Vec<Spot> = roam::hands(d, mp, seed, &mobs, ground.as_ref(), &pools, &files)?;
+        let held: u32 = if encounters { encounter_joints(d, &mp.map) } else { 0 };
+        hands.truncate((budget_left.saturating_sub(held) / HAND_JOINTS) as usize);
+        let left: u32 = budget_left - hands.len() as u32 * HAND_JOINTS;
+        out.insert(mp.map.clone(), Layout { mobs, hands, ground, left });
     }
     Ok(out)
 }
 
-pub fn stage_all(rf: &mut Romfs, have: Have, seed: &str, plan: &DarknessPlan, soul_mode: crate::enemy_souls::Mode) -> Res<Vec<Out>> {
+pub(crate) fn planned_joints(layouts: &Layouts) -> Reserved {
+    let mut out: Reserved = Reserved::default();
+    for (map, l) in layouts {
+        let (stem, age): (&str, Option<Age>) = split_map_age(map);
+        let age: Age = age.unwrap_or(Age::Both);
+        out.joints.extend(l.mobs.iter().map(|s| (stem.to_string(), age, s.pos.map(f64::from), MOB_JOINTS)));
+        out.joints.extend(l.hands.iter().map(|s| (stem.to_string(), age, s.pos.map(f64::from), HAND_JOINTS)));
+        out.left.push((stem.to_string(), age, l.left));
+    }
+    out
+}
+
+pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan, layouts: &Layouts, soul_mode: crate::enemy_souls::Mode) -> Res<Vec<Out>> {
     let base_graph: Vec<u8> = rf.read(GRAPH)?;
-    let ed: &Data = ed::data()?;
     let mut outs: Vec<Out> = Vec::new();
     for mp in plan.maps.values() {
         let map: &str = &mp.map;
@@ -1041,8 +1042,6 @@ pub fn stage_all(rf: &mut Romfs, have: Have, seed: &str, plan: &DarknessPlan, so
         let raw_d: Vec<u8> = rf.zs.decompress(&zs_d)?;
         let raws: [&[u8]; 2] = [&raw_s, &raw_d];
         let mut ys: Byml = Byml::parse(&raw_s)?;
-        let yd: Byml = Byml::parse(&raw_d)?;
-        let existing_joints: u32 = map_joint_count(ed, &ys, &yd);
 
         let mut taken_h: Vec<u64> = Vec::new();
         let mut taken_id: Vec<String> = Vec::new();
@@ -1054,15 +1053,10 @@ pub fn stage_all(rf: &mut Romfs, have: Have, seed: &str, plan: &DarknessPlan, so
 
         let soul_flag: Option<String> = soul_flag_for(map, soul_mode);
         if mp.is_host {
-            let mob_n: usize = mp.dead_hands as usize;
-            let mob_joints: u32 = mob_n as u32 * (MOB_JOINTS + 4 * HAND_JOINTS);
-            let budget_left: u32 = MAX_MAP_JOINTS.saturating_sub(existing_joints + mob_joints + 1);
-            let max_by_budget: usize = (budget_left / HAND_JOINTS) as usize;
-            let want_hands: usize = (mp.hands.max_active as usize).min(max_by_budget);
-            let (mob_spots, hand_spots): (Vec<Spot>, Vec<Spot>) = pick_spots(ed, mp, seed, want_hands)?;
-            for (i, spot) in mob_spots.iter().enumerate() {
+            let layout: &Layout = layouts.get(map).ok_or_else(|| E::Msg(format!("extra darkness: {map} has no Dead Hand layout")))?;
+            for (i, spot) in layout.mobs.iter().enumerate() {
                 let (mut body, mut hands): (Node, Vec<Node>) =
-                    mob_nodes(spot, &raws, &mut taken_h, &format!("{SEED} {map} mob {i}"));
+                    mob_nodes(spot, &raws, &mut taken_h, &format!("{SEED} {map} mob {i}"), layout.ground.as_ref());
                 if let Some(sf) = soul_flag.as_deref() {
                     body.set(enemy_presence::KEY, enemy_presence::presence(sf));
                     for h in &mut hands {
@@ -1112,7 +1106,7 @@ pub fn stage_all(rf: &mut Romfs, have: Have, seed: &str, plan: &DarknessPlan, so
                     clear_req_ids.push(req_id);
                 }
             }
-            for (i, spot) in hand_spots.iter().enumerate() {
+            for (i, spot) in layout.hands.iter().enumerate() {
                 let mut h: Node = roam_hand_node(
                     spot,
                     &raws,
@@ -1361,9 +1355,8 @@ mod tests {
     use super::*;
     use crate::difficulty::darkness::{config, plan};
 
-    fn picks(p: &DarknessPlan, map: &str, seed: &str) -> (Vec<Spot>, Vec<Spot>) {
-        let mp: &MapPlan = &p.maps[map];
-        pick_spots(ed::data().unwrap(), mp, seed, mp.hands.max_active as usize).unwrap()
+    fn picks(p: &DarknessPlan, map: &str, seed: &str) -> Vec<Spot> {
+        mob_spots(ed::data().unwrap(), &p.maps[map], seed).unwrap()
     }
 
     fn full_plan() -> DarknessPlan {
@@ -1371,15 +1364,13 @@ mod tests {
     }
 
     #[test]
-    fn fixed_hosts_use_the_curated_spot_and_keep_hands_away() {
+    fn fixed_hosts_use_the_curated_spot() {
         let p: DarknessPlan = full_plan();
         let mut seen: usize = 0;
         for mp in p.maps.values().filter(|mp| mp.fixed_pos.is_some()) {
-            let (mobs, hands): (Vec<Spot>, Vec<Spot>) = picks(&p, &mp.map, "a");
+            let mobs: Vec<Spot> = picks(&p, &mp.map, "a");
             assert_eq!(mobs.len(), 1, "{}", mp.map);
             assert_eq!(Some(mobs[0].pos), mp.fixed_pos, "{}", mp.map);
-            assert!(!hands.is_empty(), "{}", mp.map);
-            assert!(hands.iter().all(|h| dist_sq(h.pos, mobs[0].pos) >= MIN_SPOT_DIST_SQ), "{}", mp.map);
             seen += 1;
         }
         assert_eq!(seen, 6);
@@ -1394,20 +1385,16 @@ mod tests {
             let mut distinct: BS<String> = BS::new();
             for i in 0..40 {
                 let seed: String = format!("seed-{i}");
-                let (mobs, hands): (Vec<Spot>, Vec<Spot>) = picks(&p, map, &seed);
-                let (again, _): (Vec<Spot>, Vec<Spot>) = picks(&p, map, &seed);
-                assert_eq!(mobs.len(), p.maps[map].dead_hands as usize, "{map}");
+                let mobs: Vec<Spot> = picks(&p, map, &seed);
+                let again: Vec<Spot> = picks(&p, map, &seed);
+                assert_eq!(mobs.len(), 1, "{map}");
                 assert_eq!(format!("{mobs:?}"), format!("{again:?}"), "{map}");
-                assert!(!hands.is_empty(), "{map}");
                 for m in &mobs {
                     let src: &Placement = extras
                         .iter()
                         .find(|x| x.map == base && age_matches(x.age, age) && spot_from(x).pos == m.pos)
                         .unwrap();
                     assert!(is_open_mob_spot(src, 4.5, true) && is_seeded_spot(src), "{map} {:?}", m.pos);
-                }
-                if mobs.len() == 2 {
-                    assert!(dist_sq(mobs[0].pos, mobs[1].pos) >= SEEDED_DIST_SQ, "{map}");
                 }
                 distinct.insert(format!("{mobs:?}"));
             }
@@ -1422,7 +1409,7 @@ mod tests {
         let mut dungeons: usize = 0;
         for mp in p.maps.values().filter(|mp| mp.is_host && !clear_sky::has_open_sky(&mp.map)) {
             let rooms: BS<i32> = miniboss_rooms(d, &mp.map);
-            let (mobs, _): (Vec<Spot>, Vec<Spot>) = picks(&p, &mp.map, "a");
+            let mobs: Vec<Spot> = picks(&p, &mp.map, "a");
             assert_eq!(mobs.len(), 1, "{}", mp.map);
             assert!(mobs[0].room.is_none_or(|r| !rooms.contains(&r)), "{} room {:?}", mp.map, mobs[0].room);
             dungeons += 1;
