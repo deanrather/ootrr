@@ -115,9 +115,13 @@ impl Held {
         };
         let name = |i: ItemId| -> String { w.items.names[i].clone() };
         let mut h: Held = Held::default();
-        let kept = w.real.iter().filter(|l| !seed.placements.contains_key(&w.locs[**l].name)).filter_map(|l| place.get(*l)).map(name);
-        let away = crate::slice::data::away().items.into_iter().map(|(i, _)| i);
-        for i in seed.placements.values().cloned().chain(kept).chain(away) {
+        for i in seed
+            .placements
+            .values()
+            .cloned()
+            .chain(w.real.iter().filter(|l| !seed.placements.contains_key(&w.locs[**l].name)).filter_map(|l| place.get(*l)).map(name))
+            .chain(crate::slice::data::away().items.into_iter().map(|(i, _)| i))
+        {
             *h.copies.entry(i).or_default() += 1;
         }
         for (i, n) in &w.start {
