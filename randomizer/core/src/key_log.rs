@@ -61,6 +61,8 @@ const CHILD_PANEL: &str = "Get_StoneOfFire";
 const SINGLE_PANEL: &str = "Meet_DekuTree";
 const QUIET: &str = "IsNotChangeAdventureLog";
 const PREFIX: &str = "OOTRRKeys";
+const CHALLENGE: &str = "ChallengeSystemActor";
+const GAME_DATA: &str = "GameDataActor";
 const SHOWS_FALSE: &str = "IsDisplayGameDataFalse";
 const CHECKLIST_KEYS: [&str; 3] = ["NextActionContent", "UseNextActionContentStep", SHOWS_FALSE];
 const TRUE: u32 = 0;
@@ -613,7 +615,7 @@ fn progress(f: &mut Flow, c: &Card, ui: bool, end: u16) -> Res<u16> {
 }
 
 fn ask(f: &mut Flow, id: &str, step: &str, ui: bool, next: u16) -> Res<u16> {
-    let (a, x): (u16, u16) = crate::start_state::slot(f, "ChallengeSystemActor", "EventExecuteProgressChallengeStep")?;
+    let (a, x): (u16, u16) = crate::start_state::slot(f, CHALLENGE, "EventExecuteProgressChallengeStep")?;
     f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step_ui(id, step, ui)) })
 }
 
@@ -629,7 +631,7 @@ fn flag_switch(f: &mut Flow, name: String, exp: bool, yes: u16, no: u16) -> Res<
 }
 
 fn data_switch(f: &mut Flow, query: &str, params: Cont, yes: u16, no: u16) -> Res<u16> {
-    let (a, q): (u16, u16) = crate::start_state::query_slot(f, "GameDataActor", query)?;
+    let (a, q): (u16, u16) = crate::start_state::query_slot(f, GAME_DATA, query)?;
     f.push_as(PREFIX, Kind::Switch { actor: a, query: q, cases: vec![Case { val: TRUE, ev: yes }, Case { val: FALSE, ev: no }], params: Some(params) })
 }
 
@@ -655,13 +657,6 @@ pub fn add_update(b: &mut Bf, cards: &[Card]) -> Res<u16> {
         }
         f.entries.push(Entry { name: name.to_string(), subs: Vec::new(), vars: Vec::new(), main: next, pad });
         main = next;
-    }
-    if cards.iter().any(rumors::is_hint) {
-        let mut next: u16 = NONE;
-        for c in cards.iter().filter(|c| rumors::is_hint(c)).rev() {
-            next = progress(f, c, false, next)?;
-        }
-        f.entries.push(Entry { name: rumors::UPDATE.to_string(), subs: Vec::new(), vars: Vec::new(), main: next, pad });
     }
     let boot: usize = f.entries.iter().position(|e| e.name == BOOT_FLOW).ok_or(Error::Format("key log: DefaultBootEvent has no boot entry"))?;
     let old: u16 = f.entries[boot].main;
@@ -715,7 +710,7 @@ pub fn stage_flows(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, 
         crate::story_skip::stage_late(rf, late, work, ARRIVE_FLOW, |b| add_arrivals(b, &entries, &visits::flags(&log.cards)).map(|_| ()))?;
     }
     if !log.stones.is_empty() {
-        crate::story_skip::stage_late(rf, late, work, rumors::STONE_FLOW, |b| rumors::patch(b, &log.stones))?;
+        crate::story_skip::stage_late(rf, late, work, rumors::STONE_FLOW, |b| rumors::patch(b, &log.cards, &log.stones))?;
     }
     crate::story_skip::stage_late(rf, late, work, crate::start_state::FLOW, hook_opening)?;
     Ok(())
@@ -2483,14 +2478,15 @@ mod tests {
             assert!(rows(&y, "Bool").contains(&crate::ap::saved::row(f)), "{f}");
         }
         let (mut stone, mut boot, mut get): (Bf, Bf, Bf) = (stone_flow(&mut rf), game_flow(&mut rf, BOOT_FLOW), game_flow(&mut rf, GET_FLOW));
-        rumors::patch(&mut stone, &log.stones).unwrap();
-        assert!(rumors::patch(&mut stone.clone(), &log.stones).is_err(), "a second patch is refused");
+        rumors::patch(&mut stone, &log.cards, &log.stones).unwrap();
+        assert!(rumors::patch(&mut stone.clone(), &log.cards, &log.stones).is_err(), "a second patch is refused");
         stone.write_checked().unwrap();
         add_update(&mut boot, &log.cards).unwrap();
         add_get_check(&mut get, &log.cards).unwrap();
         let mut run = |flow: &str, entry: &str, at: u32, st: &State| -> State {
             let mut mem: Mem = Mem::default();
-            for (b, name) in [(&stone, rumors::STONE_FLOW), (&boot, BOOT_FLOW), (&get, GET_FLOW)] {
+            let all: [(&Bf, &str); 3] = [(&stone, rumors::STONE_FLOW), (&boot, BOOT_FLOW), (&get, GET_FLOW)];
+            for (b, name) in all.into_iter().filter(|(_, name)| *name == flow) {
                 mem.flows.insert(name.to_string(), flow_of(b, name).clone());
             }
             let start = |name: &str| -> Entry { Entry { name: name.to_string(), subs: Vec::new(), vars: Vec::new(), main: NONE, pad: 0 } };
@@ -2564,24 +2560,56 @@ mod tests {
         let hints: Vec<Card> = log.cards.iter().filter(|c| rumors::is_hint(c)).cloned().collect();
         assert_eq!(hints.len(), 3);
         let all: BS<String> = &unlock_names(&log.cards) | &done_names(ruled(&log.cards).map(|(c, _)| c));
-        let (mut boot, mut get): (Bf, Bf) = (game_flow(&mut rf, BOOT_FLOW), game_flow(&mut rf, GET_FLOW));
+        let (mut stone, mut boot, mut get): (Bf, Bf, Bf) = (stone_flow(&mut rf), game_flow(&mut rf, BOOT_FLOW), game_flow(&mut rf, GET_FLOW));
+        rumors::patch(&mut stone, &log.cards, &log.stones).unwrap();
         add_update(&mut boot, &log.cards).unwrap();
         add_get_check(&mut get, &log.cards).unwrap();
-        boot.write_checked().unwrap();
         let quiet: Vec<Ask> = hints.iter().map(|c| (c.id.clone(), DONE.to_string(), 1)).collect();
-        assert_eq!(play(flow_of(&boot, BOOT_FLOW), rumors::UPDATE, &all, &mut first_steps(&log.cards)).0, quiet);
+        assert!(!flow_of(&boot, BOOT_FLOW).entries.iter().any(|e| e.name == rumors::UPDATE));
+        assert_eq!(play(flow_of(&stone, rumors::STONE_FLOW), rumors::UPDATE, &all, &mut first_steps(&log.cards)).0, quiet);
         let (asks, _): (Vec<Ask>, Vec<String>) = play(flow_of(&get, GET_FLOW), GET_CHECK, &all, &mut first_steps(&log.cards));
         for (id, step, ui) in &asks {
             assert_eq!(*ui, u32::from(step != DONE || hints.iter().any(|c| c.id == *id)), "{id} {step}");
         }
         assert!(quiet.iter().all(|q| asks.contains(q)));
-        let mut plain: Bf = game_flow(&mut rf, BOOT_FLOW);
-        add_update(&mut plain, &everything()).unwrap();
-        assert!(!flow_of(&plain, BOOT_FLOW).entries.iter().any(|e| e.name == rumors::UPDATE));
     }
 
     #[test]
-    fn feat_the_stone_flow_is_staged_only_with_hints_and_its_event_loads_the_update() {
+    fn bug_a_read_stone_waits_a_frame_then_updates_its_hints_inside_its_own_flow() {
+        let Some(mut rf) = real() else { return };
+        let d: Data = Data::load().unwrap();
+        let log: Log = hinted(&mut rf, &d);
+        let old: Bf = stone_flow(&mut rf);
+        let mut b: Bf = old.clone();
+        rumors::patch(&mut b, &log.cards, &log.stones).unwrap();
+        let f: &Flow = flow_of(&b, rumors::STONE_FLOW);
+        let act = |at: u16| -> (&str, &str, u16, &Cont) {
+            let Kind::Action { next, actor, act, params: Some(p) } = &f.events[usize::from(at)].kind else { panic!("event {at} is no action") };
+            let a: &crate::bfevfl::Actor = &f.actors[usize::from(*actor)];
+            (&a.name, &a.actions[usize::from(*act)], *next, p)
+        };
+        let sets: Vec<u16> = (0..f.events.len() as u16).filter(|&i| matches!(f.events[usize::from(i)].kind.params().and_then(|p| p.get("GameDataName")), Some(Val::Str(n)) if n.starts_with("OOTRR_HintSeen_")) && matches!(f.events[usize::from(i)].kind, Kind::Action { .. })).collect();
+        assert_eq!(sets.len(), 2);
+        let talk: &Entry = f.entries.iter().find(|e| e.name == "Talk").unwrap();
+        for at in sets {
+            let (_, name, wait, _): (&str, &str, u16, &Cont) = act(at);
+            assert_eq!(name, "EventTriggerSetGameDataBool");
+            let (who, name, call, p): (&str, &str, u16, &Cont) = act(wait);
+            assert_eq!((who, name, p.get("Frames")), ("EventSystemActor", "EventWait", Some(&Val::Int(1))), "the flag is set only after its frame");
+            let Kind::Sub { flow, entry, .. } = &f.events[usize::from(call)].kind else { panic!("no update after the wait") };
+            assert_eq!((flow.as_str(), entry.as_str()), ("", rumors::UPDATE));
+            assert!(talk.subs.contains(&call));
+        }
+        assert!(!f.events.iter().any(|e| matches!(&e.kind, Kind::Sub { flow, .. } if flow == BOOT_FLOW)));
+        let quest: &crate::bfevfl::Actor = f.actors.iter().find(|a| a.name == CHALLENGE).unwrap();
+        let data: &crate::bfevfl::Actor = f.actors.iter().find(|a| a.name == GAME_DATA).unwrap();
+        assert_eq!(quest.actions, ["EventExecuteProgressChallengeStep"]);
+        assert_eq!(quest.params, data.params, "the quest actor binds to nobody, as in the game's own flows");
+        assert!(!flow_of(&old, rumors::STONE_FLOW).actors.iter().any(|a| a.name == CHALLENGE));
+    }
+
+    #[test]
+    fn feat_the_stone_flow_is_staged_only_with_hints_and_needs_no_other_flow() {
         let Some(mut rf) = real() else { return };
         let d: Data = Data::load().unwrap();
         let log: Log = hinted(&mut rf, &d);
@@ -2591,8 +2619,7 @@ mod tests {
         let files: Vec<(String, Vec<u8>)> = late.iter().filter(|o| o.path == crate::hints::FLOW).map(|o| (o.path.clone(), o.z.clone())).collect();
         assert_eq!(files.len(), 1);
         let flows = crate::flow_extra::analyzed::flows_of(&mut rf, &files).unwrap();
-        let (_, added) = crate::flow_extra::analyzed::stage(&mut rf, &|_: &str| None, flows).unwrap().unwrap();
-        assert!(added.values().any(|(subs, _)| subs.iter().any(|s| s == BOOT_FLOW)), "{added:?}");
+        assert!(crate::flow_extra::analyzed::stage(&mut rf, &|_: &str| None, flows).unwrap().is_none(), "a stone calls a flow its row does not load");
         let mut plain: Vec<Out> = Vec::new();
         stage_flows(&mut rf, &mut plain, work, &Log { cards: everything(), stones: BM::new() }).unwrap();
         assert!(!plain.iter().any(|o| o.path == crate::hints::FLOW));
