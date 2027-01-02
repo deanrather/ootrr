@@ -1,4 +1,4 @@
-use crate::bfevfl::{idx, Actor, Cont, Event, Flow, Kind, Val};
+use crate::bfevfl::{idx, Actor, Case, Cont, Event, Flow, Kind, Val};
 use crate::error::{Error, Res};
 
 pub(crate) const NONE: u16 = 0xFFFF;
@@ -65,6 +65,19 @@ pub(crate) fn set_bool(f: &mut Flow, name: &str, v: bool) -> Res<Kind> {
     act(f, "GameDataActor", "EventTriggerSetGameDataBool", vec![item("Index", Val::Int(-1)), item("GameDataName", Val::Str(name.to_string())), item("Value", flag(v))])
 }
 
+pub(crate) fn ask(f: &mut Flow, prefix: &str, name: &str, yes: u16, no: u16) -> Res<u16> {
+    let exp: bool = name.ends_with("_Exp");
+    let (actor, query): (u16, u16) = crate::start_state::query_slot(f, "GameDataActor", if exp { "EventQueryIsGameDataBoolExp" } else { "EventQueryIsGameDataBool" })?;
+    let mut items: Vec<(String, Val)> = vec![item("GameDataName", Val::Str(name.to_string()))];
+    if !exp {
+        items.push(item("Index", Val::Int(-1)));
+    }
+    let cases: Vec<Case> = [(0, yes), (1, no)].into_iter().filter(|c| c.1 != NONE).map(|(val, ev)| Case { val, ev }).collect();
+    let at: u16 = idx(f.events.len())?;
+    f.events.push(Event { name: format!("{prefix}{at}"), kind: Kind::Switch { actor, query, cases, params: Some(Cont { items }) } });
+    Ok(at)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,6 +110,20 @@ mod tests {
         assert!(set_next(&mut k, 7).is_err());
         assert_eq!(next_of(&k), None);
         assert_eq!(action_of(&flow(), &k), None);
+    }
+
+    #[test]
+    fn a_question_leads_true_to_the_first_target_and_leaves_out_a_case_that_ends() {
+        let mut f: Flow = flow();
+        let a: u16 = ask(&mut f, "Mine", "Some_Flag", 7, 8).unwrap();
+        let b: u16 = ask(&mut f, "Mine", "Some_Exp", 7, NONE).unwrap();
+        assert_eq!((a, b, f.actors.len()), (0, 1, 2));
+        assert_eq!(f.actors[1].queries, ["EventQueryIsGameDataBool", "EventQueryIsGameDataBoolExp"]);
+        let Kind::Switch { cases, .. } = &f.events[0].kind else { panic!() };
+        assert_eq!(*cases, [Case { val: 0, ev: 7 }, Case { val: 1, ev: 8 }]);
+        let Kind::Switch { cases, .. } = &f.events[1].kind else { panic!() };
+        assert_eq!(*cases, [Case { val: 0, ev: 7 }]);
+        assert_eq!(text(&f.events[1], "GameDataName"), Some("Some_Exp"));
     }
 
     #[test]

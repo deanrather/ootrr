@@ -14,39 +14,14 @@ const fn row(case: &'static str, name: &'static str, value: &'static str, why: &
     Row { case, name, value, why }
 }
 
-const AWAKE: &str = "the scene sets it in a called flow once the Shadow Temple is done, and the skip copies only the scene's own writes";
 const ARRIVE: &str = "the played flag swaps the whole first arrival for the later one, which does not ask for the step";
-const CRATER: &str = "both first arrivals clear it and the later one does not, so it stays at its default";
-const HINT: &str = "the gift scene clears the fairy's own mark after the part that the skip still runs";
-const FAREWELL: &str = "the fairy's farewell marks a fairy that Link has not met, and the skip replaces it with a heal";
 
 pub const KNOWN_BUGS: &[Row] = &[
-    row("Arrival FromGerudoFortress_ArriveTrainingGround", "Step_SubEvent_GetIceArrow", "Step01", "the arrival asks for the step only while its scene is unplayed"),
     row("Arrival DeathMountainTrail_Arrive", "Step_Get_StoneOfFire", "DeathMtTrailNpc", ARRIVE),
     row("Arrival GoronCity_InitDemo_Arrive", "Step_Get_StoneOfFire", "GoronCityDarniaroomNpcTalk01", ARRIVE),
-    row("Arrival GoTo_DeathMountainCrater", "DeathMtCrater_IsFirstEntry", "false", CRATER),
-    row("Arrival GoTo_DeathMountainCrater_FromGoronCity", "DeathMtCrater_IsFirstEntry", "false", CRATER),
     row("Zora's River", "Step_Get_StoneOfWater", "Step02", "the owl's event never starts once its scene is marked as played"),
     row("Nabooru's meeting", "Step_SageOfSpirit", "Step06", "the meeting never starts, so the quest waits at Step05 until the chest"),
     row("Dungeon scenes at new game", "Step_SageOfSpirit", "Step07_pre00", "the crawl tunnel's event is marked as played and asks for the step; not in the audits"),
-    row("First sword draw", "HrlField_HasEnteredFirstTime_Adult", "true", "Sheik's scene sets it and the draw's flag list leaves it out"),
-    row("Prelude scene", "DoorOfTime_AfterAwakeInpa", "true", AWAKE),
-    row("Sheik at Temple", "DoorOfTime_AfterAwakeInpa", "true", AWAKE),
-    row("Requiem scene", "DoorOfTime_AfterAwakeInpa", "true", AWAKE),
-    row("Darunia's song", "HavePlayedEvent.Dm_Goron_0025", "true", "the dance is skipped without its played flag"),
-    row("Great Fairy, Power", "Meet_GreatFairy_01", "false", HINT),
-    row("Great Fairy, Frore", "Meet_GreatFairy_02", "false", HINT),
-    row("Great Fairy, Wisdom", "Meet_GreatFairy_03", "false", HINT),
-    row("Great Fairy, Nayru", "Meet_GreatFairy_04", "false", HINT),
-    row("Great Fairy, Courage", "Meet_GreatFairy_05", "false", HINT),
-    row("Great Fairy, Power", "Meet_GreatFairy_*", "true", FAREWELL),
-    row("Great Fairy, Frore", "Meet_GreatFairy_*", "true", FAREWELL),
-    row("Great Fairy, Wisdom", "Meet_GreatFairy_*", "true", FAREWELL),
-    row("Great Fairy, Nayru", "Meet_GreatFairy_*", "true", FAREWELL),
-    row("Great Fairy, Courage", "Meet_GreatFairy_*", "true", FAREWELL),
-    row("Great Fairy, Din", "Meet_GreatFairy_*", "true", FAREWELL),
-    row("Zelda skip at new game", "Talon_AfterWakeUp", "true", "Talon's wake up scene sets it and the new game list leaves it out"),
-    row("Open fountain", "Npc_Zora_KingZora_child_EnableClothCollidable", "true", "King Zora's scene sets it and the new game list leaves it out"),
 ];
 
 const PLACED: &str = "the placed item of the check is given instead";

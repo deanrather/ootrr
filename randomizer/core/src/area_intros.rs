@@ -1,6 +1,7 @@
 use crate::bfevfl::{Bf, Cont, Event, Flow, Kind, Val};
 use crate::error::{Error, Res};
-use crate::flow_ops::{action_of, set_bool, set_next, NONE};
+use crate::flow_ops::{action_of, ask, next_of, set_bool, set_next, text, NONE};
+use crate::start_state::CRATER_FIRST;
 
 pub const SETTING: &str = "skip_area_intros";
 pub const NUM: u16 = 149;
@@ -170,15 +171,53 @@ pub fn patch(b: &mut Bf, c: &Cut) -> Res<u16> {
     Ok(start)
 }
 
-/// Stages the three cuts on top of whatever the build already changed in their flows.
+const ARRIVE_FLOW: &str = "Dm_SY_BancChangeArrive";
+const TRAINING: &str = "Goto_GerudoTrainingGround";
+const ICE_PREFIX: &str = "OOTRRIntroIceArrow";
+const ICE_ASKED: &str = "SubEvent_GetIceArrow_IsAfter_Step00_Exp";
+
+fn patch_training(b: &mut Bf) -> Res<()> {
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == ARRIVE_FLOW).ok_or(Error::Format("area intros: the arrival flow is gone"))?;
+    if f.events.iter().any(|e| e.name.starts_with(ICE_PREFIX)) {
+        return Err(Error::Format("area intros: the Training Ground arrival is already patched"));
+    }
+    let asks: Vec<(u16, u16)> = f
+        .events
+        .iter()
+        .filter(|e| scene_of(&e.kind) == Some(TRAINING))
+        .filter_map(|e| match &e.kind {
+            Kind::Switch { cases, .. } => cases.iter().find(|c| c.val == 0).zip(cases.iter().find(|c| c.val == 1)).map(|(a, b)| (a.ev, b.ev)),
+            _ => None,
+        })
+        .collect();
+    let [(later, first)] = asks[..] else {
+        return Err(Error::Msg(format!("area intros: {ARRIVE_FLOW} asks {} times whether {TRAINING} has played, expected once", asks.len())));
+    };
+    let after = |i: u16| f.events.get(usize::from(i)).and_then(|e| next_of(&e.kind)).filter(|n| *n != NONE);
+    let (Some(step), Some(end)) = (after(first), after(later)) else {
+        return Err(Error::Format("area intros: the Training Ground arrival ends early, the game files differ"));
+    };
+    let asked: bool = f.events.get(usize::from(step)).is_some_and(|e| text(e, "ChallengeName") == Some("SubEvent_GetIceArrow") && text(e, "StepName") == Some("Step01"));
+    if !asked || after(step) != Some(end) {
+        return Err(Error::Format("area intros: the Training Ground arrival no longer asks for the Ice Arrow step, the game files differ"));
+    }
+    let guard: u16 = ask(f, ICE_PREFIX, ICE_ASKED, end, step)?;
+    set_next(&mut f.events[usize::from(later)].kind, guard)
+}
+
+pub fn patch_flow(b: &mut Bf, flow: &str) -> Res<()> {
+    for c in CUTS.iter().filter(|c| c.flow == flow) {
+        patch(b, c)?;
+    }
+    if flow == ARRIVE_FLOW {
+        patch_training(b)?;
+    }
+    Ok(())
+}
+
 pub fn stage_flows(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path) -> Res<()> {
-    for flow in ["Dm_SY_BancChangeArrive", "Entry_LonLonRanch"] {
-        crate::story_skip::stage_late(rf, late, work, flow, |b| {
-            for c in CUTS.iter().filter(|c| c.flow == flow) {
-                patch(b, c)?;
-            }
-            Ok(())
-        })?;
+    for flow in [ARRIVE_FLOW, "Entry_LonLonRanch"] {
+        crate::story_skip::stage_late(rf, late, work, flow, |b| patch_flow(b, flow))?;
     }
     Ok(())
 }
@@ -194,6 +233,7 @@ pub fn start_flags() -> Vec<(String, bool)> {
             }
         }
     }
+    out.push((CRATER_FIRST.0.to_string(), CRATER_FIRST.1));
     out
 }
 
@@ -208,12 +248,13 @@ mod tests {
     #[test]
     fn the_flag_list_is_every_intro_and_each_area_once() {
         let f: Vec<(String, bool)> = start_flags();
-        assert!(f.iter().all(|(_, v)| *v));
+        let cleared: Vec<&str> = f.iter().filter(|(_, v)| !*v).map(|(n, _)| n.as_str()).collect();
+        assert_eq!(cleared, ["DeathMtCrater_IsFirstEntry"]);
         let played: usize = f.iter().filter(|(n, _)| n.starts_with(PLAYED)).count();
         let seen: usize = f.iter().filter(|(n, _)| n.starts_with(VISIT)).count();
         assert_eq!(played, INTROS.len());
         assert_eq!(seen, 21);
-        assert_eq!(f.len(), 46);
+        assert_eq!(f.len(), 47);
         let mut names: Vec<&String> = f.iter().map(|(n, _)| n).collect();
         names.sort();
         names.dedup();
@@ -369,6 +410,30 @@ mod tests {
         was.sort();
         assert_eq!(flags, was);
         assert_eq!(before.3, ["Dm_LonLon_0010"]);
+    }
+
+    #[test]
+    fn fix_a_skipped_training_ground_intro_asks_for_the_ice_arrow_step_once() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            return;
+        }
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&p).unwrap();
+        let mut b: Bf = Bf::parse(&rf.read_zs("Event/EventFlow/Dm_SY_BancChangeArrive.bfevfl.zs").unwrap()).unwrap();
+        patch_training(&mut b).unwrap();
+        assert!(patch_training(&mut b).is_err(), "a second patch must be refused");
+        let f: &Flow = b.flows.iter().find(|f| f.name == ARRIVE_FLOW).unwrap();
+        let guards: Vec<&Event> = f.events.iter().filter(|e| e.name.starts_with(ICE_PREFIX)).collect();
+        assert_eq!(guards.len(), 1);
+        assert_eq!(text(guards[0], "GameDataName"), Some("SubEvent_GetIceArrow_IsAfter_Step00_Exp"));
+        let Kind::Switch { cases, .. } = &guards[0].kind else { panic!("the guard is no switch") };
+        let to = |v: u32| cases.iter().find(|c| c.val == v).unwrap().ev;
+        let has = |start: u16| reach(f, start).into_iter().any(|i| text(&f.events[i], "StepName").is_some());
+        assert!(!has(to(0)), "a quest at Step01 or later keeps its step");
+        assert!(has(to(1)));
+        assert!(reach(f, to(1)).contains(&usize::from(to(0))));
+        assert_eq!(Bf::parse(&b.write().unwrap()).unwrap(), b);
     }
 
     #[test]

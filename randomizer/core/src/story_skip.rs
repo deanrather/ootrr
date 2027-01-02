@@ -21,7 +21,7 @@
 use crate::bfevfl::idx;
 use crate::bfevfl::{Bf, Cont, Event, Flow, Kind, Val};
 use crate::error::{Error, Res};
-use crate::flow_ops::{action_of, chain, flag, item, next_of, set_bool, set_next, text, NONE};
+use crate::flow_ops::{action_of, ask, chain, flag, item, next_of, set_bool, set_next, text, NONE};
 use crate::qol::{edit_zs, Have};
 use crate::romfs::Romfs;
 use crate::staging::Out;
@@ -328,7 +328,7 @@ pub const RAURU_PARAM: &str = "ActorName";
 /// Every later draw tells itself apart from the first by Dm_TimeTemple_0040. The rest are the
 /// skipped scenes (Sheik's altar talk 0065 would start while the sages quest is at Step01) and
 /// what Market_Adult_AllSage_Start writes after Sheik's scenes.
-pub const DRAW_FLAGS: [&str; 9] = [
+pub const DRAW_FLAGS: [&str; 10] = [
     "HavePlayedEvent.Dm_TimeTemple_0030",
     "HavePlayedEvent.Dm_TimeTemple_0040",
     "HavePlayedEvent.Dm_SageRoom_0000",
@@ -338,6 +338,7 @@ pub const DRAW_FLAGS: [&str; 9] = [
     "HavePlayedEvent.Dm_TimeTemple_0065",
     "Market_Child_Firsttime_GotoAdult",
     "HavePlayedEvent.NaviHint_Shield_Hylian",
+    "HrlField_HasEnteredFirstTime_Adult",
 ];
 /// The quest steps Market_Adult_AllSage_Start writes, in its order.
 pub const DRAW_STEPS: [(&str, &str); 3] = [("SageOfLight", "Complete"), ("AllSage", "Step01"), ("SageOfForest", "Step01")];
@@ -684,6 +685,7 @@ const STONE_FLOW: &str = "Get_StoneOfFire";
 const MELODY_QUERY: &str = "EventQueryIsRecommendedMelody";
 const TRANSITION: &str = "EventSystemActor.EventTransition";
 const DANCE: &str = "Dm_Goron_0025";
+const SONG_MARK: &str = "OOTRRDaruniaSong";
 const BRACELET: &str = "Dm_Goron_0030";
 
 /// The bracelet scene Dm_Goron_0030 runs its parts in a row of forks (sub :C01 to :C09, all talk,
@@ -730,11 +732,13 @@ pub fn patch_darunia_song(b: &mut Bf) -> Res<()> {
         }
     }
     let i: usize = hit.ok_or_else(|| Error::Msg(format!("story skip: no melody check in {STONE_FLOW} leads to {DANCE}")))?;
+    let played: Kind = set_bool(f, &format!("HavePlayedEvent.{DANCE}"), true)?;
+    let first: u16 = chain(f, SONG_MARK, vec![played], idx(pick)?)?;
     let Kind::Switch { cases, .. } = &mut f.events[i].kind else {
         return Err(Error::Format("story skip: the melody check is no switch"));
     };
     for c in cases.iter_mut().filter(|c| c.val == 0) {
-        c.ev = idx(pick)?;
+        c.ev = first;
     }
     Ok(())
 }
@@ -1399,11 +1403,27 @@ fn is_sub_to(k: &Kind, entry: &str) -> bool {
     matches!(k, Kind::Sub { entry: e, .. } if e == entry)
 }
 
-/// A Great Fairy, once paid. The talk and the payment stay. The music stop, the skip marker and the
-/// fairy rising (GreatFairy_Appear) before her gift scene become zero-frame waits, the gift scene
-/// becomes the release of the music mute and only her own give (her C15-01 part: the fairy item get
-/// routine, built for this scene's Link, with what the check holds), and her leaving (GreatFairy_Disappear: her parting talk, the "all fairies met" message and the
-/// heal) becomes only the heal (TriForcePoint:Recover). Din's MP check before the gift stays.
+const FAIRY_MARKS: [(&str, &str, &str); 5] = [
+    ("Dm_FairyFountain_Power", "IsGet.Item_FairyBless_MP", "Meet_GreatFairy_01"),
+    ("Dm_FairyFountain_Frore", "IsGet.Item_FaroreWind", "Meet_GreatFairy_02"),
+    ("Dm_FairyFountain_Wisdom", "IsGet.Item_FairyBless_MPDouble", "Meet_GreatFairy_03"),
+    ("Dm_FairyFountain_Nayru", "IsGet.Item_NayruLove", "Meet_GreatFairy_04"),
+    ("Dm_FairyFountain_Courage", "IsGet.Item_FairyBless_DefenseDouble", "Meet_GreatFairy_05"),
+];
+const FAIRIES_MET: &str = "Meet_GreatFairy_CompleteMessage";
+
+fn mark_next_fairy(f: &mut Flow, flow: &str, then: u16) -> Res<u16> {
+    let met: Kind = set_bool(f, FAIRIES_MET, true)?;
+    let all: u16 = chain(f, FAIRY_PREFIX, vec![met], then)?;
+    let mut at: u16 = ask(f, FAIRY_PREFIX, FAIRIES_MET, then, all)?;
+    for (_, got, mark) in FAIRY_MARKS.iter().rev().filter(|m| m.0 != flow) {
+        let k: Kind = set_bool(f, mark, true)?;
+        let next: u16 = chain(f, FAIRY_PREFIX, vec![k], then)?;
+        at = ask(f, FAIRY_PREFIX, got, at, next)?;
+    }
+    Ok(at)
+}
+
 pub fn patch_fairy_give(b: &mut Bf, flow: &str, g: &SceneGive) -> Res<()> {
     let f: &mut Flow = flow_mut(b, flow)?;
     let gifts: Vec<usize> = (0..f.events.len()).filter(|&i| matches!(&f.events[i].kind, Kind::Sub { flow: fl, entry, .. } if fl.is_empty() && entry == flow)).collect();
@@ -1456,6 +1476,7 @@ pub fn patch_fairy_give(b: &mut Bf, flow: &str, g: &SceneGive) -> Res<()> {
     // The leaving: the Disappear call a few steps after the gift.
     let mut i: u16 = next_of(&f.events[gift].kind).ok_or(Error::Format("story skip: the fairy gift has no next"))?;
     let mut leave: Option<usize> = None;
+    let mut last: usize = gift;
     for _ in 0..4 {
         if i == NONE {
             break;
@@ -1464,11 +1485,14 @@ pub fn patch_fairy_give(b: &mut Bf, flow: &str, g: &SceneGive) -> Res<()> {
             leave = Some(i as usize);
             break;
         }
+        last = usize::from(i);
         i = next_of(&f.events[i as usize].kind).unwrap_or(NONE);
     }
     let leave: usize = leave.ok_or_else(|| Error::Msg(format!("story skip: {flow} has no fairy leaving after its gift, the game files differ")))?;
     let after: u16 = next_of(&f.events[leave].kind).ok_or(Error::Format("story skip: the fairy leaving has no next"))?;
     f.events[leave].kind = Kind::Sub { next: after, params: None, flow: "TriForcePoint".to_string(), entry: "Recover".to_string() };
+    let mark: u16 = mark_next_fairy(f, flow, idx(leave)?)?;
+    set_next(&mut f.events[last].kind, mark)?;
     // The gift: the release of the music mute from the gift scene, then the item get.
     let release: Option<Kind> = f
         .entries
@@ -1491,7 +1515,11 @@ pub fn patch_fairy_give(b: &mut Bf, flow: &str, g: &SceneGive) -> Res<()> {
             }
             None
         });
-    let then: u16 = next_of(&f.events[gift].kind).ok_or(Error::Format("story skip: the fairy gift has no next"))?;
+    let mut then: u16 = next_of(&f.events[gift].kind).ok_or(Error::Format("story skip: the fairy gift has no next"))?;
+    if let Some((_, _, own)) = FAIRY_MARKS.iter().find(|m| m.0 == flow) {
+        let k: Kind = set_bool(f, own, false)?;
+        then = chain(f, FAIRY_PREFIX, vec![k], then)?;
+    }
     if !f.entries.iter().any(|e| e.name == FAIRY_GIVE) {
         return Err(Error::Msg(format!("story skip: {flow} has no {FAIRY_GIVE} give part, the game files differ")));
     }
@@ -1716,6 +1744,7 @@ pub fn patch_song_trigger(b: &mut Bf, t: &SongTrigger, writes: &[Write], gives: 
                 }
             }
         }
+        let first: u16 = if AFTER_SHADOW.contains(&t.give) { mark_impa(f, &format!("{SONG_PREFIX}{}_{i}_", t.give), first)? } else { first };
         let name: String = f.events[i].name.clone();
         transition_to_flag(f, SONG_PREFIX, &name, t.give, Some(first))?;
     }
@@ -2189,6 +2218,14 @@ fn copy_kind(f: &Flow, name: &str) -> Res<Kind> {
     Ok(k)
 }
 
+const AFTER_SHADOW: [&str; 2] = ["Dm_MelodyGet_Shine", REQUIEM];
+
+fn mark_impa(f: &mut Flow, prefix: &str, then: u16) -> Res<u16> {
+    let k: Kind = set_bool(f, "DoorOfTime_AfterAwakeInpa", true)?;
+    let set: u16 = chain(f, prefix, vec![k], then)?;
+    ask(f, prefix, "SageOfShadow_IsCompleted_Exp", set, then)
+}
+
 pub fn patch_sheik(b: &mut Bf, c: &SheikCut) -> Res<()> {
     let f: &mut Flow = flow_mut(b, c.scene)?;
     guard(f, SHEIK_PREFIX)?;
@@ -2233,6 +2270,7 @@ pub fn patch_sheik(b: &mut Bf, c: &SheikCut) -> Res<()> {
     let tail: Vec<Kind> = c.tail.iter().map(|n| copy_kind(f, n)).collect::<Res<_>>()?;
     let to_grant: u16 = if before.is_empty() { idx(grant)? } else { chain(f, SHEIK_PREFIX, before, idx(grant)?)? };
     set_next(&mut f.events[start].kind, to_grant)?;
+    let end: u16 = if AFTER_SHADOW.contains(&c.scene) { mark_impa(f, SHEIK_PREFIX, end)? } else { end };
     let after: u16 = if tail.is_empty() { end } else { chain(f, SHEIK_PREFIX, tail, end)? };
     set_next(&mut f.events[close].kind, after)?;
     for s in stops {
@@ -2844,17 +2882,18 @@ mod tests {
         assert_eq!(walk(f, later, 2), vec!["EventSystemActor.EventTransition(Market_Child_Field_ChildToAdult)".to_string()]);
         let w: Vec<String> = walk(f, cases.iter().find(|c| c.val == 1).unwrap().ev, 30);
         assert!(w[1].contains("HavePlayedEvent.Dm_TimeTemple_0040"));
-        assert_eq!(w[9], "PouchSystemActor.EventTriggerAddOrRemovePouchContent(Weapon_Sword_Master)");
-        assert_eq!(w[10], "PouchSystemActor.EventTriggerAddOrRemovePouchContent(Item_Test)");
-        assert_eq!(w[11], "GameDataActor.EventTriggerSetGameDataBool(IsGet.Item_Test)");
-        assert_eq!(w[12], "ChallengeSystemActor.EventExecuteProgressChallengeStep(SageOfLight,Complete)");
-        assert_eq!(w[14], "ChallengeSystemActor.EventExecuteProgressChallengeStep(SageOfForest,Step01)");
-        assert!(w[15].starts_with("Switch"), "{}", w[15]);
-        assert_eq!(w.len(), 16);
+        assert_eq!(w[9], "GameDataActor.EventTriggerSetGameDataBool(HrlField_HasEnteredFirstTime_Adult)");
+        assert_eq!(w[10], "PouchSystemActor.EventTriggerAddOrRemovePouchContent(Weapon_Sword_Master)");
+        assert_eq!(w[11], "PouchSystemActor.EventTriggerAddOrRemovePouchContent(Item_Test)");
+        assert_eq!(w[12], "GameDataActor.EventTriggerSetGameDataBool(IsGet.Item_Test)");
+        assert_eq!(w[13], "ChallengeSystemActor.EventExecuteProgressChallengeStep(SageOfLight,Complete)");
+        assert_eq!(w[15], "ChallengeSystemActor.EventExecuteProgressChallengeStep(SageOfForest,Step01)");
+        assert!(w[16].starts_with("Switch"), "{}", w[16]);
+        assert_eq!(w.len(), 17);
         // The guard: Step06 or later asks for Complete then transitions, else just transitions;
         // the transition is the last event either way.
         let mut i: u16 = cases.iter().find(|c| c.val == 1).unwrap().ev;
-        for _ in 0..15 {
+        for _ in 0..16 {
             i = next_of(&f.events[i as usize].kind).unwrap();
         }
         let Kind::Switch { cases: g, .. } = &f.events[i as usize].kind else { panic!() };
@@ -3161,6 +3200,36 @@ mod tests {
     }
 
     #[test]
+    fn fix_a_met_great_fairy_clears_her_mark_and_marks_the_next_one() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let g: SceneGive = SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None, mark: None, bag: crate::bombchu_bag::Bag::One };
+        for flow in FAIRY_MARKS.iter().map(|m| m.0).chain(["Dm_FairyFountain_Din"]) {
+            let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{flow}.bfevfl.zs")).unwrap()).unwrap();
+            patch_fairy_give(&mut b, flow, &g).unwrap();
+            let f: &Flow = flow_mut(&mut b, flow).unwrap();
+            let own: Option<&str> = FAIRY_MARKS.iter().find(|m| m.0 == flow).map(|m| m.2);
+            let give: usize = find(f, "OOTRRFairyGive").unwrap();
+            let w: Vec<String> = walk(f, next_of(&f.events[give].kind).unwrap(), 8);
+            assert_eq!(own.is_some(), own.is_some_and(|o| w[0] == format!("GameDataActor.EventTriggerSetGameDataBool({o})")), "{flow}: {w:?}");
+            assert!(w.iter().any(|x| x.ends_with("(GreatFairy_AlreadyAppeared)")), "{flow}: {w:?}");
+            assert!(w.last().unwrap().starts_with("Switch"), "{flow}: {w:?}");
+            let ours: Vec<&Event> = f.events.iter().filter(|e| e.name.starts_with(FAIRY_PREFIX)).collect();
+            let on: Vec<&str> = ours.iter().filter(|e| e.kind.params().and_then(|c| c.get("Value")) == Some(&Val::Bool(TRUE))).filter_map(|e| text(e, "GameDataName")).collect();
+            let want: Vec<&str> = std::iter::once(FAIRIES_MET).chain(FAIRY_MARKS.iter().rev().filter(|m| m.0 != flow).map(|m| m.2)).collect();
+            assert_eq!(on, want, "{flow}");
+            let heal: u16 = ours.iter().find(|e| text(e, "GameDataName") == Some(FAIRIES_MET)).and_then(|e| next_of(&e.kind)).unwrap();
+            assert!(is_sub_to(&f.events[usize::from(heal)].kind, "Recover"), "{flow}");
+            for e in ours.iter().filter(|e| e.kind.params().and_then(|c| c.get("Value")) == Some(&Val::Bool(TRUE))) {
+                assert_eq!(next_of(&e.kind), Some(heal), "{flow}: {}", e.name);
+            }
+            assert_eq!(Bf::parse(&b.write().unwrap()).unwrap(), b, "{flow}");
+        }
+    }
+
+    #[test]
     fn saria_song_to_darunia_goes_straight_to_the_bracelet_scene_and_it_starts_at_the_gift() {
         let Some(root) = dump() else {
             return;
@@ -3172,6 +3241,8 @@ mod tests {
         let ask: usize = f.events.iter().position(|e| e.name == "Event35").unwrap();
         let Kind::Switch { cases, .. } = &f.events[ask].kind else { panic!() };
         let to: usize = cases.iter().find(|c| c.val == 0).unwrap().ev as usize;
+        assert_eq!(text(&f.events[to], "GameDataName"), Some("HavePlayedEvent.Dm_Goron_0025"));
+        let to: usize = usize::from(next_of(&f.events[to].kind).unwrap());
         assert_eq!(f.events[to].name, "Event39");
         let Kind::Switch { cases: pick, .. } = &f.events[to].kind else { panic!() };
         assert!(pick.iter().any(|c| text(&f.events[c.ev as usize], "EventName") == Some(BRACELET)));

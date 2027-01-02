@@ -149,7 +149,7 @@ pub const WAIT: &str = "EventWait";
 /// gift still plays and stays a check. The owl's lesson opens the Threads of Time menu. Talon's
 /// castle actor goes once his scene is marked as played; the ranch copies of Talon and Malon
 /// appear from the castle quest itself.
-pub const KAKARIKO_FLAGS: [(&str, bool); 35] = [
+pub const KAKARIKO_FLAGS: [(&str, bool); 36] = [
     (GATE_OPEN, true),
     // The item shortcut guide is marked as seen, so the D-pad shortcut HUD no longer waits
     // for the lesson that normally comes with the first assignable item.
@@ -168,6 +168,7 @@ pub const KAKARIKO_FLAGS: [(&str, bool); 35] = [
     ("UI_IsFinishChallengeMenuOpenEvent", true),
     ("HavePlayedEvent.HyruleField_Goto_HyruleCastle_Kaepora", true),
     ("HavePlayedEvent.Dm_HrlCastle_0020", true),
+    ("Talon_AfterWakeUp", true),
     // Every cutscene of the skipped story, from leaving the forest to the Kakariko gate. The
     // clock stayed frozen with only the quest steps written, so the scene flags are set too.
     ("HavePlayedEvent.Dm_Kokiri_0155", true),
@@ -295,7 +296,7 @@ pub const FOUNTAIN_STEPS: [(&str, &str); 2] = [("Get_StoneOfWater", "Ready"), ("
 pub const FOUNTAIN_ENUMS: [(&str, &str); 1] = [("Step_Get_StoneOfWater", "Step07")];
 /// The scene of King Zora moving. A wall in front of the passage to the fountain exists until
 /// it has played; the king's own pose comes from the quest step.
-pub const FOUNTAIN_FLAGS: [(&str, bool); 1] = [("HavePlayedEvent.Dm_Zora_0010", true)];
+pub const FOUNTAIN_FLAGS: [(&str, bool); 2] = [("HavePlayedEvent.Dm_Zora_0010", true), ("Npc_Zora_KingZora_child_EnableClothCollidable", true)];
 
 /// The scenes that play the first time an area is entered and do nothing else: no flag or quest
 /// write of their own, and no quest step requested right after them by the arrival flow. The
@@ -322,9 +323,12 @@ pub const FIRST_VISIT: [&str; 18] = [
     "Dm_ZoraRiver_0000",
 ];
 
-/// Marks the harmless first-visit scenes as played, so a new game never shows them.
+pub const CRATER_FIRST: (&str, bool) = ("DeathMtCrater_IsFirstEntry", false);
+
 pub fn first_visit() -> Ops {
-    Ops { flags: FIRST_VISIT.iter().map(|n| (format!("HavePlayedEvent.{n}"), true)).collect(), ..Ops::default() }
+    let mut flags: Vec<(String, bool)> = FIRST_VISIT.iter().map(|n| (format!("HavePlayedEvent.{n}"), true)).collect();
+    flags.extend(flags_of(&[CRATER_FIRST]));
+    Ops { flags, ..Ops::default() }
 }
 
 pub const VISITS: [(&str, &str); 16] = [
@@ -636,7 +640,7 @@ mod tests {
         let mut b: Bf = sample();
         let ops: Ops = kakariko(&["Item_ZeldaLetter".to_string(), "Item_Melody_ZeldaLullaby".to_string()]);
         let n: usize = ops.len() + 2;
-        assert_eq!(ops.len(), 6 + 3 + 1 + 35 + 3 + 1);
+        assert_eq!(ops.len(), 6 + 3 + 1 + KAKARIKO_FLAGS.len() + 3 + 1);
         let f: &mut Flow = &mut b.flows[0];
         assert_eq!(patch(f, &ops).unwrap(), n);
         assert_eq!(f.events.len(), 3 + n);
@@ -659,10 +663,10 @@ mod tests {
         assert_eq!(text(&f.events[16].kind, "GameDataName"), Some("ActionGuide_IsEnd.ItemShortcut"));
         assert_eq!(text(&f.events[18].kind, "GameDataName"), Some(FIELD_FIRST_VISIT));
         assert_eq!(f.events[18].kind.params().and_then(|c| c.get("Value")), Some(&Val::Bool(0)));
-        assert_eq!(text(&f.events[39].kind, "GameDataName"), Some(FIELD_ARRIVED));
-        assert_eq!(text(&f.events[45].kind, "GameDataName"), Some(ZELDA_TALK[5]));
-        assert_eq!(text(&f.events[46].kind, "GameDataName"), Some("HavePlayedEvent.NaviHint_Trial"));
-        assert_eq!(text(&f.events[50].kind, "Actor"), Some("Pouch_Amiibo"));
+        assert_eq!(text(&f.events[40].kind, "GameDataName"), Some(FIELD_ARRIVED));
+        assert_eq!(text(&f.events[46].kind, "GameDataName"), Some(ZELDA_TALK[5]));
+        assert_eq!(text(&f.events[47].kind, "GameDataName"), Some("HavePlayedEvent.NaviHint_Trial"));
+        assert_eq!(text(&f.events[51].kind, "Actor"), Some("Pouch_Amiibo"));
         assert_eq!(text(&f.events[1 + n].kind, "Actor"), Some("Item_Melody_ZeldaLullaby"));
         assert_eq!(f.events[2 + n].kind.params().and_then(|c| c.get("TimeHour")), Some(&Val::Int(7)));
         assert!(!ops.flags.iter().any(|(n, _)| n.contains("Dm_Kokiri_0060")));
@@ -711,11 +715,12 @@ mod tests {
     #[test]
     fn the_first_visit_scenes_become_played_flags() {
         let ops: Ops = first_visit();
-        assert_eq!(ops.len(), FIRST_VISIT.len());
+        assert_eq!(ops.len(), FIRST_VISIT.len() + 1);
         assert!(ops.steps.is_empty() && ops.items.is_empty() && ops.time.is_none());
-        assert!(ops.flags.iter().all(|(n, v)| n.starts_with("HavePlayedEvent.Dm_") && *v));
+        assert!(ops.flags[..FIRST_VISIT.len()].iter().all(|(n, v)| n.starts_with("HavePlayedEvent.Dm_") && *v));
+        assert_eq!(ops.flags.last(), Some(&("DeathMtCrater_IsFirstEntry".to_string(), false)));
         let mut b: Bf = sample();
-        assert_eq!(patch(&mut b.flows[0], &ops).unwrap(), FIRST_VISIT.len());
+        assert_eq!(patch(&mut b.flows[0], &ops).unwrap(), FIRST_VISIT.len() + 1);
     }
 
     #[test]
@@ -777,13 +782,13 @@ mod tests {
     #[test]
     fn the_open_fountain_writes_the_water_quest_past_the_letter() {
         let ops: Ops = fountain();
-        assert_eq!(ops.len(), 4);
+        assert_eq!(ops.len(), 5);
         assert_eq!(ops.steps.last().map(|(c, s)| (c.as_str(), s.as_str())), Some(("Get_StoneOfWater", "Step07")));
         assert_eq!(ops.enums, vec![("Step_Get_StoneOfWater".to_string(), "Step07".to_string())]);
-        assert_eq!(ops.flags, vec![("HavePlayedEvent.Dm_Zora_0010".to_string(), true)]);
+        assert_eq!(ops.flags, flags_of(&[("HavePlayedEvent.Dm_Zora_0010", true), ("Npc_Zora_KingZora_child_EnableClothCollidable", true)]));
         let mut b: Bf = sample();
         let n: usize = patch(&mut b.flows[0], &ops).unwrap();
-        assert_eq!(n, 4);
+        assert_eq!(n, 5);
         let f: &Flow = &b.flows[0];
         assert_eq!(text(&f.events[3].kind, "StepName"), Some("Ready"));
         assert_eq!(text(&f.events[4].kind, "StepName"), Some("Step07"));

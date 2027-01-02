@@ -202,8 +202,5 @@ pub const PRESETS: [(&str, fn() -> Ops); 5] =
 pub const ARRIVAL_FLOWS: [&str; 2] = ["Dm_SY_BancChangeArrive", "Entry_LonLonRanch"];
 
 pub fn cut_arrivals(flow: &str, b: &mut Bf) -> Res<()> {
-    for x in ai::CUTS.iter().filter(|x| x.flow == flow) {
-        ai::patch(b, x)?;
-    }
-    Ok(())
+    ai::patch_flow(b, flow)
 }
