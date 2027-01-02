@@ -12,9 +12,9 @@ const HUNT_ID: &str = "OOTRR_TriforceHunt";
 const TRIALS_ID: &str = "OOTRR_GanonTrials";
 const ENOUGH: &str = "OOTRR_Pieces_TriforceHunt_Goal_Exp";
 const GANONDORF: &str = "HaveDefeatedEnemy_Enemy_DungeonBoss_Ganondorf";
-const PIECES_BODY: &str = "Shards of the Triforce lie scattered across Hyrule.\nThe Hero mustgather them all on the Way of the Hero.";
-const GANON_BODY: &str = "Shards of the Triforce lie scattered across Hyrule.\nThe Hero mustgather them all and defeat Ganon.";
-const TRIALS_BODY: &str = "Barriers of evil power seal Ganon's Tower.\nThe Hero mustclear the trials to shatter them.";
+const PIECES_BODY: &str = "Shards of the Triforce lie scattered across Hyrule.\nThe Hero must gather them all on the Way of the Hero.";
+const GANON_BODY: &str = "Shards of the Triforce lie scattered across Hyrule.\nThe Hero must gather them all and defeat Ganon.";
+const TRIALS_BODY: &str = "Barriers of evil power seal Ganon's Tower.\nThe Hero must clear the trials to shatter them.";
 
 fn triforce_hunt(goal: u16, ganon: bool) -> Res<Quest> {
     let mut tasks: Vec<Task> = vec![Task::Counter { done: Some(ENOUGH.to_string()), text: format!("Found: {} of {goal}", number_tag(COUNTER)?) }];
@@ -109,7 +109,7 @@ mod tests {
     #[test]
     fn feat_a_triforce_hunt_is_done_at_its_goal() {
         let c: Card = hunt(false);
-        assert_eq!(c.body, "Shards of the Triforce lie scattered across Hyrule.\nThe Hero mustgather them all on the Way of the Hero.");
+        assert_eq!(c.body, "Shards of the Triforce lie scattered across Hyrule.\nThe Hero must gather them all on the Way of the Hero.");
         assert_eq!(c.lines, [Line::Shown(format!("Found: {} of 20", number_tag(PIECES).unwrap()))]);
         assert_eq!(c.done, wants(&["OOTRR_Pieces_TriforceHunt_Goal_Exp"]));
     }
@@ -117,7 +117,7 @@ mod tests {
     #[test]
     fn feat_a_triforce_hunt_with_ganon_also_asks_for_his_defeat() {
         let c: Card = hunt(true);
-        assert_eq!(c.body, "Shards of the Triforce lie scattered across Hyrule.\nThe Hero mustgather them all and defeat Ganon.");
+        assert_eq!(c.body, "Shards of the Triforce lie scattered across Hyrule.\nThe Hero must gather them all and defeat Ganon.");
         assert_eq!(c.lines, [Line::Shown(format!("Found: {} of 20", number_tag(PIECES).unwrap())), Line::Left { done: BOSS.to_string(), text: "Defeat Ganondorf".to_string() }]);
         assert_eq!(c.gates(), [NEVER, BOSS, ALWAYS, ALWAYS, ALWAYS]);
         assert_eq!(c.done, wants(&["OOTRR_Pieces_TriforceHunt_Goal_Exp", BOSS]));
@@ -130,7 +130,7 @@ mod tests {
             let v: Vec<Card> = made(&plan(&[("trials", Value::Int(n))]));
             let [c] = v.as_slice() else { panic!("{} cards", v.len()) };
             assert_eq!((c.id.as_str(), c.kind, c.title.as_str(), c.heading.as_str()), ("OOTRR_GanonTrials", Kind::Single, "Ganon's Trials", "Ganon's Tower"));
-            assert_eq!(c.body, "Barriers of evil power seal Ganon's Tower.\nThe Hero mustclear the trials to shatter them.");
+            assert_eq!(c.body, "Barriers of evil power seal Ganon's Tower.\nThe Hero must clear the trials to shatter them.");
             assert_eq!(c.lines, [Line::Shown(format!("Barriers: {} of {n}", number_tag("OOTRR_Tally_Trials").unwrap()))]);
             assert_eq!(c.tallies, [Tally { name: "Trials".to_string(), flags: flags.clone(), goal: None }]);
             assert_eq!(c.done, wants(&["InsideGanonCastle_IsAllBarrierClear"]));
