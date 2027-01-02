@@ -312,9 +312,10 @@ fn standing_shot(a: &mut Ainb, seed: &str, shot: &Shot) -> Res<Vec<usize>> {
     parts.push(prepare(a, &format!("{seed} prepare"), shot, false)?);
     if !shot.charge_fx.is_empty() {
         let glow: usize = if shot.charge_fx_pulse > 0 {
+            let clear: usize = fx::fade(a, &format!("{seed} charge glow clear"), shot.charge_fx)?;
             let emit: usize = fx::cue(a, &format!("{seed} charge glow"), shot.charge_fx)?;
             let beat: usize = a.add_node(&counter(&format!("{seed} charge glow pulse"), shot.charge_fx_pulse as f32))?;
-            a.add_node(&run_of(&format!("{seed} charge glow loop"), &[emit, beat], true))?
+            a.add_node(&run_of(&format!("{seed} charge glow loop"), &[clear, emit, beat], true))?
         } else {
             fx::cue(a, &format!("{seed} charge glow"), shot.charge_fx)?
         };

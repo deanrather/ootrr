@@ -460,16 +460,24 @@ fn feat_attack_chain_plays_a_fixed_lead_pose_before_the_first_step() {
 fn feat_projectile_lead_step_and_charge_effect_are_optional() {
     let Some(mut rf) = romfs() else { return };
     let es: Vec<Entry> = pack(&mut rf, WHITE);
-    for (lead, glow) in [("", ""), ("BackFlip", ""), ("", "OmenAttackIce_1st")] {
-        let r: Recipe = bolt_with(&[("lead_step", J::from(lead)), ("charge_fx", J::from(glow)), ("charge_fx_pulse", J::Int(0)), ("charge_as_seq", J::Arr(Vec::new()))]);
+    for (lead, glow, pulse) in [("", "", 0), ("BackFlip", "", 0), ("", "OmenAttackIce_1st", 0), ("", "OmenAttackIce_2nd", 22)] {
+        let r: Recipe = bolt_with(&[("lead_step", J::from(lead)), ("charge_fx", J::from(glow)), ("charge_fx_pulse", J::Int(pulse)), ("charge_as_seq", J::Arr(Vec::new()))]);
         let a: Ainb = action_root(&crate::fight::apply::apply(&es, &r, &mut rf).unwrap());
-        assert!(audit(&a).is_empty(), "{lead:?} {glow:?} {:?}", audit(&a));
+        assert!(audit(&a).is_empty(), "{lead:?} {glow:?} {pulse} {:?}", audit(&a));
         let phases: Vec<usize> = steps(&a, "BasicAttack:FrostField");
-        assert_eq!(kids(&a, phases[1]).len(), if lead.is_empty() { 3 } else { 4 }, "{lead:?} {glow:?}");
+        assert_eq!(kids(&a, phases[1]).len(), if lead.is_empty() { 3 } else { 4 }, "{lead:?} {glow:?} {pulse}");
         let made: Vec<usize> = under(&a, a.cmd_root("BasicAttack:FrostField").unwrap());
-        for (node, count) in [(fx::EMIT, 1), (fx::FADE, 2)] {
-            let want: usize = if glow.is_empty() { 0 } else { count };
-            assert_eq!(made.iter().filter(|&&i| a.el_name(i) == node).count(), want, "{node} {glow:?}");
+        let want_fades: usize = if glow.is_empty() { 0 } else if pulse > 0 { 3 } else { 2 };
+        for (node, count) in [(fx::EMIT, if glow.is_empty() { 0 } else { 1 }), (fx::FADE, want_fades)] {
+            assert_eq!(made.iter().filter(|&&i| a.el_name(i) == node).count(), count, "{node} {glow:?} {pulse}");
+        }
+        if pulse > 0 {
+            let run: Vec<usize> = kids(&a, phases[1]);
+            let charge_parts: Vec<usize> = kids(&a, run[0]);
+            let loop_node: usize = *charge_parts.last().unwrap();
+            let loop_steps: Vec<usize> = kids(&a, loop_node);
+            assert_eq!(loop_steps.len(), 3);
+            assert_eq!((a.el_name(loop_steps[0]), a.el_name(loop_steps[1]), a.el_name(loop_steps[2])), (fx::FADE, fx::EMIT, COUNTER));
         }
     }
 }
@@ -501,10 +509,9 @@ fn feat_only_white_wolfos_shoots_and_aims_at_the_live_target() {
     let charge: Vec<usize> = under(&a, run[0]);
     let seq_plays: Vec<Option<&str>> = charge.iter().copied().filter(|&i| a.el_name(i) == PLAY).map(|i| a.prop_str(i, "ASCommand")).collect();
     assert_eq!(seq_plays, [Some("Appear"), Some("AfterAttack"), Some("Appear"), Some("AfterAttack"), Some("Appear")]);
-    assert_eq!(a.in_str(only(&a, &charge, fx::EMIT), "XLinkKeyName"), Some("OmenAttackIce_2nd"));
-    for step in [run[2], phases[2]] {
-        assert_eq!(a.in_str(only(&a, &under(&a, step), fx::FADE), "KeyName"), Some("OmenAttackIce_2nd"));
-    }
+    let all_frost: Vec<usize> = under(&a, a.cmd_root("BasicAttack:FrostField").unwrap());
+    assert_eq!(all_frost.iter().filter(|&&i| a.el_name(i) == fx::EMIT).count(), 0);
+    assert_eq!(all_frost.iter().filter(|&&i| a.el_name(i) == fx::FADE).count(), 0);
     only(&a, &charge, "ExecutePhysicsSetForwardDir");
     let hold: usize = only(&a, &charge, "ExecuteShooterPrepare");
     assert_eq!((a.in_str(hold, "ActorName"), a.in_str(hold, "TrackBoneName")), (Some("FrostField"), Some("Root")));
@@ -517,7 +524,7 @@ fn feat_only_white_wolfos_shoots_and_aims_at_the_live_target() {
     assert_eq!(a.el_name(source(&a, aim, VEC3, "TargetPosition")), super::steer::LIVE_TARGET);
     let muzzle: usize = source(&a, aim, VEC3, "StartPosition");
     assert_eq!(a.prop_str(source(&a, muzzle, PTR, "Matrix34f"), "BoneName"), Some("Root"));
-    let unfired: usize = kids(&a, phases[2])[0];
+    let unfired: usize = phases[2];
     assert_eq!(a.el_name(source(&a, unfired, BOOL, "Input")), "QueryShooterHasPreparedActor");
     assert_eq!(a.el_name(kids(&a, unfired)[0]), "OneShotPrapreShooterSleep");
 }

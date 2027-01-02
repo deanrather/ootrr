@@ -19,8 +19,6 @@
         "charge": 110,
         "charge_as": "Appear",
         "charge_as_seq": ["Appear:22", "AfterAttack:22", "Appear:22", "AfterAttack:22", "Appear:22"],
-        "charge_fx": "OmenAttackIce_2nd",
-        "charge_fx_pulse": 22,
         "speed": 1.0,
         "recovery": 48,
         "recover_as": "AfterAttack",
