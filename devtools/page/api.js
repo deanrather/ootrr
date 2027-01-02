@@ -33,6 +33,28 @@ async function post(url, body) {
   if (!r.ok) throw await said(r);
   return r.json();
 }
+function createTryInGame(url, show) {
+  let timer = 0;
+  const stop = () => { clearTimeout(timer); timer = 0; };
+  const poll = () => take(() => get(url));
+  const take = async ask => {
+    stop();
+    let t;
+    try {
+      const j = await ask();
+      t = { state: j.state || "ready", text: j.text || j.message || "", busy: !!(j.busy || j.launched) };
+    } catch (e) {
+      t = { state: "failed", text: `Try in game failed: ${e.message}`, busy: false };
+    }
+    if (t.busy) timer = setTimeout(poll, 1000);
+    show(t);
+  };
+  const start = (text, body) => {
+    show({ state: "starting", text, busy: true });
+    return take(async () => post(url, await body()));
+  };
+  return { start, poll, stop };
+}
 function unpackTiles(buf) {
   const dv = new DataView(buf), out = [], text = new TextDecoder();
   for (let o = 0; o < buf.byteLength;) {

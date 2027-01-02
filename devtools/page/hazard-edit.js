@@ -73,7 +73,6 @@ const HZ = {
   msgBad: false,
   tryStatus: "",
   tryBad: false,
-  tryPollTimer: 0,
   loadSeq: 0,
   down: null,
 };
@@ -1325,90 +1324,16 @@ async function hzDelete(id) {
   }
 }
 
-function hzStopTryPoll() {
-  if (HZ.tryPollTimer) {
-    clearTimeout(HZ.tryPollTimer);
-    HZ.tryPollTimer = 0;
-  }
-}
-
-async function hzPollTryStatus() {
-  hzStopTryPoll();
-  try {
-    const st = await get("/api/hazards/try");
-    if (!st || typeof st !== "object") {
-      HZ.trying = false;
-      hzRenderPanel();
-      return st;
-    }
-    if (st.state === "failed") {
-      HZ.tryStatus = st.text || "Try in game failed.";
-      HZ.tryBad = true;
-      HZ.trying = false;
-      hzRenderPanel();
-      return st;
-    }
-    if (st.state === "ready") {
-      HZ.tryStatus = st.text || HZ.tryStatus || "Longshot is ready.";
-      HZ.tryBad = false;
-      HZ.trying = false;
-      hzRenderPanel();
-      return st;
-    }
-    if (st.state === "starting") {
-      if (st.text) HZ.tryStatus = st.text;
-      HZ.tryBad = false;
-      hzRenderPanel();
-      if (HZ.open && HZ.trying) {
-        HZ.tryPollTimer = setTimeout(() => { hzPollTryStatus(); }, 1500);
-      }
-      return st;
-    }
-    HZ.tryStatus = "";
-    HZ.tryBad = false;
-    HZ.trying = false;
-    hzRenderPanel();
-    return st;
-  } catch (e) {
-    HZ.tryStatus = `Try status check failed: ${e.message}`;
-    HZ.tryBad = true;
-    HZ.trying = false;
-    hzRenderPanel();
-    return null;
-  }
-}
+const HZ_TRY = createTryInGame("/api/hazards/try", t => {
+  Object.assign(HZ, { tryStatus: t.text, tryBad: t.state === "failed", trying: t.busy });
+  hzRenderPanel();
+});
 
 async function hzTryInGame() {
   const rec = hzSelected();
   if (!rec || HZ.trying) return;
-  hzStopTryPoll();
-  HZ.trying = true;
-  HZ.tryStatus = `Building preview mod for ${rec.id}...`;
-  HZ.tryBad = false;
-  hzRenderPanel();
-  try {
-    const body = {
-      map: HZ.map,
-      id: rec.id,
-      hazard: rec,
-      hazards: HZ.onlySelected ? [rec] : HZ.rows,
-      only_selected: !!HZ.onlySelected,
-    };
-    const res = await post("/api/hazards/try", body);
-    const count = Array.isArray(res.staged_ids) ? res.staged_ids.length : 1;
-    HZ.tryStatus = res.message || `Ready (${count} hazard${count === 1 ? "" : "s"} staged).`;
-    HZ.tryBad = !res.ok;
-    if (res.ok && res.launched) {
-      HZ.tryPollTimer = setTimeout(() => { hzPollTryStatus(); }, 1500);
-    } else {
-      HZ.trying = false;
-    }
-  } catch (e) {
-    HZ.tryStatus = `Try in game failed: ${e.message}`;
-    HZ.tryBad = true;
-    HZ.trying = false;
-  }
-  hzRenderPanel();
+  const only = !!HZ.onlySelected;
+  await HZ_TRY.start(`Building preview mod for ${rec.id}...`, () => ({ map: HZ.map, id: rec.id, hazard: rec, hazards: only ? [rec] : HZ.rows, only_selected: only }));
 }
 
 function hzFocus(rec) {
@@ -1426,7 +1351,6 @@ function hzClose() {
   HZ.drag = null;
   HZ.hover = null;
   HZ.ptSel = "";
-  hzStopTryPoll();
   if (HZ.raf) { cancelAnimationFrame(HZ.raf); HZ.raf = 0; }
   hzRenderPanel();
   if (typeof touch === "function") touch();
@@ -2063,8 +1987,8 @@ if (typeof window !== "undefined") {
     hzPlaceAt,
     hzCommitDrag,
     hzSyncUndo,
-    hzPollTryStatus,
-    hzStopTryPoll,
+    hzPollTryStatus: HZ_TRY.poll,
+    hzStopTryPoll: HZ_TRY.stop,
     openMapHazard,
   };
 }

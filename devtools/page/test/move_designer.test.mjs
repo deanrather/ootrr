@@ -69,6 +69,7 @@ function load(over = {}) {
         return answer(...a);
       }
       if (url === "/api/move_designer/live") return answer(...(st.live[body.op] || [200, { ok: true }]));
+      if (url === "/api/move_designer/try") return answer(...st.run.shift());
       if (url === "/api/move_designer/export_card") return answer(...st.export(body));
       if (url.startsWith("/api/behavior/view")) return answer(200, { view: view(), recipe: recipe() });
       if (url === "/api/behavior/enemies") return answer(200, { enemies: [{ enemy: WOLF, base: WOLF, name: "White Wolfos", family: "Wolfos" }, { enemy: "Enemy_Biri", base: "Enemy_Biri", name: "Biri", family: "Biri" }] });
@@ -112,6 +113,36 @@ test("feat: effects are filtered by source, category, words and one-shot, and an
   assert.deepEqual(names({ query: "BIRI attack" }), ["Enm_Biri_Attack_00"]);
   assert.equal(ctx.mdFirstFrom(catalog()), "Enm_WolfosWhite_Omen_Ice_00");
   assert.equal(ctx.mdFirstFrom({}), "");
+});
+
+test("feat: Try in game on the bench bar starts the enemy with its donors, needs no card and no running game, and waits for the launch", async () => {
+  const s = load(), tries = () => s.calls.filter(c => c.url === "/api/move_designer/try");
+  await s.win.MoveDesigner.open();
+  await flush();
+  const bar = s.ctx.MD.ui.bar, btn = t => s.button(t, bar);
+  assert.equal(btn("Respawn Enemy").disabled, true);
+  assert.equal(btn("Try in game").disabled, false);
+  s.st.run = [[200, { state: "starting", text: "Building.", busy: true }], [200, { state: "starting", text: "Baking.", busy: true }], [200, { state: "ready", text: "Launched Longshot.", busy: false }]];
+  const before = s.timers.length, sent = btn("Try in game").fire("click");
+  assert.equal(btn("Launching...").disabled, true);
+  await sent;
+  assert.deepEqual(plain(tries()), [{ url: "/api/move_designer/try", body: { kind: WOLF, bundles: ["Enemy_Biri"] } }]);
+  assert.match(textOf(s.ctx.MD.ui.notes), /Building\./);
+  for (const [n, text, busy] of [[2, "Baking.", true], [3, "Launched Longshot.", false]]) {
+    const next = s.timers.slice(before).filter(t => t.on).pop();
+    next.on = false;
+    await next.fn();
+    assert.equal(tries().length, n);
+    assert.equal(tries()[n - 1].body, undefined);
+    assert.match(textOf(s.ctx.MD.ui.notes), new RegExp(text));
+    assert.equal(!!btn("Launching..."), busy);
+  }
+  assert.equal(s.timers.slice(before).filter(t => t.on).length, 0);
+  assert.doesNotMatch(textOf(s.ctx.MD.ui.notes), /the move is empty/);
+  s.st.run = [[409, { error: "A Longshot game is already running." }]];
+  await btn("Try in game").fire("click");
+  assert.match(textOf(s.ctx.MD.ui.notes), /already running/);
+  assert.equal(btn("Try in game").disabled, false);
 });
 
 test("feat: a search finds an animation, an effect or a donor by its plain name and by the game's own name", async () => {

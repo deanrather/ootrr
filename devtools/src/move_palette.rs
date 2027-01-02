@@ -3,8 +3,11 @@ use std::path::{Path as P, PathBuf as PB};
 
 use ootrr_core::byml::{Byml as By, Node as Nd};
 use ootrr_core::custom_enemies::readback;
+use ootrr_core::enemy_rando::{data as ed, plan::Add, write::write_extras};
 use ootrr_core::error::{Error as E, Res};
+use ootrr_core::fight::standalone::{BuildEnemiesOpts as Opts, build_enemies};
 use ootrr_core::json::{self as jn, Json};
+use ootrr_core::modpack::Host;
 use ootrr_core::romfs::Romfs as Rf;
 use ootrr_core::rsizetable::{self, Rst, TABLE_PATH};
 use ootrr_core::staging::MARGIN;
@@ -15,6 +18,10 @@ use crate::move_catalog::{INFO, texts};
 
 const LIST: &str = "StaticEsetb";
 const RECORD: &str = "move_designer.json";
+pub const TRY_NAME: &str = "move-try";
+pub const TRY_MAP: &str = "HyruleField_Adult";
+pub const TRY_LINK: [f64; 3] = [15.0, 149.92, 101.0];
+const TRY_ENEMY: [f64; 3] = [15.0, 149.348, 95.0];
 
 pub fn added(m: &P) -> Vec<String> {
     if !romfs(m, INFO).is_file() {
@@ -23,17 +30,32 @@ pub fn added(m: &P) -> Vec<String> {
     fs::read_to_string(m.join(RECORD)).ok().and_then(|t| jn::parse(&t).ok()).map(|d| crate::names::texts(&d, "added")).unwrap_or_default()
 }
 
-fn make_room(m: &P, rf: &mut Rf, len: usize) -> Res<()> {
-    let old: usize = rf.read_zs(INFO)?.len();
+pub fn build_try(load: &P, game: &P, kind: &str, picks: &[String]) -> Res<PB> {
+    let own: bool = ed::data()?.kind(kind).is_some_and(|k| k.source == ed::Source::Custom);
+    let only: Vec<String> = vec![kind.to_string()];
+    let opts: Opts = Opts { enhanced: true, actors: if own { only.clone() } else { Vec::new() }, only, host: Host::Longshot, ..Opts::default() };
+    let m: PB = build_enemies(game, load, TRY_NAME, &opts)?.root;
+    let mut rf: Rf = Rf::open(game)?;
+    let add: Add = Add { id: TRY_NAME.to_string(), map: "HyruleField".to_string(), age: ed::Age::Adult, room: None, kind: kind.to_string(), pos: TRY_ENEMY, rot_y: 0.0, scale: None, behavior: None };
+    for o in write_extras(&mut rf, &|_: &str| None, &[add])? {
+        make_room(&m, &mut rf, &o.path, o.new)?;
+        swap(&m, &romfs(&m, &o.path), &o.z)?;
+    }
+    stage(&m, game, None, picks)?;
+    Ok(m)
+}
+
+fn make_room(m: &P, rf: &mut Rf, path: &str, len: usize) -> Res<()> {
+    let old: usize = rf.read_zs(path)?.len();
     let mut game: Rst = rsizetable::load(rf)?;
-    let Some(want) = game.grow(INFO, old as u64, len as u64, MARGIN)? else {
+    let Some(want) = game.grow(path, old as u64, len as u64, MARGIN)? else {
         return Ok(());
     };
     let tp: PB = romfs(m, TABLE_PATH);
     let (raw, dict): (Vec<u8>, Option<u32>) = unzip(rf, &tp)?;
     let mut t: Rst = Rst::parse(&raw)?;
-    if t.get(INFO).is_none_or(|c| c < want) {
-        t.set_size(INFO, want)?;
+    if t.get(path).is_none_or(|c| c < want) {
+        t.set_size(path, want)?;
         swap(m, &tp, &zs::compress_raw(&t.write()?, dict)?)?;
     }
     Ok(())
@@ -59,7 +81,7 @@ pub fn stage(m: &P, game: &P, layer: Option<Vec<u8>>, picks: &[String]) -> Res<b
     }
     y.root.set(LIST, Nd::Arr(next.into_iter().map(Nd::Str).collect()));
     let raw: Vec<u8> = readback::byml(&y, E::Msg(format!("the changed {INFO} does not read back")))?;
-    make_room(m, &mut rf, raw.len())?;
+    make_room(m, &mut rf, INFO, raw.len())?;
     let record: Json = Json::obj().with("added", Json::strs(new.iter().map(String::as_str)));
     swap(m, &m.join(RECORD), record.pretty().as_bytes())?;
     swap(m, &own, &zs::compress_raw(&raw, zs::dict_of(&z))?)?;
@@ -115,6 +137,33 @@ mod tests {
         assert!(stage(&m, &g, None, &[]).unwrap());
         assert_eq!(staged(&mut rf, &m), first);
         let _ = fs::remove_dir_all(&m);
+    }
+
+    #[test]
+    fn feat_the_move_designer_try_mod_puts_the_enemy_in_front_of_link_with_its_donors() {
+        let Some(g) = crate::fight::tests::game() else {
+            return;
+        };
+        let load: PB = std::env::temp_dir().join(format!("ootrr-move-try-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&load);
+        let mut rf: Rf = Rf::open(&g).unwrap();
+        let vz: Vec<u8> = rf.read(INFO).unwrap();
+        let first: Vec<String> = texts(&info(&mut rf, &vz).root, LIST).unwrap();
+        for (kind, picks) in [("Enemy_SkullKid", some(&["Enemy_Biri"])), ("Enemy_Amos", Vec::new()), ("Enemy_C_SkullKid", some(&["Enemy_Spike"]))] {
+            let m: PB = build_try(&load, &g, kind, &picks).unwrap();
+            assert!(m.join("mod.toml").is_file());
+            let have: Vec<String> = if romfs(&m, INFO).is_file() { staged(&mut rf, &m) } else { first.clone() };
+            assert!(first.iter().chain(&picks).all(|n| have.contains(n)), "{kind}: {have:?}");
+            let banc: String = format!("Banc/HyruleField/{TRY_MAP}_Static.bcett.byml.zs");
+            let y: By = info(&mut rf, &fs::read(romfs(&m, &banc)).unwrap());
+            let spot: Nd = Nd::Arr([TRY_LINK[0], TRY_ENEMY[1], TRY_LINK[2] - 6.0].map(|v| Nd::F32(v as f32)).to_vec());
+            let put: usize = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap().iter().filter(|a| a.get("Gyaml").and_then(|n| n.as_str()) == Some(kind) && a.get("Translate") == Some(&spot)).count();
+            assert_eq!(put, 1, "{kind}");
+            if kind.starts_with("Enemy_C_") {
+                assert!(romfs(&m, &format!("Pack/Actor/{kind}.pack.zs")).is_file());
+            }
+        }
+        let _ = fs::remove_dir_all(&load);
     }
 
     #[test]

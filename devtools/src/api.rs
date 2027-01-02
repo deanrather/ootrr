@@ -36,6 +36,7 @@ use crate::romfs_tree::tree::{Index as TreeIndex, Look, Page, children};
 use std::collections::BTreeMap as BM;
 use crate::seeds;
 use crate::spots;
+use crate::try_launch as tl;
 use crate::warp::{self, Finder, Row, Warps};
 use crate::words::Words;
 
@@ -191,8 +192,9 @@ pub struct Api {
     score_port: Option<u16>,
     fight_mod: Option<PB>,
     fight_try: Option<crate::fight_try::Try>,
-    hazard_try: crate::hazard_try::Tracker,
-    gate_try: crate::gate_try::GateTry,
+    hazard_try: tl::Tracker,
+    gate_try: tl::Tracker,
+    move_try: tl::Tracker,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -292,6 +294,7 @@ fn is_game_press(path: &str) -> bool {
             | "/api/skin/live"
             | "/api/editor/game"
             | "/api/hazards/try"
+            | "/api/move_designer/try"
     )
 }
 
@@ -343,7 +346,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: Mutex::new(None), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), lighting: Mutex::new(()), behavior_live: Mutex::new(()), move_live: Mutex::new(()), move_fx: Mutex::new(None), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), minimap: Mutex::new(None), score_port: None, fight_mod: None, fight_try: None, hazard_try: crate::hazard_try::Tracker::new(), gate_try: crate::gate_try::GateTry::new() }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: Mutex::new(None), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), lighting: Mutex::new(()), behavior_live: Mutex::new(()), move_live: Mutex::new(()), move_fx: Mutex::new(None), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), minimap: Mutex::new(None), score_port: None, fight_mod: None, fight_try: None, hazard_try: tl::Tracker::new(), gate_try: tl::Tracker::new(), move_try: tl::Tracker::new() }
     }
 
     pub fn with_score_port(mut self, port: Option<u16>) -> Api {
@@ -1211,39 +1214,26 @@ impl Api {
             crate::hazard_try::resolve_hazards(fp.as_deref(), map, j)?
         };
         let game: PB = self.fight_game().ok_or_else(|| Fail::new(409, "no game folder is open"))?;
-        let tools_for_launch: Option<PB> = if build_only {
-            None
-        } else {
-            if !(self.desktop && self.look) {
-                return Err(Fail::new(409, "this program isn't looking for a running game"));
-            }
-            let tools: &P = self.tools.as_deref().ok_or_else(|| Fail::new(409, warp::NEEDS_TOOLS))?;
-            Some(tools.to_path_buf())
-        };
-        let (spot, yaw): (V3, f64) = selected.as_ref().map(crate::hazard_try::preview_pose).unwrap_or(([0.0; 3], 0.0));
+        let workspace: Option<PB> = if build_only { None } else { Some(self.live_workspace()?) };
+        let (pos, yaw): (V3, f64) = selected.as_ref().map(crate::hazard_try::preview_pose).unwrap_or(([0.0; 3], 0.0));
         let out_root: PB = std::env::temp_dir().join("ootrr-devtools-hazard-try");
-        let sel_id_str: Option<&str> = selected.as_ref().map(|h| h.id.as_str());
-        let seq: u64 = self.hazard_try.begin(map, sel_id_str, &format!("Building hazard preview mod for {map}..."));
-        let built: crate::hazard_try::BuildResult = crate::hazard_try::prepare_and_build(
-            &self.hazard_try,
-            seq,
-            &game,
-            &out_root,
-            &list,
-        )
-        .map_err(|e| Fail::new(500, &e.to_string()))?;
-        let launched: bool = tools_for_launch.is_some();
-        let sel_id: Json = sel_id_str.map(Json::from).unwrap_or(Json::Null);
-        let msg: String = if launched {
-            format!("Built hazard preview mod ({} hazards) and launching Longshot directly at {map} [{:.2}, {:.2}, {:.2}].", built.staged_ids.len(), spot[0], spot[1], spot[2])
-        } else {
-            format!("Built hazard preview mod ({} hazards) for {map}.", built.staged_ids.len())
+        let claim: tl::Claim = self.hazard_try.claim(&format!("Building hazard preview mod for {map}...")).map_err(|e| Fail::new(409, &e))?;
+        let built: crate::hazard_try::BuildResult = match crate::hazard_try::build_try_mod(&game, &out_root, &list) {
+            Ok(b) => b,
+            Err(e) => {
+                claim.finish(Err(e.to_string()));
+                return Err(Fail::new(500, &e.to_string()));
+            }
         };
-        if let Some(tools) = tools_for_launch {
-            self.hazard_try.set_starting(seq, &msg);
-            crate::hazard_try::launch_async(self.hazard_try.clone(), seq, tools, built.mod_dir.clone(), map.to_string(), spot, yaw);
+        let launched: bool = workspace.is_some();
+        let sel_id: Json = selected.as_ref().map(|h| Json::from(h.id.as_str())).unwrap_or(Json::Null);
+        let msg: String = format!("Built hazard preview mod ({} hazards) for {map}.", built.staged_ids.len());
+        if let Some(workspace) = workspace {
+            let mod_dir: PB = built.mod_dir.clone();
+            let age: &str = crate::hazard_try::age_for_map(map);
+            tl::Job { name: crate::hazard_try::TRY_NAME, workspace, folder: "devtools-hazard-try", map: map.to_string(), age, pos, yaw }.start(claim, move |_| Ok(mod_dir));
         } else {
-            self.hazard_try.finish_ready(seq, &msg);
+            claim.finish(Ok(msg.clone()));
         }
         Ok(Json::obj()
             .with("ok", true.into())
@@ -1252,11 +1242,36 @@ impl Api {
             .with("staged_ids", Json::strs(built.staged_ids.iter().map(String::as_str)))
             .with("mod_dir", built.mod_dir.to_string_lossy().as_ref().into())
             .with("files_written", Json::Int(built.files_written as i64))
-            .with("preview_spot", crate::hazard_try::round_spot(spot))
+            .with("preview_spot", crate::hazard_try::round_spot(pos))
             .with("preview_yaw", Json::Num(crate::hazard_try::round_yaw(yaw)))
             .with("launched", Json::Bool(launched))
-            .with("seq", Json::Int(seq as i64))
             .with("message", msg.as_str().into()))
+    }
+
+    fn workspace(&self) -> Hr<PB> {
+        let near: [Option<PB>; 2] = [self.enemy_repo_root(), self.tools.clone()];
+        near.iter().flatten().find_map(|d| tl::find_workspace(d)).ok_or_else(|| Fail::new(409, "workspace with modkit/tools/game/spinup.py not found"))
+    }
+
+    fn live_workspace(&self) -> Hr<PB> {
+        if !(self.desktop && self.look) {
+            return Err(Fail::new(409, "this program isn't looking for a running game"));
+        }
+        self.workspace()
+    }
+
+    fn move_try(&self, j: &Json) -> Hr<Json> {
+        use crate::move_palette as mp;
+        let kind: String = body::text(j, "kind")?.to_string();
+        if !warp::plain_name(&kind) {
+            return Err(Fail::bad("that is not an enemy name"));
+        }
+        let game: PB = self.fight_game().ok_or_else(|| Fail::new(409, "no game folder is open"))?;
+        let picks: Vec<String> = self.move_store(|s| s.donors(&texts(j, "bundles")))?;
+        let job: tl::Job = tl::Job { name: mp::TRY_NAME, workspace: self.live_workspace()?, folder: "devtools-move-try", map: mp::TRY_MAP.to_string(), age: "adult", pos: mp::TRY_LINK, yaw: 180.0 };
+        let claim: tl::Claim = self.move_try.claim("Building a test mod for this enemy...").map_err(|e| Fail::new(409, &e))?;
+        job.start(claim, move |at| mp::build_try(&at.work().join("load"), &game, &kind, &picks).map_err(|e| e.to_string()));
+        Ok(self.move_try.status())
     }
 
     fn chest_files(&self) -> Hr<crate::chest_gates::Files> {
@@ -2164,7 +2179,8 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::hazards::list(&f, r.param("map"))?)
             }
-            "/api/hazards/try" => Answer::json(&self.hazard_try.status_json()),
+            "/api/hazards/try" => Answer::json(&self.hazard_try.status()),
+            "/api/move_designer/try" => Answer::json(&self.move_try.status()),
             "/api/silver-rooms" => {
                 let f: PB = self.silver_file()?;
                 let _g: MutexGuard<()> = lock(&self.placing);
@@ -2589,10 +2605,11 @@ impl Api {
                 if !warp::plain_name(&map) {
                     return Err(Fail::bad("that is not a map name"));
                 }
-                let age: String = j.get("age").and_then(Json::as_str).unwrap_or("child").to_string();
-                if age != "child" && age != "adult" {
-                    return Err(Fail::bad("age must be child or adult"));
-                }
+                let age: &str = match j.get("age").and_then(Json::as_str) {
+                    None | Some("child") => "child",
+                    Some("adult") => "adult",
+                    _ => return Err(Fail::bad("age must be child or adult")),
+                };
                 let pos_arr: &[Json] = j.get("pos").and_then(Json::as_arr).ok_or_else(|| Fail::bad("pos must be [x, y, z]"))?;
                 if pos_arr.len() != 3 {
                     return Err(Fail::bad("pos must be [x, y, z]"));
@@ -2604,19 +2621,13 @@ impl Api {
                 ];
                 let yaw: f64 = j.get("yaw").and_then(Json::as_f64).unwrap_or(0.0);
                 let gate_id: Option<String> = j.get("gate_id").and_then(Json::as_str).map(str::to_string);
-                let romfs: PB = {
-                    let g: MutexGuard<Option<Shown>> = lock(&self.shown);
-                    g.as_ref().and_then(|s| s.game.clone()).ok_or_else(|| Fail::new(409, "no RomFS folder is open"))?
-                };
+                let romfs: PB = self.fight_game().ok_or_else(|| Fail::new(409, "no RomFS folder is open"))?;
                 let data_dir: PB = self.require_enemy_repo_root()?;
-                let workspace: PB = crate::gate_try::find_workspace(&data_dir)
-                    .or_else(|| self.tools.as_deref().and_then(crate::gate_try::find_workspace))
-                    .ok_or_else(|| Fail::new(409, "workspace with modkit/tools/game/spinup.py not found"))?;
-                let out: Json = self
-                    .gate_try
-                    .start(crate::gate_try::ReqSpec { romfs, data_dir, workspace, map, age, pos, yaw, gate_id })
-                    .map_err(|e| Fail::new(409, &e))?;
-                Answer::json(&out)
+                let map: String = crate::gate_try::map_for_age(&map, age);
+                let job: tl::Job = tl::Job { name: crate::gate_try::MOD_NAME, workspace: self.workspace()?, folder: "devtools-undo-history", map, age, pos, yaw };
+                let claim: tl::Claim = self.gate_try.claim(&format!("Building gates for {}...", job.map)).map_err(|e| Fail::new(409, &e))?;
+                job.start(claim, move |at| crate::gate_try::build_gate_mod(&romfs, &data_dir, &at.map, gate_id.as_deref(), &at.work().join("load")));
+                Answer::json(&self.gate_try.status())
             }
             "/api/hazards/edit" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -2702,6 +2713,7 @@ impl Api {
             "/api/behavior/check" => fought(crate::fight::edit(self.fight_game().as_deref(), self.remake_dir().as_deref(), j.get("recipe").ok_or_else(|| Fail::bad("give the recipe"))?, j.get("paused").and_then(Json::as_arr), false)?),
             "/api/behavior/live" => Answer::json(&self.behavior_live(&j)?),
             "/api/move_designer/live" => Answer::json(&self.move_live(&j)?),
+            "/api/move_designer/try" => Answer::json(&self.move_try(&j)?),
             "/api/move_designer/export_card" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("a move is exported from this program's own page only"));
@@ -3842,6 +3854,29 @@ mod tests {
             assert_eq!(move_post(&a, LIVE, &[OWN], bad).0, 400, "{bad}");
         }
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_move_designer_try_takes_an_enemy_and_its_donors_from_the_own_page_only() {
+        const TRY: &str = "/api/move_designer/try";
+        let a: Api = Api::new(false, false);
+        let idle: Answer = a.answer(&rq("GET", TRY, &[], ""));
+        assert_eq!(idle.status, 200);
+        assert!(String::from_utf8(idle.body).unwrap().contains("idle"));
+        let body: &str = r#"{"kind":"Enemy_SkullKid","bundles":["Enemy_Biri"]}"#;
+        assert_eq!(move_post(&a, TRY, &[], body).0, 403);
+        assert_eq!(move_post(&a, TRY, &[OWN], r#"{"kind":"../x"}"#).0, 400);
+        let (st, v): (u16, Json) = move_post(&a, TRY, &[OWN], body);
+        assert!(st == 409 && v.to_string().contains("no game folder"), "{st} {v}");
+        let Some(g) = crate::fight::tests::game() else {
+            return;
+        };
+        a.open(&g, None, &[]).unwrap();
+        assert_eq!(move_post(&a, TRY, &[OWN], &body.replace("Enemy_Biri", "Enemy_Nope")).0, 400);
+        let (st, v): (u16, Json) = move_post(&a, TRY, &[OWN], body);
+        assert!(st == 409 && v.to_string().contains("looking for a running game"), "{st} {v}");
+        let _held: tl::Claim = a.move_try.claim("Building...").unwrap();
+        assert!(String::from_utf8(a.answer(&rq("GET", TRY, &[], "")).body).unwrap().contains("Building..."));
     }
 
     #[test]

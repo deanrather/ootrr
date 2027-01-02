@@ -1,5 +1,5 @@
 "use strict";
-const GED = { ver: "", revs: {}, recs: {}, off: "", drag: null, add: null, down: null, mouse: null, hover: null, shift: false, raf: 0, msg: "", busy: false, busyPromise: null, chk: {}, asking: false, mg: "", mgDown: null, nw: null, nwDown: null, nwMsg: "", nwOpen: false, cp: null, host: null, mode: "enemies", onUseForSilver: null, loadSeq: 0, loadingFor: "", tryAge: "", tryAgeMap: "", tryBusy: false, tryState: "", tryMsg: "", tryTimer: 0, tryPin: null, wallSel: null, ptSel: "", delArm: "", delTimer: 0, toastTimer: 0, filter: "all" };
+const GED = { ver: "", revs: {}, recs: {}, off: "", drag: null, add: null, down: null, mouse: null, hover: null, shift: false, raf: 0, msg: "", busy: false, busyPromise: null, chk: {}, asking: false, mg: "", mgDown: null, nw: null, nwDown: null, nwMsg: "", nwOpen: false, cp: null, host: null, mode: "enemies", onUseForSilver: null, loadSeq: 0, loadingFor: "", tryAge: "", tryAgeMap: "", tryBusy: false, tryState: "", tryMsg: "", tryPin: null, wallSel: null, ptSel: "", delArm: "", delTimer: 0, toastTimer: 0, filter: "all" };
 const GED_SPAWN_LIFT = 0.5;
 const GIZMO_AXES = [
   { part: "x", vec: [1, 0, 0], color: "#ff5252", hot: "#ff8a80", label: "X" },
@@ -2274,25 +2274,12 @@ function gedTrySpot(gt) {
   if (typeof S !== "undefined" && Array.isArray(S.t)) return { pos: [S.t[0], gedR(S.t[1] + GED_SPAWN_LIFT), S.t[2]], yaw: 0 };
   return { pos: [0, GED_SPAWN_LIFT, 0], yaw: 0 };
 }
-function gedTryStopPoll() {
-  if (GED.tryTimer) { clearTimeout(GED.tryTimer); GED.tryTimer = 0; }
-}
-async function gedTryPoll() {
-  GED.tryTimer = 0;
-  try {
-    const j = await get("/api/gates/try");
-    GED.tryState = j.state || (j.busy ? "busy" : "idle");
-    GED.tryBusy = !!j.busy;
-    GED.tryMsg = j.text || "";
-    gedRefresh();
-    if (GED.tryBusy) GED.tryTimer = setTimeout(gedTryPoll, 900);
-  } catch (e) {
-    GED.tryState = "failed";
-    GED.tryBusy = false;
-    GED.tryMsg = `Try status error: ${e.message}`;
-    gedRefresh();
-  }
-}
+const GED_TRY = createTryInGame("/api/gates/try", t => {
+  Object.assign(GED, { tryState: t.state, tryMsg: t.text, tryBusy: t.busy });
+  if (t.state === "failed") gedToast(t.text);
+  gedRefresh();
+});
+function gedTryPoll() { return GED_TRY.poll(); }
 async function gedTryInGame(opts) {
   if (GED.tryBusy) return;
   const map = (opts && opts.map) || gedMapName() || EM.name || "";
@@ -2303,12 +2290,7 @@ async function gedTryInGame(opts) {
   const gate_id = (opts && opts.gate_id) || null;
   const nameInp = $("ged-name");
   const dirtyName = nameInp ? nameInp.value.trim() : "";
-  GED.tryBusy = true;
-  GED.tryState = "busy";
-  GED.tryMsg = `Starting Try in game (${age})...`;
-  gedTryStopPoll();
-  gedRefresh();
-  try {
+  await GED_TRY.start(`Starting Try in game (${age})...`, async () => {
     if (GED.busyPromise) await GED.busyPromise;
     const selId = gate_id || EM.gsel;
     if (dirtyName && selId && GED.recs[selId]) {
@@ -2318,19 +2300,8 @@ async function gedTryInGame(opts) {
       }
     }
     if (GED.busyPromise) await GED.busyPromise;
-    const j = await post("/api/gates/try", { map, age, pos, yaw, gate_id });
-    GED.tryState = j.state || (j.busy ? "busy" : "open");
-    GED.tryBusy = !!j.busy;
-    GED.tryMsg = j.text || "Building...";
-    gedRefresh();
-    if (GED.tryBusy) GED.tryTimer = setTimeout(gedTryPoll, 900);
-  } catch (e) {
-    GED.tryState = "failed";
-    GED.tryBusy = false;
-    GED.tryMsg = `Try in game failed: ${e.message}`;
-    gedToast(GED.tryMsg);
-    gedRefresh();
-  }
+    return { map, age, pos, yaw, gate_id };
+  });
 }
 function gedTryControls(gt, box) {
   const age = gedTryAge();
@@ -2378,10 +2349,7 @@ function gedTryControls(gt, box) {
       el("span", { textContent: `Spawn pin: ${GED.tryPin.pos.map(v => v.toFixed(1)).join(", ")}` }), clr));
   }
   if (GED.tryMsg) {
-    const st = GED.tryState;
-    const cls = st === "failed" || (!st && (GED.tryMsg.startsWith("Try in game failed") || GED.tryMsg.startsWith("A Longshot game")))
-      ? "warn"
-      : st === "open" ? "ok" : "soft";
+    const cls = GED.tryState === "failed" ? "warn" : GED.tryBusy ? "soft" : "ok";
     rows.push(el("div", { id: "ged-try-msg", className: cls, style: "font-size:11.5px", textContent: GED.tryMsg }));
   }
   if (gt && rec && (gedWall(rec) || gedIsChest(gt.id, rec))) {

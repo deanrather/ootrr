@@ -1,13 +1,167 @@
-#[cfg(test)]
-use std::collections::BTreeSet as BS;
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 use std::process::{Command as Cmd, Output, Stdio};
+use std::sync::{Arc, Mutex, MutexGuard as MG, PoisonError};
+use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ootrr_core::json::{self as jn, Json};
 
-pub fn clean_path(p: &P) -> PB {
+const SPINUP: &str = "modkit/tools/game/spinup.py";
+const SAVE_MAKER: &str = "modkit/.claude/skills/save-maker/save_maker.py";
+const KEEP_SAVES: usize = 3;
+const BUSY: &str = "starting";
+
+struct Kept {
+    state: &'static str,
+    text: String,
+}
+
+#[derive(Clone)]
+pub struct Tracker(Arc<Mutex<Kept>>);
+
+impl Tracker {
+    pub fn new() -> Tracker {
+        Tracker(Arc::new(Mutex::new(Kept { state: "idle", text: String::new() })))
+    }
+
+    fn kept(&self) -> MG<'_, Kept> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn status(&self) -> Json {
+        let k: MG<'_, Kept> = self.kept();
+        Json::obj().with("state", k.state.into()).with("text", k.text.as_str().into()).with("busy", (k.state == BUSY).into())
+    }
+
+    pub fn claim(&self, text: &str) -> Result<Claim, String> {
+        let mut k: MG<'_, Kept> = self.kept();
+        if k.state == BUSY {
+            return Err("Try in game is already building or launching.".to_string());
+        }
+        *k = Kept { state: BUSY, text: text.to_string() };
+        Ok(Claim { tracker: self.clone(), done: false })
+    }
+}
+
+pub struct Claim {
+    tracker: Tracker,
+    done: bool,
+}
+
+impl Claim {
+    pub fn say(&self, text: &str) {
+        self.tracker.kept().text = text.to_string();
+    }
+
+    pub fn finish(mut self, end: Result<String, String>) {
+        let (state, text): (&'static str, String) = match end {
+            Ok(t) => ("ready", t),
+            Err(t) => ("failed", t),
+        };
+        self.done = true;
+        *self.tracker.kept() = Kept { state, text };
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        if !self.done {
+            *self.tracker.kept() = Kept { state: "failed", text: "Try in game failed unexpectedly.".to_string() };
+        }
+    }
+}
+
+pub struct Job {
+    pub name: &'static str,
+    pub workspace: PB,
+    pub folder: &'static str,
+    pub map: String,
+    pub age: &'static str,
+    pub pos: [f64; 3],
+    pub yaw: f64,
+}
+
+impl Job {
+    pub fn work(&self) -> PB {
+        self.workspace.join("tmp").join(self.folder)
+    }
+
+    pub fn start(self, claim: Claim, build: impl FnOnce(&Job) -> Result<PB, String> + Send + 'static) {
+        thread::spawn(move || {
+            let end: Result<String, String> = self.run(&claim, build);
+            claim.finish(end);
+        });
+    }
+
+    fn run(&self, claim: &Claim, build: impl FnOnce(&Job) -> Result<PB, String>) -> Result<String, String> {
+        self.check_no_live_game()?;
+        let mod_dir: PB = build(self)?;
+        claim.say(&format!("Baking {} save on {}...", self.age, self.map));
+        let save: PB = self.bake_save()?;
+        self.check_no_live_game()?;
+        let at: String = format!("{} ({}) at {:.1}, {:.1}, {:.1}.", self.map, self.age, self.pos[0], self.pos[1], self.pos[2]);
+        claim.say(&format!("Launching Longshot on {at}"));
+        self.launch(&save, &mod_dir)?;
+        Ok(format!("Launched Longshot on {at}"))
+    }
+
+    fn python(&self, what: &str, script: &str, args: &[&str]) -> Result<String, String> {
+        checked(what, Cmd::new("python").arg("-I").arg(self.workspace.join(script)).args(args).current_dir(&self.workspace))
+    }
+
+    fn check_no_live_game(&self) -> Result<(), String> {
+        parse_live_game(&self.python("check for running Longshot games", SPINUP, &["--v4-live"])?)
+    }
+
+    fn recipe(&self) -> Json {
+        let r = |v: f64| -> Json { Json::Num((v * 1000.0).round() / 1000.0 + 0.0) };
+        let j: Json = Json::obj()
+            .with("recipe_version", Json::Int(1))
+            .with("name", self.name.into())
+            .with("note", format!("DevTools Try in game save on {} ({}).", self.map, self.age).as_str().into())
+            .with("base", "arsenal".into())
+            .with("forget_keys", "all".into())
+            .with("age", self.age.into())
+            .with("map", self.map.as_str().into())
+            .with("pos", Json::Arr(self.pos.iter().map(|v| r(*v)).collect()))
+            .with("yaw", r(self.yaw))
+            .with("measured", format!("DevTools Try in game ({})", self.map).as_str().into())
+            .with("hearts", Json::Int(20))
+            .with("max_hearts", Json::Int(20))
+            .with("rupees", Json::Int(99));
+        if self.age == "adult" { j.with("worn", Json::obj().with("weapon", "Weapon_Sword_Master".into())) } else { j }
+    }
+
+    fn bake_save(&self) -> Result<PB, String> {
+        let work: PB = self.work();
+        fs::create_dir_all(&work).map_err(|e| format!("create work dir: {e}"))?;
+        let stamp: u128 = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        let (recipe, save): (PB, PB) = (work.join("recipe.json"), work.join(format!("save-{stamp}")));
+        fs::write(&recipe, self.recipe().pretty()).map_err(|e| format!("write recipe: {e}"))?;
+        self.python("save_maker", SAVE_MAKER, &["make", &recipe.to_string_lossy(), "--out", &save.to_string_lossy()])?;
+        prune_old_saves(&work, KEEP_SAVES);
+        Ok(save)
+    }
+
+    fn launch(&self, save: &P, mod_dir: &P) -> Result<(), String> {
+        let work: PB = self.work();
+        let (save_s, mod_s, work_s): (String, String, String) = (save.to_string_lossy().to_string(), mod_dir.to_string_lossy().to_string(), work.to_string_lossy().to_string());
+        let mut args: Vec<&str> = vec!["--name", self.name, "--alt-v4", "--save", &save_s, "--mod", &mod_s, "--task", "DevTools Try in game", "--test-dir", &work_s];
+        args.extend(["--v4-profile", "play", "--v4-set", "system/graphics:fullscreen=false", "--v4-set", "system/graphics:output_res=1920x1080", "--print-v4-launch"]);
+        let plan: Json = jn::parse(&self.python("spinup plan", SPINUP, &args)?).map_err(|e| format!("parse launch plan: {e}"))?;
+        let argv: Vec<&str> = plan.get("argv").and_then(Json::as_arr).unwrap_or_default().iter().filter_map(Json::as_str).collect();
+        let (prog, rest): (&&str, &[&str]) = argv.split_first().ok_or("launch plan missing argv")?;
+        let mut cmd: Cmd = Cmd::new(prog);
+        cmd.args(rest).current_dir(&work);
+        if let Some(Json::Obj(entries)) = plan.get("env") {
+            cmd.envs(entries.iter().filter_map(|(k, v)| v.as_str().map(|s| (k, s))));
+        }
+        checked("launch Longshot", &mut cmd).map(|_| ())
+    }
+}
+
+fn clean_path(p: &P) -> PB {
     let s: String = p.to_string_lossy().to_string();
     if s.is_empty() {
         return PB::from(".");
@@ -19,377 +173,93 @@ pub fn clean_path(p: &P) -> PB {
 }
 
 pub fn find_workspace(start: &P) -> Option<PB> {
-    let abs: PB = if start.is_relative() {
-        std::env::current_dir().map(|c| c.join(start)).unwrap_or_else(|_| start.to_path_buf())
-    } else {
-        start.to_path_buf()
-    };
-    let base: PB = clean_path(&abs);
-    let mut cur: Option<&P> = Some(base.as_path());
-    while let Some(d) = cur {
-        if d.join("modkit").join("tools").join("game").join("spinup.py").is_file() {
-            return Some(clean_path(d));
-        }
-        cur = d.parent();
-    }
-    None
+    let abs: PB = std::env::current_dir().map(|c| c.join(start)).unwrap_or_else(|_| start.to_path_buf());
+    clean_path(&abs).ancestors().find(|d| d.join(SPINUP).is_file()).map(P::to_path_buf)
 }
 
-pub fn run_cmd(prog: &str, args: &[&str], cwd: &P) -> Result<Output, String> {
-    let dir: PB = clean_path(cwd);
-    let mut cmd: Cmd = Cmd::new(prog);
-    cmd.args(args).current_dir(&dir).stdin(Stdio::null());
+fn checked(what: &str, cmd: &mut Cmd) -> Result<String, String> {
+    cmd.stdin(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
-    cmd.output().map_err(|e| format!("could not run {prog}: {e}"))
-}
-
-pub fn summarize_err(stderr: &str, stdout: &str) -> String {
-    let src: &str = if !stderr.trim().is_empty() { stderr } else { stdout };
-    let line: Option<&str> = src.lines().map(str::trim).rev().find(|l| !l.is_empty());
-    match line {
-        Some(s) => s.to_string(),
-        None => "unknown error".to_string(),
+    let out: Output = cmd.output().map_err(|e| format!("{what} failed: {e}"))?;
+    let stdout: String = String::from_utf8_lossy(&out.stdout).into_owned();
+    if out.status.success() {
+        return Ok(stdout);
     }
+    Err(format!("{what} failed: {}", summarize_err(&String::from_utf8_lossy(&out.stderr), &stdout)))
 }
 
-pub fn prune_old_saves(work: &P, keep: usize) {
+fn summarize_err(stderr: &str, stdout: &str) -> String {
+    let src: &str = if !stderr.trim().is_empty() { stderr } else { stdout };
+    src.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("unknown error").to_string()
+}
+
+fn prune_old_saves(work: &P, keep: usize) {
     let Ok(rd) = fs::read_dir(work) else {
         return;
     };
-    let mut dirs: Vec<(SystemTime, String, PB)> = Vec::new();
-    for entry in rd.flatten() {
-        let p: PB = entry.path();
-        if !p.is_dir() {
-            continue;
-        }
-        let name: String = entry.file_name().to_string_lossy().to_string();
-        if !name.starts_with("save-") {
-            continue;
-        }
-        let mt: SystemTime = entry.metadata().and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH);
-        dirs.push((mt, name, p));
-    }
-    dirs.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
-    for (_, _, p) in dirs.into_iter().skip(keep) {
+    let mut dirs: Vec<PB> = rd.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("save-")).map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    dirs.sort_by_key(|p| std::cmp::Reverse((p.metadata().and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH), p.clone())));
+    for p in dirs.into_iter().skip(keep) {
         let _ = fs::remove_dir_all(&p);
     }
 }
 
-pub fn recipe_json(name: &str, note: &str, measured: &str, map: &str, age: &str, pos: [f64; 3], yaw: f64) -> String {
-    let r = |v: f64| -> f64 {
-        let q: f64 = (v * 1000.0).round() / 1000.0;
-        if q == 0.0 { 0.0 } else { q }
-    };
-    let worn: &str = if age == "adult" {
-        ",\n  \"worn\": {\"weapon\": \"Weapon_Sword_Master\"}"
-    } else {
-        ""
-    };
-    format!(
-        "{{\n  \"recipe_version\": 1,\n  \"name\": \"{name}\",\n  \"note\": \"{note}\",\n  \"base\": \"arsenal\",\n  \"forget_keys\": \"all\",\n  \"age\": \"{age}\",\n  \"map\": \"{map}\",\n  \"pos\": [{}, {}, {}],\n  \"yaw\": {},\n  \"measured\": \"{measured}\",\n  \"hearts\": 20,\n  \"max_hearts\": 20,\n  \"rupees\": 99{worn}\n}}\n",
-        r(pos[0]),
-        r(pos[1]),
-        r(pos[2]),
-        r(yaw)
-    )
-}
-
-pub fn bake_save(
-    workspace: &P,
-    work: &P,
-    name: &str,
-    note: &str,
-    measured: &str,
-    map: &str,
-    age: &str,
-    pos: [f64; 3],
-    yaw: f64,
-    keep: usize,
-) -> Result<PB, String> {
-    fs::create_dir_all(work).map_err(|e| format!("create work dir: {e}"))?;
-    let stamp: u128 = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-    let recipe_path: PB = work.join("recipe.json");
-    let save_dir: PB = work.join(format!("save-{stamp}"));
-    fs::write(&recipe_path, recipe_json(name, note, measured, map, age, pos, yaw)).map_err(|e| format!("write recipe: {e}"))?;
-    let maker: PB = workspace.join("modkit").join(".claude").join("skills").join("save-maker").join("save_maker.py");
-    let maker_s: String = maker.to_string_lossy().to_string();
-    let recipe_s: String = recipe_path.to_string_lossy().to_string();
-    let save_s: String = save_dir.to_string_lossy().to_string();
-    let mk_out: Output = run_cmd("python", &["-I", &maker_s, "make", &recipe_s, "--out", &save_s], workspace)?;
-    if !mk_out.status.success() {
-        let err: String = String::from_utf8_lossy(&mk_out.stderr).to_string();
-        let out: String = String::from_utf8_lossy(&mk_out.stdout).to_string();
-        return Err(format!("save_maker failed: {}", summarize_err(&err, &out)));
-    }
-    prune_old_saves(work, keep);
-    Ok(save_dir)
-}
-
-pub fn check_no_live_game(workspace: &P) -> Result<(), String> {
-    let spinup: PB = workspace.join("modkit").join("tools").join("game").join("spinup.py");
-    let spinup_s: String = spinup.to_string_lossy().to_string();
-    let live_out: Output = run_cmd("python", &["-I", &spinup_s, "--v4-live"], workspace)?;
-    if live_out.status.success()
-        && let Ok(j) = jn::parse(&String::from_utf8_lossy(&live_out.stdout))
-        && j.get("live").and_then(Json::as_arr).is_some_and(|a| !a.is_empty())
-    {
+fn parse_live_game(stdout: &str) -> Result<(), String> {
+    let j: Json = jn::parse(stdout).map_err(|e| format!("could not parse running Longshot check: {e}"))?;
+    let live: &[Json] = j.get("live").and_then(Json::as_arr).ok_or("running Longshot check missing live list")?;
+    if !live.is_empty() {
         return Err("A Longshot game is already running: close it first, then press Try in game again.".to_string());
     }
     Ok(())
 }
 
 #[cfg(test)]
-fn manifest_matches_live(manifest_path: &P, live_pids: &BS<i64>) -> bool {
-    let Ok(raw) = fs::read_to_string(manifest_path) else {
-        return false;
-    };
-    let Ok(doc) = jn::parse(&raw) else {
-        return false;
-    };
-    if doc.get("process_exited").and_then(Json::as_bool) == Some(true) {
-        return false;
-    }
-    if doc.get("state").and_then(Json::as_str) == Some("finished") {
-        return false;
-    }
-    let pid_match: bool = doc.get("pid").and_then(Json::as_i64).is_some_and(|p| live_pids.contains(&p));
-    let owner_match: bool = doc
-        .get("owner")
-        .and_then(|o| o.get("pid"))
-        .and_then(Json::as_i64)
-        .is_some_and(|p| live_pids.contains(&p));
-    pid_match || owner_match
-}
-
-#[cfg(test)]
-pub fn match_live_run(v4_live: &Json, work: &P, name: &str) -> Option<PB> {
-    let live_pids: BS<i64> = v4_live
-        .get("live")
-        .and_then(Json::as_arr)
-        .map(|arr| arr.iter().filter_map(Json::as_i64).collect())
-        .unwrap_or_default();
-    if live_pids.is_empty() {
-        return None;
-    }
-    let work_leaf: String = work
-        .file_name()
-        .map(|s| s.to_string_lossy().to_ascii_lowercase())
-        .unwrap_or_default();
-    let name_low: String = name.to_ascii_lowercase();
-    if let Some(runs) = v4_live.get("runs").and_then(Json::as_arr) {
-        for item in runs {
-            let has_pids: bool = item.get("pids").and_then(Json::as_arr).is_some_and(|a| !a.is_empty());
-            if !has_pids {
-                continue;
-            }
-            let rname: String = item.get("name").and_then(Json::as_str).unwrap_or("").to_ascii_lowercase();
-            let rtest: &str = item.get("test").and_then(Json::as_str).unwrap_or("");
-            let rtest_low: String = rtest.to_ascii_lowercase();
-            let hit: bool = rname == name_low
-                || (!work_leaf.is_empty() && rtest_low.contains(&work_leaf))
-                || (!name_low.is_empty() && rtest_low.contains(&name_low));
-            if hit && !rtest.is_empty() {
-                return Some(clean_path(P::new(rtest)));
-            }
-        }
-    }
-    let runs_dir: PB = work.join("runs");
-    let Ok(rd) = fs::read_dir(&runs_dir) else {
-        return None;
-    };
-    let mut found: Vec<(SystemTime, String, PB)> = Vec::new();
-    for entry in rd.flatten() {
-        let dir: PB = entry.path();
-        if !dir.is_dir() {
-            continue;
-        }
-        let manifest: PB = dir.join("manifest.json");
-        if !manifest.is_file() || !manifest_matches_live(&manifest, &live_pids) {
-            continue;
-        }
-        let mt: SystemTime = manifest.metadata().and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH);
-        let dname: String = entry.file_name().to_string_lossy().to_string();
-        found.push((mt, dname, clean_path(&dir)));
-    }
-    found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
-    found.into_iter().next().map(|(_, _, p)| p)
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct LaunchedRun {
-    pub pid: Option<u32>,
-    pub run_dir: Option<PB>,
-}
-
-pub fn manifest_pid(run_dir: &P) -> Option<u32> {
-    let raw: String = fs::read_to_string(run_dir.join("manifest.json")).ok()?;
-    let doc: Json = jn::parse(&raw).ok()?;
-    if doc.get("process_exited").and_then(Json::as_bool) == Some(true) {
-        return None;
-    }
-    if doc.get("state").and_then(Json::as_str) == Some("finished") {
-        return None;
-    }
-    let pid: i64 = doc.get("pid").and_then(Json::as_i64)?;
-    u32::try_from(pid).ok()
-}
-
-pub fn parse_launched_run(stdout: &str, work: &P) -> LaunchedRun {
-    let from_json = |text: &str| -> Option<LaunchedRun> {
-        let doc: Json = jn::parse(text).ok()?;
-        let pid: Option<u32> = doc.get("pid").and_then(Json::as_i64).and_then(|v| u32::try_from(v).ok());
-        let run_dir: Option<PB> = doc.get("run").and_then(Json::as_str).filter(|s| !s.is_empty()).map(|s| clean_path(P::new(s)));
-        if pid.is_some() || run_dir.is_some() {
-            Some(LaunchedRun { pid, run_dir })
-        } else {
-            None
-        }
-    };
-    if let Some(hit) = from_json(stdout.trim()) {
-        if hit.pid.is_some() {
-            return hit;
-        }
-    }
-    for line in stdout.lines().rev() {
-        let trimmed: &str = line.trim();
-        if trimmed.starts_with('{')
-            && let Some(hit) = from_json(trimmed)
-            && hit.pid.is_some()
-        {
-            return hit;
-        }
-    }
-    let runs_dir: PB = work.join("runs");
-    let Ok(rd) = fs::read_dir(&runs_dir) else {
-        return LaunchedRun::default();
-    };
-    let mut found: Vec<(SystemTime, String, PB, u32)> = Vec::new();
-    for entry in rd.flatten() {
-        let dir: PB = entry.path();
-        if !dir.is_dir() {
-            continue;
-        }
-        let Some(pid) = manifest_pid(&dir) else {
-            continue;
-        };
-        let mt: SystemTime = dir.join("manifest.json").metadata().and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH);
-        let dname: String = entry.file_name().to_string_lossy().to_string();
-        found.push((mt, dname, clean_path(&dir), pid));
-    }
-    found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
-    match found.into_iter().next() {
-        Some((_, _, dir, pid)) => LaunchedRun { pid: Some(pid), run_dir: Some(dir) },
-        None => LaunchedRun::default(),
-    }
-}
-
-pub fn launch_v4_play(workspace: &P, work: &P, name: &str, save_dir: &P, mod_dir: &P, task: &str) -> Result<LaunchedRun, String> {
-    let spinup: PB = workspace.join("modkit").join("tools").join("game").join("spinup.py");
-    let spinup_s: String = spinup.to_string_lossy().to_string();
-    let save_s: String = save_dir.to_string_lossy().to_string();
-    let mod_s: String = mod_dir.to_string_lossy().to_string();
-    let work_s: String = work.to_string_lossy().to_string();
-    let plan_out: Output = run_cmd(
-        "python",
-        &[
-            "-I",
-            &spinup_s,
-            "--name",
-            name,
-            "--alt-v4",
-            "--save",
-            &save_s,
-            "--mod",
-            &mod_s,
-            "--task",
-            task,
-            "--test-dir",
-            &work_s,
-            "--v4-profile",
-            "play",
-            "--v4-set",
-            "system/graphics:fullscreen=false",
-            "--v4-set",
-            "system/graphics:output_res=1920x1080",
-            "--print-v4-launch",
-        ],
-        workspace,
-    )?;
-    if !plan_out.status.success() {
-        let err: String = String::from_utf8_lossy(&plan_out.stderr).to_string();
-        let out: String = String::from_utf8_lossy(&plan_out.stdout).to_string();
-        return Err(format!("spinup plan failed: {}", summarize_err(&err, &out)));
-    }
-    let plan: Json = jn::parse(&String::from_utf8_lossy(&plan_out.stdout)).map_err(|e| format!("parse launch plan: {e}"))?;
-    let argv: Vec<String> = plan
-        .get("argv")
-        .and_then(Json::as_arr)
-        .ok_or_else(|| "launch plan missing argv".to_string())?
-        .iter()
-        .filter_map(|v| v.as_str().map(str::to_string))
-        .collect();
-    let Some((prog, rest)) = argv.split_first() else {
-        return Err("launch plan argv is empty".to_string());
-    };
-    let mut cmd: Cmd = Cmd::new(prog);
-    cmd.args(rest).current_dir(work).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
-    if let Some(Json::Obj(entries)) = plan.get("env") {
-        for (k, v) in entries {
-            if let Some(s) = v.as_str() {
-                cmd.env(k, s);
-            }
-        }
-    }
-    let out: Output = cmd.output().map_err(|e| format!("launch Longshot failed: {e}"))?;
-    let stdout: String = String::from_utf8_lossy(&out.stdout).into_owned();
-    let stderr: String = String::from_utf8_lossy(&out.stderr).into_owned();
-    if !out.status.success() {
-        return Err(format!("launch Longshot failed: {}", summarize_err(&stderr, &stdout)));
-    }
-    Ok(parse_launched_run(&stdout, work))
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
 
+    fn job(map: &str, age: &'static str, pos: [f64; 3], yaw: f64) -> Job {
+        Job { name: "gate-try", workspace: PB::from("ws"), folder: "devtools-gate-try", map: map.to_string(), age, pos, yaw }
+    }
+
+    fn told<'a>(j: &'a Json, key: &str) -> Option<&'a str> {
+        j.get(key).and_then(Json::as_str)
+    }
+
+    fn python() -> Option<&'static str> {
+        let runs = |p: &&str| Cmd::new(*p).args(["-I", "-c", ""]).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        ["python", "python3", "py"].into_iter().find(|p| runs(&p))
+    }
+
     #[test]
-    fn feat_clean_path_strips_verbatim_prefix_and_handles_empty() {
-        assert_eq!(clean_path(P::new(r"\\?\work\sample")), PB::from(r"work\sample"));
+    fn bug_clean_path_strips_verbatim_prefix_and_handles_empty() {
+        assert_eq!(clean_path(P::new(r"\\?\C:\example\work")), PB::from(r"C:\example\work"));
         assert_eq!(clean_path(P::new(r"work\sample")), PB::from(r"work\sample"));
         assert_eq!(clean_path(P::new("")), PB::from("."));
     }
 
     #[test]
-    fn feat_summarize_err_picks_last_non_empty_line() {
-        let tb: &str = "Traceback:\n  line 1\nRuntimeError: boom\n\n";
-        assert_eq!(summarize_err(tb, "ignored"), "RuntimeError: boom");
-        assert_eq!(summarize_err("  \n", "first\nsecond\n"), "second");
+    fn bug_summarize_err_returns_last_meaningful_line_from_traceback() {
+        let tb: &str = "Traceback (most recent call last):\n  File \"save_maker.py\", line 42, in main\nValueError: unknown map LostWood_Bogus\n\n";
+        assert_eq!(summarize_err(tb, "ignored stdout"), "ValueError: unknown map LostWood_Bogus");
+        assert_eq!(summarize_err("   \n", "line 1\nstdout fatal error\n"), "stdout fatal error");
         assert_eq!(summarize_err("", ""), "unknown error");
     }
 
     #[test]
-    fn feat_recipe_json_formats_child_and_adult_and_normalizes_neg_zero() {
-        let child: String = recipe_json("hazard-try", "note", "measured", "HyruleField_Child", "child", [-0.0001, 10.25, 3.0], 90.0);
-        let cj: Json = jn::parse(&child).unwrap();
-        assert_eq!(cj.get("name").and_then(Json::as_str), Some("hazard-try"));
-        assert_eq!(cj.get("age").and_then(Json::as_str), Some("child"));
-        assert_eq!(cj.get("pos").and_then(Json::as_arr).and_then(|a| a.first()).and_then(Json::as_f64), Some(0.0));
-        assert!(cj.get("worn").is_none());
-
-        let adult: String = recipe_json("gate-try", "note", "measured", "SpiritTemple", "adult", [1.0, 2.0, 3.0], 180.0);
-        let aj: Json = jn::parse(&adult).unwrap();
-        assert_eq!(aj.get("age").and_then(Json::as_str), Some("adult"));
-        assert_eq!(aj.get("worn").and_then(|w| w.get("weapon")).and_then(Json::as_str), Some("Weapon_Sword_Master"));
+    fn feat_recipe_uses_arsenal_age_and_coords_and_normalizes_neg_zero() {
+        let txt: String = job("HyruleField_Child", "child", [-0.0001, 10.25, 3.0], 90.0).recipe().pretty();
+        assert!(!txt.contains("-0"), "{txt}");
+        let c: Json = jn::parse(&txt).unwrap();
+        assert_eq!((told(&c, "name"), told(&c, "base"), told(&c, "age"), told(&c, "map")), (Some("gate-try"), Some("arsenal"), Some("child"), Some("HyruleField_Child")));
+        let pos: Vec<f64> = c.get("pos").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_f64).collect();
+        assert_eq!((pos, c.get("yaw").and_then(Json::as_f64)), (vec![0.0, 10.25, 3.0], Some(90.0)));
+        assert!(c.get("worn").is_none());
+        let a: Json = job("SpiritTemple", "adult", [1.0, 2.0, 3.0], 180.0).recipe();
+        assert_eq!((told(&a, "age"), a.get("worn").and_then(|w| told(w, "weapon"))), (Some("adult"), Some("Weapon_Sword_Master")));
     }
 
     #[test]
@@ -402,13 +272,7 @@ mod tests {
         }
         prune_old_saves(&root, 2);
         assert!(root.join("load").is_dir());
-        let kept: Vec<String> = fs::read_dir(&root)
-            .unwrap()
-            .flatten()
-            .map(|e| e.file_name().to_string_lossy().to_string())
-            .filter(|s| s.starts_with("save-"))
-            .collect();
-        assert_eq!(kept.len(), 2);
+        assert_eq!(fs::read_dir(&root).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("save-")).count(), 2);
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -416,7 +280,7 @@ mod tests {
     fn feat_find_workspace_walks_up_to_spinup_script() {
         let root: PB = std::env::temp_dir().join(format!("ootrr-try-launch-ws-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        let spin: PB = root.join("modkit").join("tools").join("game").join("spinup.py");
+        let spin: PB = root.join(SPINUP);
         fs::create_dir_all(spin.parent().unwrap()).unwrap();
         fs::write(&spin, "# stub\n").unwrap();
         let nested: PB = root.join("wt").join("ootrr").join("branch");
@@ -426,55 +290,72 @@ mod tests {
     }
 
     #[test]
-    fn feat_match_live_run_matches_spinup_runs_and_manifest_pids() {
-        let root: PB = std::env::temp_dir().join(format!("ootrr-try-launch-live-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        let work: PB = root.join("devtools-hazard-try");
-        let run_old: PB = work.join("runs").join("run-old");
-        let run_live: PB = work.join("runs").join("run-live");
-        fs::create_dir_all(&run_old).unwrap();
-        fs::create_dir_all(&run_live).unwrap();
-        fs::write(run_old.join("manifest.json"), r#"{"pid":1001,"state":"finished","process_exited":true}"#).unwrap();
-        fs::write(run_live.join("manifest.json"), r#"{"pid":2002,"state":"running","process_exited":false}"#).unwrap();
-
-        let empty: Json = jn::parse(r#"{"live":[],"runs":[],"other":[]}"#).unwrap();
-        assert_eq!(match_live_run(&empty, &work, "hazard-try"), None);
-
-        let via_runs: Json = jn::parse(r#"{"live":[3003],"runs":[{"name":"hazard-try","test":"tmp/devtools-hazard-try","pids":[3003]}],"other":[]}"#).unwrap();
-        assert_eq!(match_live_run(&via_runs, &work, "hazard-try"), Some(PB::from("tmp/devtools-hazard-try")));
-
-        let via_manifest: Json = jn::parse(r#"{"live":[2002],"runs":[],"other":[2002]}"#).unwrap();
-        assert_eq!(match_live_run(&via_manifest, &work, "hazard-try"), Some(clean_path(&run_live)));
-
-        let finished_only: Json = jn::parse(r#"{"live":[1001],"runs":[],"other":[1001]}"#).unwrap();
-        assert_eq!(match_live_run(&finished_only, &work, "hazard-try"), None);
-
-        let unrelated: Json = jn::parse(r#"{"live":[9999],"runs":[],"other":[9999]}"#).unwrap();
-        assert_eq!(match_live_run(&unrelated, &work, "hazard-try"), None);
-
-        let _ = fs::remove_dir_all(&root);
+    fn bug_parse_live_game_fails_closed_on_bad_json_and_live_games() {
+        assert!(parse_live_game(r#"{"live":[]}"#).is_ok());
+        assert!(parse_live_game(r#"{"live":[{"pid":123}]}"#).unwrap_err().contains("already running"));
+        assert!(parse_live_game("not json").unwrap_err().contains("could not parse"));
+        assert!(parse_live_game(r#"{"other":1}"#).unwrap_err().contains("missing live list"));
     }
 
     #[test]
-    fn feat_parse_launched_run_reads_stdout_json_and_manifest_fallback() {
-        let root: PB = std::env::temp_dir().join(format!("ootrr-try-launch-parse-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        let run_dir: PB = root.join("runs").join("run-abc");
-        fs::create_dir_all(&run_dir).unwrap();
-        fs::write(run_dir.join("manifest.json"), r#"{"pid":49732,"state":"running","process_exited":false}"#).unwrap();
+    fn bug_a_failed_command_reports_its_last_error_line() {
+        let Some(py) = python() else {
+            eprintln!("skipped: no python on this machine");
+            return;
+        };
+        assert_eq!(checked("launch", Cmd::new(py).args(["-I", "-c", "print('up')"])).unwrap().trim(), "up");
+        let err: String = checked("launch", Cmd::new(py).args(["-I", "-c", "import sys; sys.exit('launch boom')"])).unwrap_err();
+        assert_eq!(err, "launch failed: launch boom");
+    }
 
-        let from_stdout: LaunchedRun = parse_launched_run("booting...\n{\"pid\":12345,\"run\":\"tmp/run-1\"}\n", &root);
-        assert_eq!(from_stdout.pid, Some(12345));
-        assert_eq!(from_stdout.run_dir, Some(PB::from("tmp/run-1")));
+    #[test]
+    fn feat_a_claim_blocks_a_second_press_until_it_finishes() {
+        let t: Tracker = Tracker::new();
+        assert_eq!(told(&t.status(), "state"), Some("idle"));
+        let c: Claim = t.claim("Building...").unwrap();
+        assert!(t.claim("Again").is_err());
+        c.say("Launching...");
+        assert_eq!((told(&t.status(), "text"), t.status().get("busy")), (Some("Launching..."), Some(&Json::Bool(true))));
+        c.finish(Ok("Up.".to_string()));
+        assert_eq!((told(&t.status(), "state"), told(&t.status(), "text"), t.status().get("busy")), (Some("ready"), Some("Up."), Some(&Json::Bool(false))));
+        t.claim("Building...").unwrap().finish(Err("over budget".to_string()));
+        assert_eq!((told(&t.status(), "state"), told(&t.status(), "text")), (Some("failed"), Some("over budget")));
+    }
 
-        let from_manifest: LaunchedRun = parse_launched_run("", &root);
-        assert_eq!(from_manifest.pid, Some(49732));
-        assert_eq!(from_manifest.run_dir, Some(clean_path(&run_dir)));
-        assert_eq!(manifest_pid(&run_dir), Some(49732));
+    #[test]
+    fn bug_a_worker_that_panics_frees_the_button() {
+        let t: Tracker = Tracker::new();
+        let c: Claim = t.claim("Building...").unwrap();
+        let worker: thread::JoinHandle<()> = thread::spawn(move || {
+            let _held: Claim = c;
+            panic!("simulated worker panic");
+        });
+        assert!(worker.join().is_err());
+        assert_eq!((told(&t.status(), "state"), t.status().get("busy")), (Some("failed"), Some(&Json::Bool(false))));
+    }
 
-        fs::write(run_dir.join("manifest.json"), r#"{"pid":49732,"state":"finished","process_exited":true}"#).unwrap();
-        assert_eq!(manifest_pid(&run_dir), None);
-
-        let _ = fs::remove_dir_all(&root);
+    #[test]
+    fn feat_a_job_checks_for_a_live_game_then_builds_bakes_and_launches() {
+        if python() != Some("python") {
+            eprintln!("skipped: no python on this machine");
+            return;
+        }
+        let ws: PB = std::env::temp_dir().join(format!("ootrr-try-launch-job-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&ws);
+        for (at, body) in [
+            (SPINUP, "import json, sys\nlive = '--v4-live' in sys.argv\nprint(json.dumps({'live': []} if live else {'argv': [sys.executable, '-I', '-c', \"import os; open('up.txt', 'w').write(os.environ['TRY_MOD'])\"], 'env': {'TRY_MOD': sys.argv[sys.argv.index('--mod') + 1]}}))\n"),
+            (SAVE_MAKER, "import os, sys\nos.mkdir(sys.argv[sys.argv.index('--out') + 1])\n"),
+        ] {
+            fs::create_dir_all(ws.join(at).parent().unwrap()).unwrap();
+            fs::write(ws.join(at), body).unwrap();
+        }
+        let t: Tracker = Tracker::new();
+        let c: Claim = t.claim("Building...").unwrap();
+        let j: Job = Job { workspace: ws.clone(), ..job("HyruleField_Adult", "adult", [1.0, 2.0, 3.0], 0.0) };
+        let end: Result<String, String> = j.run(&c, |_| Ok(PB::from("the-mod")));
+        assert_eq!(end, Ok("Launched Longshot on HyruleField_Adult (adult) at 1.0, 2.0, 3.0.".to_string()));
+        assert_eq!(fs::read_to_string(j.work().join("up.txt")).unwrap(), "the-mod");
+        assert_eq!(j.run(&c, |_| Err("no mod".to_string())), Err("no mod".to_string()));
+        let _ = fs::remove_dir_all(&ws);
     }
 }

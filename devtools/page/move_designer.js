@@ -28,7 +28,7 @@ const MD_TEXTS = ["charge_as", "charge_fx", "bone", "recover_as"];
 const MD = {
   enemy: MD_FIRST, cat: null, catError: "", loadN: 0, bundles: null, drawer: null, picker: false, pickerQuery: "",
   watching: false, pid: 0, why: "", gone: false, timer: null, polling: false, key: "", misses: 0, frozen: false, held: "", rate: 1, frames: 1,
-  animQuery: "", beat: 22, filter: { sources: [], cats: [], query: "", oneShot: true }, sending: false, tryTimer: null, ui: null, ...mdFresh()
+  animQuery: "", beat: 22, filter: { sources: [], cats: [], query: "", oneShot: true }, sending: false, run: { state: "idle", text: "", busy: false }, tryTimer: null, ui: null, ...mdFresh()
 };
 
 function mdFresh() {
@@ -376,6 +376,7 @@ function mdDrawBar() {
   }
   ui.bar.append(
     ftEl("span", "ft-sp"),
+    ftButton(MD.run.busy ? "Launching..." : "Try in game", "Start the game on open ground with this enemy in front of Link and the donor effects loaded.", MD.run.busy || !MD.enemy, mdRunGame),
     ftButton("Respawn Enemy", off || "Remove this enemy and bring a fresh one to the same spot.", !!off, mdRespawn),
     ftButton("Reload Area", none || "Load the area again. This stops effects that burn without end.", !!none, mdReload),
     ftButton(MD.frozen ? "Unfreeze" : "Freeze", off || "Stop or restart this enemy's movement.", !!off, mdFreeze),
@@ -383,6 +384,16 @@ function mdDrawBar() {
     mdNumber(MD.frames, "step", "Step Frames", "How many frames one Step plays, from 1 to 60.", n => { MD.frames = n || 1; }),
     ftButton("Clear Hold", off || "Let this enemy act on its own again.", !!off, mdClearHold)
   );
+}
+
+const MD_RUN = createTryInGame("/api/move_designer/try", t => {
+  MD.run = t;
+  mdDrawBar();
+  mdDrawNotes();
+});
+
+function mdRunGame() {
+  return MD_RUN.start("Building a test mod for this enemy...", () => ({ kind: MD.enemy, bundles: mdBundles(MD) }));
 }
 
 function mdResetButton() {
@@ -436,6 +447,7 @@ function mdDrawNotes() {
   ui.notes.replaceChildren();
   if (MD.catError) ui.notes.append(ftEl("div", "ft-bad", "The animations and effects could not be read: " + MD.catError));
   if (MD.msg) ui.notes.append(ftEl("div", MD.msg.ok ? "ft-ok" : "ft-bad", MD.msg.text));
+  if (MD.run.text) ui.notes.append(ftEl("div", MD.run.state === "failed" ? "ft-bad" : MD.run.busy ? "ft-why" : "ft-ok", MD.run.text));
   const t = MD.try, cls = t && FT_TRY_LINE[t.state];
   if (typeof cls === "string" && t.text) {
     const d = ftEl("div", cls, t.text);

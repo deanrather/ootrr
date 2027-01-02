@@ -1,8 +1,5 @@
-use std::collections::BTreeSet as BS;
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
-use std::sync::{Arc, Mutex, MutexGuard as MG, PoisonError};
-use std::thread;
 
 use ootrr_core::difficulty::{self, hazard_data as hd};
 use ootrr_core::error::Res;
@@ -16,16 +13,14 @@ use ootrr_web::error::{Fail, Hr};
 
 use crate::hazards;
 use crate::mat::V3;
-use crate::try_launch as tl;
 
-const TRY_NAME: &str = "hazard-try";
+pub const TRY_NAME: &str = "hazard-try";
 const TRY_MOD_ID: &str = "local/hazard-try";
 const TITLE_ID: &str = "0100000000000000";
 const PREVIEW_OFFSET: f64 = 6.0;
 const BLADE_SWEEP_RADIUS: f64 = 10.0;
 const BLADE_PREVIEW_OFFSET: f64 = BLADE_SWEEP_RADIUS + 2.0;
 const PREVIEW_LIFT: f64 = 0.5;
-const KEEP_SAVES: usize = 3;
 const BANC_HEADROOM: u32 = 512 * 1024;
 
 #[derive(Clone, Debug)]
@@ -33,118 +28,6 @@ pub struct BuildResult {
     pub mod_dir: PB,
     pub files_written: usize,
     pub staged_ids: Vec<String>,
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub staged_paths: BS<String>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TryState {
-    Idle,
-    Starting,
-    Ready,
-    Failed,
-}
-
-impl TryState {
-    pub fn name(self) -> &'static str {
-        match self {
-            TryState::Idle => "idle",
-            TryState::Starting => "starting",
-            TryState::Ready => "ready",
-            TryState::Failed => "failed",
-        }
-    }
-}
-
-struct Kept {
-    state: TryState,
-    text: String,
-    map: String,
-    selected_id: Option<String>,
-    seq: u64,
-}
-
-struct Inner {
-    kept: Mutex<Kept>,
-    build_lock: Mutex<()>,
-}
-
-#[derive(Clone)]
-pub struct Tracker(Arc<Inner>);
-
-impl Default for Tracker {
-    fn default() -> Tracker {
-        Tracker::new()
-    }
-}
-
-impl Tracker {
-    pub fn new() -> Tracker {
-        let kept: Kept = Kept {
-            state: TryState::Idle,
-            text: String::new(),
-            map: String::new(),
-            selected_id: None,
-            seq: 0,
-        };
-        Tracker(Arc::new(Inner {
-            kept: Mutex::new(kept),
-            build_lock: Mutex::new(()),
-        }))
-    }
-
-    fn kept(&self) -> MG<'_, Kept> {
-        self.0.kept.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub fn lock_build(&self) -> MG<'_, ()> {
-        self.0.build_lock.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub fn status_json(&self) -> Json {
-        let k: MG<'_, Kept> = self.kept();
-        let sel: Json = k.selected_id.as_deref().map(Json::from).unwrap_or(Json::Null);
-        Json::obj()
-            .with("state", k.state.name().into())
-            .with("text", k.text.as_str().into())
-            .with("map", k.map.as_str().into())
-            .with("selected_id", sel)
-            .with("seq", Json::Int(k.seq as i64))
-    }
-
-    pub fn begin(&self, map: &str, selected_id: Option<&str>, text: &str) -> u64 {
-        let mut k: MG<'_, Kept> = self.kept();
-        k.seq += 1;
-        k.state = TryState::Starting;
-        k.text = text.to_string();
-        k.map = map.to_string();
-        k.selected_id = selected_id.map(str::to_string);
-        k.seq
-    }
-
-    pub fn set_starting(&self, seq: u64, text: &str) {
-        let mut k: MG<'_, Kept> = self.kept();
-        if k.seq == seq {
-            k.state = TryState::Starting;
-            k.text = text.to_string();
-        }
-    }
-
-    pub fn finish_ready(&self, seq: u64, text: &str) {
-        let mut k: MG<'_, Kept> = self.kept();
-        if k.seq == seq {
-            k.state = TryState::Ready;
-            k.text = text.to_string();
-        }
-    }
-
-    pub fn finish_failed(&self, seq: u64, reason: &str) {
-        let mut k: MG<'_, Kept> = self.kept();
-        if k.seq == seq {
-            k.state = TryState::Failed;
-            k.text = format!("failed: {reason}");
-        }
-    }
 }
 
 pub fn preview_spot(h: &hd::Hazard) -> V3 {
@@ -193,31 +76,6 @@ pub fn preview_spot(h: &hd::Hazard) -> V3 {
     }
 }
 
-fn collect_romfs_paths_rec(root: &P, dir: &P, out: &mut BS<String>) {
-    let Ok(rd) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in rd.flatten() {
-        let p: PB = entry.path();
-        if p.is_dir() {
-            collect_romfs_paths_rec(root, &p, out);
-        } else if p.is_file()
-            && let Ok(rel) = p.strip_prefix(root)
-        {
-            let s: String = rel.to_string_lossy().replace('\\', "/");
-            if !s.is_empty() {
-                out.insert(s);
-            }
-        }
-    }
-}
-
-pub fn collect_romfs_paths(romfs_dir: &P) -> BS<String> {
-    let mut out: BS<String> = BS::new();
-    collect_romfs_paths_rec(romfs_dir, romfs_dir, &mut out);
-    out
-}
-
 pub fn build_try_mod(game: &P, out_root: &P, hazards_list: &[hd::Hazard]) -> Res<BuildResult> {
     let sel: hd::Selection = hd::Selection {
         pct: 100,
@@ -258,8 +116,7 @@ pub fn build_try_mod(game: &P, out_root: &P, hazards_list: &[hd::Hazard]) -> Res
     fs::write(pk.root.join("mod.toml"), format!("id = \"{TRY_MOD_ID}\"\nname = \"{TRY_NAME}\"\n"))?;
     fs::write(pk.root.join("preset.json"), "{\"skip_intro\":true,\"skip_cutscenes\":\"all\",\"faster_chests\":true}\n")?;
     let staged_ids: Vec<String> = hazards_list.iter().map(|h| h.id.clone()).collect();
-    let staged_paths: BS<String> = collect_romfs_paths(&pk.root.join("romfs"));
-    Ok(BuildResult { mod_dir: pk.root, files_written, staged_ids, staged_paths })
+    Ok(BuildResult { mod_dir: pk.root, files_written, staged_ids })
 }
 
 pub fn resolve_hazards(file_path: Option<&P>, map: &str, req: &Json) -> Hr<(Vec<hd::Hazard>, Option<hd::Hazard>)> {
@@ -362,88 +219,6 @@ pub fn age_for_map(map: &str) -> &'static str {
     } else {
         "adult"
     }
-}
-
-#[cfg(test)]
-pub fn recipe_json(map: &str, age: &str, pos: V3, yaw: f64) -> String {
-    let note: String = format!("DevTools hazard preview save on {map} ({age}).");
-    let measured: String = format!("DevTools hazard preview ({map})");
-    tl::recipe_json(TRY_NAME, &note, &measured, map, age, pos, yaw)
-}
-
-fn workspace_from_tools(tools: &P) -> PB {
-    tl::clean_path(tools.parent().unwrap_or(tools))
-}
-
-fn save_work_dir(tools: &P) -> PB {
-    workspace_from_tools(tools).join("tmp").join("devtools-hazard-try")
-}
-
-fn bake_save(tools: &P, map: &str, spot: V3, yaw: f64) -> Result<PB, String> {
-    let ws: PB = workspace_from_tools(tools);
-    let work: PB = save_work_dir(tools);
-    let age: &str = age_for_map(map);
-    let note: String = format!("DevTools hazard preview save on {map} ({age}).");
-    let measured: String = format!("DevTools hazard preview ({map})");
-    tl::bake_save(&ws, &work, TRY_NAME, &note, &measured, map, age, spot, yaw, KEEP_SAVES)
-}
-
-pub fn prepare_and_build(
-    tracker: &Tracker,
-    seq: u64,
-    game: &P,
-    out_root: &P,
-    hazards_list: &[hd::Hazard],
-) -> Res<BuildResult> {
-    let _guard: MG<'_, ()> = tracker.lock_build();
-    match build_try_mod(game, out_root, hazards_list) {
-        Ok(res) => Ok(res),
-        Err(e) => {
-            tracker.finish_failed(seq, &e.to_string());
-            Err(e)
-        }
-    }
-}
-
-fn run_spinup(tools: &P, mod_dir: &P, save_dir: &P) -> Result<(), String> {
-    let ws: PB = workspace_from_tools(tools);
-    let work: PB = save_work_dir(tools);
-    tl::check_no_live_game(&ws)?;
-    let _launched: tl::LaunchedRun = tl::launch_v4_play(&ws, &work, TRY_NAME, save_dir, mod_dir, "DevTools hazard preview")?;
-    Ok(())
-}
-
-pub fn run_launch<B, S>(tracker: &Tracker, seq: u64, map: &str, spot: V3, bake: B, spinup: S)
-where
-    B: FnOnce() -> Result<PB, String>,
-    S: FnOnce(&P) -> Result<(), String>,
-{
-    tracker.set_starting(seq, &format!("Baking direct save on {map}..."));
-    let save_dir: PB = match bake() {
-        Ok(dir) => dir,
-        Err(reason) => {
-            tracker.finish_failed(seq, &reason);
-            return;
-        }
-    };
-    tracker.set_starting(seq, &format!("Launching Longshot directly at {map} [{:.2}, {:.2}, {:.2}]...", spot[0], spot[1], spot[2]));
-    match spinup(&save_dir) {
-        Ok(()) => tracker.finish_ready(seq, &format!("Longshot is ready at {map} [{:.2}, {:.2}, {:.2}].", spot[0], spot[1], spot[2])),
-        Err(reason) => tracker.finish_failed(seq, &reason),
-    }
-}
-
-pub fn launch_async(tracker: Tracker, seq: u64, tools: PB, mod_dir: PB, map: String, spot: V3, yaw: f64) {
-    thread::spawn(move || {
-        run_launch(
-            &tracker,
-            seq,
-            &map,
-            spot,
-            || bake_save(&tools, &map, spot, yaw),
-            |save_dir| run_spinup(&tools, &mod_dir, save_dir),
-        );
-    });
 }
 
 pub fn round_spot(spot: V3) -> Json {
@@ -574,22 +349,6 @@ mod tests {
         assert_eq!(age_for_map("InsideTheDekuTree"), "child");
         assert_eq!(age_for_map("SpiritTemple"), "adult");
         assert_eq!(age_for_map("HyruleField_Adult"), "adult");
-
-        let adult_txt: String = recipe_json("SpiritTemple", "adult", [1.25, 100.5, 6.0], 180.0);
-        let aj: Json = jn::parse(&adult_txt).unwrap();
-        assert_eq!(aj.get("base").and_then(Json::as_str), Some("arsenal"));
-        assert_eq!(aj.get("age").and_then(Json::as_str), Some("adult"));
-        assert_eq!(aj.get("map").and_then(Json::as_str), Some("SpiritTemple"));
-        assert_eq!(aj.get("yaw").and_then(Json::as_f64), Some(180.0));
-        assert_eq!(aj.get("worn").and_then(|w| w.get("weapon")).and_then(Json::as_str), Some("Weapon_Sword_Master"));
-
-        let child_txt: String = recipe_json("HyruleField_Child", "child", [0.0, 10.0, 5.0], 0.0);
-        let cj: Json = jn::parse(&child_txt).unwrap();
-        assert_eq!(cj.get("age").and_then(Json::as_str), Some("child"));
-        assert!(cj.get("worn").is_none());
-
-        let work: PB = save_work_dir(&PB::from("ws").join("modkit"));
-        assert_eq!(work, PB::from("ws").join("tmp").join("devtools-hazard-try"));
     }
 
     #[test]
@@ -616,35 +375,6 @@ mod tests {
     }
 
     #[test]
-    fn tracker_transitions_through_starting_ready_and_failed_on_errors() {
-        let tracker: Tracker = Tracker::new();
-        assert_eq!(tracker.status_json().get("state").and_then(Json::as_str), Some("idle"));
-
-        let seq1: u64 = tracker.begin("SpiritTemple", Some("h1"), "Launching...");
-        assert_eq!(tracker.status_json().get("state").and_then(Json::as_str), Some("starting"));
-
-        run_launch(&tracker, seq1, "SpiritTemple", [1.0, 2.0, 3.0], || Ok(PB::from("save-1")), |_| Ok(()));
-        let ready: Json = tracker.status_json();
-        assert_eq!(ready.get("state").and_then(Json::as_str), Some("ready"));
-        assert!(ready.get("text").and_then(Json::as_str).unwrap().contains("SpiritTemple"));
-
-        let seq2: u64 = tracker.begin("SpiritTemple", Some("h1"), "Launching...");
-        run_launch(&tracker, seq2, "SpiritTemple", [1.0, 2.0, 3.0], || Err("save_maker failed".to_string()), |_| Ok(()));
-        let fail_bake: Json = tracker.status_json();
-        assert_eq!(fail_bake.get("state").and_then(Json::as_str), Some("failed"));
-        assert_eq!(fail_bake.get("text").and_then(Json::as_str), Some("failed: save_maker failed"));
-
-        let seq3: u64 = tracker.begin("SpiritTemple", Some("h1"), "Launching...");
-        run_launch(&tracker, seq3, "SpiritTemple", [1.0, 2.0, 3.0], || Ok(PB::from("save-3")), |_| Err("over budget".to_string()));
-        let fail_spin: Json = tracker.status_json();
-        assert_eq!(fail_spin.get("state").and_then(Json::as_str), Some("failed"));
-        assert_eq!(fail_spin.get("text").and_then(Json::as_str), Some("failed: over budget"));
-
-        tracker.finish_ready(seq1, "stale");
-        assert_eq!(tracker.status_json().get("state").and_then(Json::as_str), Some("failed"));
-    }
-
-    #[test]
     fn build_try_mod_stages_draft_hazard_when_romfs_is_present() {
         let Some(root): Option<std::ffi::OsString> = std::env::var_os(crate::opts::ENV).filter(|r| !r.is_empty()) else {
             return;
@@ -658,7 +388,6 @@ mod tests {
         assert!(built.files_written >= 2);
         assert!(built.mod_dir.join("mod.toml").is_file());
         assert!(built.mod_dir.join("romfs").join(TABLE_PATH).is_file());
-        assert!(!built.staged_paths.is_empty());
         let _ = fs::remove_dir_all(&out_root);
     }
 
