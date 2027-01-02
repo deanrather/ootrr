@@ -1,5 +1,3 @@
-use std::collections::BTreeSet as BS;
-
 use crate::bfevfl::{Bf, Kind};
 use crate::error::{Error, Res};
 use crate::msbt;
@@ -18,7 +16,6 @@ pub mod wording;
 
 pub use area::{area_in, area_of};
 pub use mix::{pick, spread, Said};
-pub use prereq::{assign, blocks, Blocks};
 
 pub const FILE: &str = "EventFlowMsg/GossipStone.msbt";
 pub const FLOW: &str = "Event/EventFlow/GossipStone.bfevfl.zs";
@@ -72,6 +69,55 @@ impl Hint {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HintKind {
+    Important,
+    Soul,
+    Junk,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Told {
+    pub hint: Hint,
+    pub kind: HintKind,
+    pub raw: String,
+    pub locations: Vec<String>,
+}
+
+impl std::ops::Deref for Told {
+    type Target = Hint;
+
+    fn deref(&self) -> &Hint {
+        &self.hint
+    }
+}
+
+impl Told {
+    pub fn new(kind: HintKind, raw: &str, hint: Hint, loc: Option<&str>) -> Told {
+        Told { hint, kind, raw: raw.to_string(), locations: loc.into_iter().map(str::to_string).collect() }
+    }
+
+    pub fn wanted(raw: &str, hint: Hint, loc: Option<&str>) -> Told {
+        let soul: bool = crate::enemy_souls::is_item(raw) || crate::boss_souls::is_item(raw);
+        Told::new(if soul { HintKind::Soul } else { HintKind::Important }, raw, hint, loc)
+    }
+
+    pub fn same_item(&self, t: &Told) -> bool {
+        self.raw == t.raw && self.hint.place == t.hint.place
+    }
+
+    pub fn same_text(&self, t: &Told) -> bool {
+        self.hint == t.hint
+    }
+}
+
+pub fn put(v: &mut Vec<Told>, t: Told, same: fn(&Told, &Told) -> bool) {
+    match v.iter_mut().find(|o| same(o, &t)) {
+        Some(o) => o.locations.extend(t.locations),
+        None => v.push(t),
+    }
+}
+
 pub fn item_text(name: &str) -> String {
     if let Some(t) = crate::slice::data::away().shown.get(name) {
         return t.clone();
@@ -92,8 +138,11 @@ pub fn at_altar(item: &str) -> bool {
 }
 
 pub fn candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
-    let mut seen: BS<(String, String)> = BS::new();
-    let mut out: Vec<Hint> = Vec::new();
+    sourced(d, seed).into_iter().map(|t| t.hint).collect()
+}
+
+pub fn sourced(d: &Data, seed: &SeedFile) -> Vec<Told> {
+    let mut out: Vec<Told> = Vec::new();
     let child: bool = tiers::child_wallet(seed);
     let told = |item: &str| !at_altar(item) && d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item));
     for (loc, item) in &seed.placements {
@@ -103,14 +152,12 @@ pub fn candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
         let Some(place) = area_in(d, seed, loc) else {
             continue;
         };
-        if seen.insert((item.clone(), place.clone())) {
-            out.push(Hint::own(item, place, child));
-        }
+        put(&mut out, Told::wanted(item, Hint::own(item, place, child), Some(loc)), Told::same_item);
     }
     // Archipelago: this slot's items in the other worlds.
     for (item, place) in crate::slice::data::away().items {
-        if told(&item) && seen.insert((item.clone(), place.clone())) {
-            out.push(Hint::away(&item, place));
+        if told(&item) {
+            put(&mut out, Told::wanted(&item, Hint::away(&item, place), None), Told::same_item);
         }
     }
     out
@@ -159,7 +206,7 @@ pub fn markup(text: &str) -> Res<String> {
 }
 
 pub fn markup_of(s: &Said) -> Res<String> {
-    let Said::Item(Hint { place, family: Some(f), .. }) = s else {
+    let Said::Item(Told { hint: Hint { place, family: Some(f), .. }, .. }) = s else {
         return markup(&s.text());
     };
     let slot: String = SLOT.repeat(tiers::longest(f)?);
@@ -178,23 +225,39 @@ pub fn labels(m: &msbt::Msbt) -> Vec<String> {
     v
 }
 
-pub fn apply(raw: &[u8], hints: &[Said]) -> Res<Vec<u8>> {
-    apply_with(raw, hints, &Blocks::default())
+fn text_of(es: &[sarc::Entry]) -> Res<msbt::Msbt> {
+    let e: &sarc::Entry = sarc::get(es, FILE).ok_or(Error::Format("hints: the language archive has no gossip stone text"))?;
+    msbt::parse(&e.data)
 }
 
-fn apply_with(raw: &[u8], hints: &[Said], blocks: &Blocks) -> Res<Vec<u8>> {
-    let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
-    let e: &sarc::Entry = sarc::get(&es, FILE).ok_or(Error::Format("hints: the language archive has no gossip stone text"))?;
-    let mut m: msbt::Msbt = msbt::parse(&e.data)?;
-    let ls: Vec<String> = labels(&m);
+pub fn stones(rf: &mut Romfs) -> Res<Vec<String>> {
+    let f: String = languages(rf)?.into_iter().next().ok_or(Error::Format("hints: the game has no language archive"))?;
+    let raw: Vec<u8> = rf.read_zs(&f)?;
+    let ls: Vec<String> = labels(&text_of(&sarc::parse(&raw)?)?);
     if ls.is_empty() {
         return Err(Error::Format("hints: no gossip stone labels found"));
     }
-    for (l, h) in ls.iter().zip(assign(&ls, hints, blocks).iter()) {
+    Ok(ls)
+}
+
+pub fn assign(d: &Data, seed: &SeedFile, labels: &[String]) -> Res<Vec<(String, Said)>> {
+    let plain: SeedFile = crate::frost::plain(seed);
+    let hints: Vec<Said> = pick(d, &plain, STONES)?;
+    let blocked: prereq::Blocks = prereq::blocks(d, &plain, &hints);
+    Ok(labels.iter().cloned().zip(prereq::assign(labels, &hints, &blocked)).collect())
+}
+
+pub fn apply(raw: &[u8], said: &[(String, Said)]) -> Res<Vec<u8>> {
+    let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
+    let mut m: msbt::Msbt = text_of(&es)?;
+    if !labels(&m).iter().eq(said.iter().map(|s| &s.0)) {
+        return Err(Error::Format("hints: the gossip stones of a language archive differ"));
+    }
+    for (l, h) in said {
         m.set_markup(l, &markup_of(h)?)?;
     }
     sarc::set(&mut es, FILE, m.write()?);
-    tiers::put_names(&mut es, &tiers::told(hints))?;
+    tiers::put_names(&mut es, &tiers::told(said.iter().map(|s| &s.1)))?;
     sarc::write(&es)
 }
 
@@ -244,11 +307,11 @@ pub fn languages(rf: &Romfs) -> Res<Vec<String>> {
     Ok(v)
 }
 
-pub fn chosen(d: &Data, seed: &SeedFile, on: bool) -> Res<Vec<Said>> {
-    if on { pick(d, &crate::frost::plain(seed), STONES) } else { Ok(Vec::new()) }
+pub fn chosen(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool) -> Res<Vec<(String, Said)>> {
+    if on { assign(d, seed, &stones(rf)?) } else { Ok(Vec::new()) }
 }
 
-pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, hints: &[Said], keys: &[&'static str], npc: &crate::npc_hints::Opts, ganon_soul: bool) -> Res<Vec<Out>> {
+pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, hints: &[(String, Said)],keys: &[&'static str], npc: &crate::npc_hints::Opts, ganon_soul: bool) -> Res<Vec<Out>> {
     let plain: SeedFile = crate::frost::plain(seed);
     let shown: std::collections::BTreeMap<String, String> = crate::frost::shown_names(rf, d, seed)?;
     let mut told: Vec<crate::npc_hints::Edit> = crate::npc_hints::edits_shown(d, &plain, npc, &shown);
@@ -258,10 +321,9 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, hints: &[Said], keys: &[
     if hints.is_empty() && keys.is_empty() && told.is_empty() {
         return Ok(Vec::new());
     }
-    let blocked: Blocks = blocks(d, &plain, hints);
     let mut outs: Vec<Out> = Vec::new();
     if !hints.is_empty() {
-        let fams: Vec<&'static str> = tiers::told(hints);
+        let fams: Vec<&'static str> = tiers::told(hints.iter().map(|s| &s.1));
         outs.push(rewrite(rf, FLOW, |raw| tiers::branch(&unmask(raw)?, &fams))?);
     }
     let counted: std::collections::BTreeSet<&str> = keys.iter().copied().collect();
@@ -270,7 +332,7 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, hints: &[Said], keys: &[
         outs.push(rewrite(rf, &f, |raw| {
             let mut b: Vec<u8> = raw.to_vec();
             if !hints.is_empty() {
-                b = apply_with(&b, hints, &blocked)?;
+                b = apply(&b, hints)?;
             }
             if !keys.is_empty() {
                 b = crate::dungeon_text::apply_rings(&b, keys, &counted, english, &crate::key_rings::amount)?;
@@ -357,7 +419,8 @@ mod tests {
         let ls: Vec<String> = labels(&m);
         assert_eq!(ls.len(), STONES);
         let hs: Vec<Said> = (0..STONES / 2).flat_map(|n| [Said::Hero(format!("Area {n}")), Said::Hero(format!("Area {n}"))]).collect();
-        let out: Vec<u8> = apply(&raw, &hs).unwrap();
+        let told: Vec<(String, Said)> = ls.iter().cloned().zip(spread(&ls, &hs)).collect();
+        let out: Vec<u8> = apply(&raw, &told).unwrap();
         let es: Vec<sarc::Entry> = sarc::parse(&out).unwrap();
         let m: msbt::Msbt = msbt::parse(&sarc::get(&es, FILE).unwrap().data).unwrap();
         let said: Vec<String> = ls.iter().map(|l| msbt::to_markup(&m.text(l).unwrap())).collect();
@@ -367,6 +430,47 @@ mod tests {
                 if i != k && a == b {
                     assert_ne!(mix::stone_area(&ls[i]), mix::stone_area(&ls[k]), "{a}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn feat_the_shared_assignment_is_what_every_language_writes() {
+        use crate::settings::{Settings, Value};
+        use crate::slice::generate::{generate_data, GenOpts};
+        let root: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS");
+            return;
+        }
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        s.set("shuffle_chests", Value::s("all")).unwrap();
+        let mut seed: SeedFile = SeedFile::parse(&generate_data(&d, &s, "shared stones", &GenOpts::default()).unwrap().seed_file.to_text()).unwrap();
+        let fake: (String, String) = seed.placements.iter().find(|(_, i)| d.item(i).is_some_and(|i| !i.adv)).map(|(l, _)| (l.clone(), "Progressive Hookshot".to_string())).unwrap();
+        seed.placements.insert(fake.0.clone(), fake.1.clone());
+        seed.cold.insert(fake.0.clone(), fake.1);
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let ls: Vec<String> = stones(&mut rf).unwrap();
+        let said: Vec<(String, Said)> = assign(&d, &seed, &ls).unwrap();
+        assert_eq!(said.len(), STONES);
+        assert!(said.iter().map(|s| &s.0).eq(ls.iter()));
+        assert_eq!(said, assign(&d, &seed, &ls).unwrap());
+        for (_, s) in &said {
+            if let Said::Item(t) = s {
+                assert!(!t.locations.is_empty() && !t.locations.contains(&fake.0), "{t:?}");
+            }
+        }
+        let outs: Vec<Out> = stage(&mut rf, &d, &seed, &said, &[], &crate::npc_hints::Opts::default(), false).unwrap();
+        let langs: Vec<String> = languages(&rf).unwrap();
+        assert!(!langs.is_empty());
+        for f in &langs {
+            let o: &Out = outs.iter().find(|o| o.path == *f).unwrap();
+            let raw: Vec<u8> = rf.zs.decompress(&o.z).unwrap();
+            let m: msbt::Msbt = text_of(&sarc::parse(&raw).unwrap()).unwrap();
+            assert_eq!(labels(&m), ls, "{f}");
+            for (l, h) in &said {
+                assert_eq!(msbt::to_markup(&m.text(l).unwrap()), markup_of(h).unwrap(), "{f} {l}");
             }
         }
     }

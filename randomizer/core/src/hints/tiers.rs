@@ -1,6 +1,6 @@
 use std::collections::BTreeSet as BS;
 
-use super::{Hint, Said};
+use super::Said;
 use crate::bfevfl::{idx16, Bf, Cont, Event, Flow, Kind, Val};
 use crate::bombchu_bag::text::MESSAGES;
 use crate::debug_names::SET_TEXT;
@@ -77,11 +77,11 @@ pub fn tag(family: &str) -> Res<String> {
     Ok(msbt::to_markup(&[Tok::Code { grp: 2, kind: 3, args }]))
 }
 
-pub fn told(hints: &[Said]) -> Vec<&'static str> {
+pub fn told<'a>(hints: impl IntoIterator<Item = &'a Said>) -> Vec<&'static str> {
     let s: BS<&'static str> = hints
-        .iter()
+        .into_iter()
         .filter_map(|h| match h {
-            Said::Item(Hint { family, .. }) => *family,
+            Said::Item(t) => t.family,
             _ => None,
         })
         .collect();
@@ -155,8 +155,8 @@ pub fn add_flags(raw: &[u8], families: &[&str]) -> Res<Vec<u8>> {
     Ok(b)
 }
 
-pub fn stage_flags(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, hints: &[Said]) -> Res<()> {
-    let fams: Vec<&'static str> = told(hints);
+pub fn stage_flags(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, hints: &[(String, Said)]) -> Res<()> {
+    let fams: Vec<&'static str> = told(hints.iter().map(|s| &s.1));
     if fams.is_empty() {
         return Ok(());
     }
@@ -167,7 +167,7 @@ pub fn stage_flags(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, 
 mod tests {
     use super::*;
     use crate::byml::{Byml, Node};
-    use crate::hints::{apply, item_text, labels, markup_of, sentence, unmask, FILE, FIRST, FLOW, NEXT, PAGE, PAGES, WIDTH};
+    use crate::hints::{apply, item_text, labels, markup_of, sentence, spread, stones, unmask, Hint, Told, FILE,FIRST, FLOW, NEXT, PAGE, PAGES, WIDTH};
     use std::collections::BTreeMap as BM;
 
     fn romfs() -> Option<Romfs> {
@@ -186,7 +186,7 @@ mod tests {
 
     fn said(family: &'static str) -> Said {
         let r: &Row = ROWS.iter().find(|r| r.family == family).unwrap();
-        Said::Item(Hint { item: item_text(r.item), place: "the area outside Ganon's Castle".to_string(), family: Some(family) })
+        Said::Item(Told::wanted(r.item, Hint { item: item_text(r.item), place: "the area outside Ganon's Castle".to_string(), family: Some(family) }, None))
     }
 
     #[test]
@@ -240,7 +240,7 @@ mod tests {
     #[test]
     fn a_place_with_markup_is_still_refused_beside_a_tag() {
         for bad in ["a {0.4} b", "a } b", "a \\ b"] {
-            let h: Said = Said::Item(Hint { item: "a grappling tool".to_string(), place: bad.to_string(), family: Some("Hookshot") });
+            let h: Said = Said::Item(Told::wanted("Progressive Hookshot", Hint::own("Progressive Hookshot", bad.to_string(), false), None));
             assert!(markup_of(&h).is_err(), "{bad}");
         }
     }
@@ -347,9 +347,11 @@ mod tests {
         let Some(mut rf) = romfs() else { return };
         let fams: Vec<&'static str> = all();
         let hs: Vec<Said> = fams.iter().map(|f| said(f)).collect();
+        let ls: Vec<String> = stones(&mut rf).unwrap();
+        let deal = |hs: &[Said]| -> Vec<(String, Said)> { ls.iter().cloned().zip(spread(&ls, hs)).collect() };
         for l in crate::hints::languages(&rf).unwrap() {
             let raw: Vec<u8> = rf.read_zs(&l).unwrap();
-            let es: Vec<Entry> = sarc::parse(&apply(&raw, &hs).unwrap()).unwrap();
+            let es: Vec<Entry> = sarc::parse(&apply(&raw, &deal(&hs)).unwrap()).unwrap();
             let m: Msbt = msbt::parse(&sarc::get(&es, MESSAGES).unwrap().data).unwrap();
             for f in &fams {
                 for (i, n) in names(f).unwrap().iter().enumerate() {
@@ -361,7 +363,7 @@ mod tests {
             for f in &fams {
                 assert!(text.iter().any(|t| t.contains(&tag(f).unwrap())), "{l} {f}");
             }
-            let plain: Vec<Entry> = sarc::parse(&apply(&raw, &[Said::Joke("x")]).unwrap()).unwrap();
+            let plain: Vec<Entry> = sarc::parse(&apply(&raw, &deal(&[Said::Joke("x")])).unwrap()).unwrap();
             let before: Vec<Entry> = sarc::parse(&raw).unwrap();
             assert_eq!(sarc::get(&plain, MESSAGES).unwrap().data, sarc::get(&before, MESSAGES).unwrap().data, "{l}");
         }

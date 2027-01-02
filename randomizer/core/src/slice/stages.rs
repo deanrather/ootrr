@@ -15,7 +15,7 @@ pub struct Ctx<'a> {
     pub p: &'a Plan,
     pub roam: bool,
     pub keys: &'a [&'static str],
-    pub stones: &'a [crate::hints::Said],
+    pub stones: &'a [(String, crate::hints::Said)],
     pub hearts: &'a [(u64, Vec<String>)],
     pub marked: &'a BS<(crate::dungeon_grant::Kind, &'static str)>,
     pub work: &'a PB,

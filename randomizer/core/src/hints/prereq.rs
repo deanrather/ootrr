@@ -216,7 +216,7 @@ pub fn assign(labels: &[String], hints: &[Said], blocks: &Blocks) -> Vec<Said> {
     let hs: Vec<Said> = hints.iter().cycle().take(labels.len()).cloned().collect();
     let mut hs: Vec<Said> = matched(labels, &hs, blocks);
     let n: usize = hs.len();
-    let clash = |hs: &[Said], i: usize| (0..n).any(|k| k != i && hs[k] == hs[i] && stone_area(&labels[k]) == stone_area(&labels[i]));
+    let clash = |hs: &[Said], i: usize| (0..n).any(|k| k != i && hs[k].same(&hs[i]) && stone_area(&labels[k]) == stone_area(&labels[i]));
     'next: for i in 0..n {
         if !clash(&hs, i) {
             continue;
@@ -224,7 +224,7 @@ pub fn assign(labels: &[String], hints: &[Said], blocks: &Blocks) -> Vec<Said> {
         for both in [true, false] {
             let bad = |h: &Said, l: &str| if both { blocks.any(h, l) } else { blocks.hard(h, l) };
             for j in 0..n {
-                if hs[j] == hs[i] || bad(&hs[i], &labels[j]) || bad(&hs[j], &labels[i]) {
+                if hs[j].same(&hs[i]) || bad(&hs[i], &labels[j]) || bad(&hs[j], &labels[i]) {
                     continue;
                 }
                 hs.swap(i, j);
@@ -241,7 +241,7 @@ pub fn assign(labels: &[String], hints: &[Said], blocks: &Blocks) -> Vec<Said> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hints::{pick, spread, Hint};
+    use crate::hints::{pick, spread, Hint, Told};
     use crate::settings::{Settings, Value};
     use crate::slice::generate::{generate_data, GenOpts};
 
@@ -301,7 +301,7 @@ mod tests {
         let open: usize = ls.iter().position(|l| l == "GOSSIP_KOKIRI_FOREST_03").unwrap();
         let put: BM<String, String> = [("Dodongos Cavern Bomb Bag Chest".to_string(), "Bomb Bag".to_string())].into_iter().collect();
         let seed: SeedFile = SeedFile::new("bomb stone", &Settings::default(), &d.scan.game, put).unwrap();
-        let bombs: Said = Said::Item(Hint { item: item_text("Bomb Bag"), place: "Dodongo's Cavern".to_string(), family: None });
+        let bombs: Said = Said::Item(Told::wanted("Bomb Bag", Hint::away("Bomb Bag", "Dodongo's Cavern".to_string()), None));
         let mut hs: Vec<Said> = crate::hints::jokes::LINES.iter().cycle().take(ls.len()).map(|t| Said::Joke(t)).collect();
         hs[gated] = bombs.clone();
         hs[open] = bombs.clone();
@@ -360,7 +360,7 @@ mod tests {
         let put: BM<String, String> = [("KF Midos Top Left Chest", "Bomb Bag"), ("KF Midos Top Right Chest", "Boomerang")].into_iter().map(|(l, i)| (l.to_string(), i.to_string())).collect();
         let seed: SeedFile = SeedFile::new("early hint", &Settings::default(), &d.scan.game, put).unwrap();
         let place: String = area_in(&d, &seed, "KF Midos Top Right Chest").unwrap();
-        let boom: Said = Said::Item(Hint { item: item_text("Boomerang"), place, family: None });
+        let boom: Said = Said::Item(Told::wanted("Boomerang", Hint::away("Boomerang", place), None));
         let mut hs: Vec<Said> = crate::hints::jokes::LINES.iter().cycle().take(ls.len()).map(|t| Said::Joke(t)).collect();
         hs[late] = boom.clone();
         let b: Blocks = blocks(&d, &seed, &hs);
@@ -402,7 +402,8 @@ mod tests {
         let want: Vec<Said> = assign(&ls, &hs, &blocks(&d, &seed, &hs));
         assert_ne!(want, spread(&ls, &hs));
         let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();
-        let outs: Vec<crate::staging::Out> = crate::hints::stage(&mut rf, &d, &seed, &hs, &[], &crate::npc_hints::Opts::default(), false).unwrap();
+        let said: Vec<(String, Said)> = crate::hints::chosen(&mut rf, &d, &seed, true).unwrap();
+        let outs: Vec<crate::staging::Out> = crate::hints::stage(&mut rf, &d, &seed, &said, &[], &crate::npc_hints::Opts::default(), false).unwrap();
         let mut files: usize = 0;
         for o in outs.iter().filter(|o| o.path.starts_with("Mals/")) {
             let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
