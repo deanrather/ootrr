@@ -25,8 +25,9 @@ use crate::slice::support::{Keep, Plan};
 use crate::staging::Out;
 
 pub const ENTRY_PREFIX: &str = "Success_Area";
-const MAP_CAPTION: &str = "It clears the clouds over these lands and unlocks their minimap.";
-const COMPASS_CAPTION: &str = "It counts the treasure left in these lands. The compass fades if none is obtainable yet.";
+const MAP_CAPTION: &str = "Clears the clouds and reveals these lands. Pair with the Compass to mark treasure.";
+const COMPASS_CAPTION: &str = "Reveals remaining treasure. Fades if none is obtainable yet.";
+const DUNGEON_COMPASS_CAP: &str = "Item_Dungeon_Compass_GetCaption";
 const READ_FLAG: &str = "HoldGameDataGetBoolSimple";
 const FLAG_NAME: &str = "GameDataNameBool";
 pub const OWLS: [(&str, &str, &str); 2] = [
@@ -120,7 +121,32 @@ pub fn text_file(raw: &[u8]) -> Res<Vec<u8>> {
     for a in &AREAS {
         get.put_markup(&area_label(a.tag), &message(a))?;
     }
+    let cap: String = layout(COMPASS_CAPTION, "");
+    let page: &str = crate::npc_hints::PAGE;
+    for d in crate::slice::dungeon_items::MAP_DUNGEONS {
+        let lbl: String = format!("{OURS}Compass_{d}");
+        if let Ok(toks) = get.text(&lbl) {
+            let line: String = msbt::to_markup(&toks);
+            if !line.contains(page) {
+                get.put_markup(&lbl, &format!("{line}{page}{cap}"))?;
+            }
+        }
+    }
     sarc::set(&mut es, FILE, get.write()?);
+    let pouch_path: &str = crate::triforce_look::POUCH_MSG;
+    if sarc::get(&es, pouch_path).is_some() {
+        let mut pouch: Msbt = msbt_of(&es, pouch_path)?;
+        if pouch.raw(DUNGEON_COMPASS_CAP).is_some() {
+            pouch.put_markup(DUNGEON_COMPASS_CAP, &cap)?;
+        }
+        for d in crate::slice::dungeon_items::MAP_DUNGEONS {
+            let lbl: String = format!("Obj_Compass_{d}_GetCaption");
+            if pouch.raw(&lbl).is_some() {
+                pouch.put_markup(&lbl, &cap)?;
+            }
+        }
+        sarc::set(&mut es, pouch_path, pouch.write()?);
+    }
     sarc::write(&es)
 }
 
@@ -328,6 +354,8 @@ mod tests {
         let raw: Vec<u8> = rf.read_zs(&l).unwrap();
         let es: Vec<Entry> = sarc::parse(&text_file(&raw).unwrap()).unwrap();
         let get: Msbt = msbt_of(&es, FILE).unwrap();
+        let pouch: Msbt = msbt_of(&es, crate::triforce_look::POUCH_MSG).unwrap();
+        assert_eq!(boxes(&pouch, DUNGEON_COMPASS_CAP), [COMPASS_CAPTION]);
         let places: Msbt = msbt_of(&es, PLACES).unwrap();
         assert!(MAP_DUNGEONS.iter().all(|d| places.text(place_label(d)).is_ok()));
         let sold: Vec<Entry> = sarc::parse(&crate::dungeon_packs::text_file(&raw, &packs(), true, None).unwrap()).unwrap();
