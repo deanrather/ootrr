@@ -17,7 +17,7 @@
         "feint_speed_mult": 1.35,
         "homing_weight": 22,
         "homing_pre_rattle": 36.0,
-        "homing_frames": 65.0,
+        "homing_frames": 24.0,
         "homing_speed": 8.0,
         "high_arc_weight": 18,
         "arc_rise_frames": 28.0,

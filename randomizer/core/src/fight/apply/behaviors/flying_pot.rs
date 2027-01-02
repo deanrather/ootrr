@@ -24,7 +24,6 @@ const STATE: u16 = 500;
 const PHASES: usize = 0;
 const FLY: usize = 5;
 const HOMING_SPEED: usize = 6;
-const FLIGHT: usize = 8;
 const BUMPED: usize = 11;
 const TIMEOUT: usize = 15;
 const WAKE: usize = 37;
@@ -66,7 +65,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "feint_speed_mult", title: "Feint launch speed", unit: Unit::None, ty: Type::F32, default: ParamDefault::F32(1.35), tried: Tried::No, choices: &[], note: "1 to 2 times the usual flight speed, without slowing down near the target." },
         ParamDef { key: "homing_weight", title: "Homing curve weight", unit: Unit::None, ty: Type::S32, default: ParamDefault::S32(22), tried: Tried::No, choices: &[], note: "0 to 100. 0 turns the move off." },
         ParamDef { key: "homing_pre_rattle", title: "Rattle before the curve", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(36.0), tried: Tried::No, choices: &[], note: "22 to 90 frames of rattling in the air before the wind-up." },
-        ParamDef { key: "homing_frames", title: "Curving time", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(65.0), tried: Tried::No, choices: &[], note: "10 to 120 frames of following the target. It flies straight after that." },
+        ParamDef { key: "homing_frames", title: "Curving time", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(24.0), tried: Tried::No, choices: &[], note: "10 to 120 frames of following the target. It flies straight after that." },
         ParamDef { key: "homing_speed", title: "Curving speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(8.0), tried: Tried::No, choices: &[], note: "4 to 12 metres per second." },
         ParamDef { key: "high_arc_weight", title: "Dive weight", unit: Unit::None, ty: Type::S32, default: ParamDefault::S32(18), tried: Tried::No, choices: &[], note: "0 to 100. 0 turns the move off." },
         ParamDef { key: "arc_rise_frames", title: "Rise time", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(28.0), tried: Tried::No, choices: &[], note: "10 to 60 frames." },
@@ -400,6 +399,7 @@ mod tests {
     const WEIGHTS: [&str; 5] = ["feint_weight", "homing_weight", "high_arc_weight", "second_pass_weight", "shard_weight"];
     const SHOOT: &str = "OneShotShooterShoot";
     const SLEEP: &str = "OneShotShooterRequestSleep";
+    const FLIGHT: usize = 8;
 
     fn romfs() -> Option<Romfs> {
         let dir: std::path::PathBuf = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from)?;
@@ -611,7 +611,7 @@ mod tests {
         let steps: Vec<usize> = kids_of(&a, chosen(&a));
         assert_eq!((frames(&a, steps[0]), commands(&a, steps[0])), (36.0, vec![RATTLE]));
         let (curve, _): (usize, usize) = a.parent_of(HOMING).unwrap();
-        assert_eq!(frames(&a, curve), 65.0);
+        assert_eq!(frames(&a, curve), 24.0);
         assert_eq!(f32_in(&a, HOMING_SPEED, "F32"), 8.0);
         let (steer, _): (usize, usize) = a.parent_of(curve).unwrap();
         assert_eq!(a.el_name(kids_of(&a, steer)[1]), IDLE_NODE);
