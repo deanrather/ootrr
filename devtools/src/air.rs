@@ -261,7 +261,7 @@ pub fn lacking(places: &Places, held: &dyn Fn(u64) -> bool, area: Option<[f64; 4
             continue;
         }
         match actors.air_box(fs, &p.actor) {
-            Ok(Some(span)) => out.rows.push(Wall { hash: *hash, actor: p.actor.clone(), tris: faces(&solid(&span, p)) }),
+            Ok(Some(span)) => out.rows.push(Wall::of(*hash, p, &span)),
             Ok(None) => {}
             Err(why) => {
                 out.unread.entry(p.actor.clone()).or_insert(why);
@@ -272,6 +272,10 @@ pub fn lacking(places: &Places, held: &dyn Fn(u64) -> bool, area: Option<[f64; 4
 }
 
 impl Wall {
+    pub fn of(hash: u64, p: &Place, span: &Span) -> Wall {
+        Wall { hash, actor: p.actor.clone(), tris: faces(&solid(span, p)) }
+    }
+
     pub fn holds(&self, p: V3) -> bool {
         self.tris.iter().all(|t| {
             let a: V3 = t[0].map(f64::from);

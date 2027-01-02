@@ -101,6 +101,17 @@ test("feat: a box is selected by a click inside it, and a drag moves it in X and
   assert.deepEqual(t.srv.zones[0].center, [40, 0, -5]);
 });
 
+test("feat_no_spawn_yaw_wraps_in_range: a turn past half a circle comes out on the other side", async () => {
+  const t = await opened([{ ...ZONE, yaw: 3 }]);
+  t.box.nszSelect("a");
+  for (const [ring, want] of [[0.1, 3.1], [0.5, 3.5 - 2 * Math.PI], [-6.5, -3.5 + 2 * Math.PI], [13, 16 - 6 * Math.PI]]) {
+    t.NSZ.drag = { id: "a", mode: "yaw", from: { ...ZONE, yaw: 3 }, a0: 0 };
+    t.box.gizmoRingAngle = () => ring;
+    t.box.nszApplyDrag(0, 0);
+    assert.ok(Math.abs(t.NSZ.rows[0].yaw - want) < 0.001, `${ring}: ${t.NSZ.rows[0].yaw}`);
+  }
+});
+
 test("feat: a field changes the box live and saves once it is committed", async () => {
   const t = await opened([ZONE]);
   t.box.nszSelect("a");

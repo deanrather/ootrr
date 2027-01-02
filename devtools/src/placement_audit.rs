@@ -2,15 +2,22 @@ use std::collections::BTreeMap as BM;
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 
+use ootrr_core::byml::Node;
 use ootrr_core::enemy_rando::data::{self as ed, Age, Anchor, Dies, Kind, Offer, Placement, Source, Spot};
 use ootrr_core::enemy_rando::plan;
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::Json;
 use ootrr_core::zs::Zs;
 
+use crate::air::{Span, Wall};
+use crate::body::{Place, Places};
 use crate::cli::{Ask, No, Said, Shelf, said};
+use crate::diff::KINDS;
+use crate::horde::{ARRIVAL_ANCHOR, ARRIVAL_NAMES};
 use crate::land::Land;
 use crate::library::Library;
+use crate::links::hash;
+use crate::maps::vec3;
 use crate::mat::V3;
 use crate::opts::Opts;
 use crate::names::Names;
@@ -19,7 +26,11 @@ use crate::reach::{MARGIN, Reach};
 use crate::sound::{self, Found, Site, Stand};
 use crate::water::{self, Pool};
 
-pub const SEEDS: [&str; 16] = ["Enemy_", "Obj_TBox", "Npc_", "Obj_Pot", "Obj_Door", "Door_", "DestinationAnchor", "Obj_SignBoard", "Obj_GossipStone", "Obj_LiftRock", "Obj_Switch", "Obj_Crate", "Obj_WoodBox", "Obj_Torch", "Item_", "Obj_Grass"];
+const EXIT: &str = "FieldAndDungeonEntranceEventRequestActor";
+const PAST_EXIT: &str = "FieldDungeonEntranceGo";
+const EXIT_SPAN: Span = [[-1.0; 3], [1.0; 3]];
+const SEEDS: [&str; 14] = ["Enemy_", "Obj_TBox", "StartPos", "Obj_Pot", "Door_", "Obj_WarpPoint", "Obj_SignBoard", "Obj_GossipStone", "Obj_LiftRock", "Obj_Crate", "Obj_WoodBox", "Obj_Torch", "Item_", "Obj_Grass"];
+const SEED_PARTS: [&str; 2] = ["Door", "Switch"];
 pub const HANGS: f64 = 0.6;
 pub const SWIM: f64 = 1.0;
 pub const FILLS: usize = 64;
@@ -60,19 +71,41 @@ pub struct Verdict {
     pub notes: Vec<String>,
 }
 
-pub fn seeds_of(land: &Land) -> Vec<V3> {
-    let mut all: Vec<(&u64, V3)> = land.open.places.iter().filter(|(_, p)| SEEDS.iter().any(|s| p.actor.starts_with(s)) && !(p.at[0].abs() < 0.01 && p.at[2].abs() < 0.01)).map(|(h, p)| (h, p.at)).collect();
-    all.sort_by_key(|x| *x.0);
-    all.into_iter().map(|x| x.1).collect()
+fn link_stands(a: &Node) -> bool {
+    let named = |k: &str| a.get(k).and_then(Node::as_str).unwrap_or("");
+    let (actor, name): (&str, &str) = (named("Gyaml"), named("Name"));
+    if actor == ARRIVAL_ANCHOR {
+        return !name.starts_with(PAST_EXIT) && ARRIVAL_NAMES.iter().any(|n| name.starts_with(n));
+    }
+    SEEDS.iter().any(|s| actor.starts_with(s)) || actor.starts_with("Obj_") && SEED_PARTS.iter().any(|s| actor.contains(s))
+}
+
+fn seeds_of(docs: &[Node]) -> Vec<V3> {
+    docs.iter().flat_map(|d| d.get("Actors").and_then(Node::as_arr).unwrap_or(&[])).filter(|a| link_stands(a)).filter_map(|a| vec3(a.get("Translate"))).filter(|p| p[0].abs() >= 0.01 || p[2].abs() >= 0.01).collect()
+}
+
+fn exits_of(docs: &[Node], places: &Places) -> Vec<Wall> {
+    let mut out: Vec<Wall> = Vec::new();
+    for g in docs.iter().flat_map(|d| d.get("AiGroups").and_then(Node::as_arr).unwrap_or(&[])) {
+        let refs: Vec<(u64, &Place)> = g.get("References").and_then(Node::as_arr).unwrap_or(&[]).iter().filter_map(|r| hash(r.get("Reference"))).filter_map(|h| Some((h, places.get(&h)?))).collect();
+        if !refs.iter().any(|r| r.1.actor == EXIT) {
+            continue;
+        }
+        if let Some((h, p)) = refs.iter().find(|r| r.1.actor == "Area") {
+            out.push(Wall::of(*h, p, &EXIT_SPAN));
+        }
+    }
+    out
 }
 
 pub fn ground_of(lib: &mut Library, names: &Names, variant: &str) -> Res<Ground> {
     let mut land: Land = crate::audit::land_for(lib, names, variant)?;
     land.all(lib);
     let pool: Option<Pool> = water::pool(lib, variant).ok();
-    let seeds: Vec<V3> = seeds_of(&land);
+    let docs: Vec<Node> = KINDS.iter().map(|k| lib.fs.view(&land.open.def.banc_rel(k))).collect::<Res<Vec<Node>>>()?;
+    let exits: Vec<Wall> = exits_of(&docs, &land.open.places);
     let cell: f64 = Reach::cell_for(&land.solid);
-    let reach: Reach = Reach::boxed(&land.solid, pool.as_ref(), &seeds, cell, MARGIN);
+    let reach: Reach = Reach::boxed(&land.solid, pool.as_ref(), &seeds_of(&docs), &exits, cell, MARGIN);
     Ok(Ground { land, pool, reach })
 }
 
@@ -480,7 +513,7 @@ pub fn cli(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     }
     let only: Option<String> = o.map.clone();
     let zones: Vec<Zone> = match crate::editor::data_dir(None) {
-        Some(data) => no_spawn::load(data.parent().unwrap_or(&data)).map_err(|e| No::from(e.msg))?,
+        Some(data) => no_spawn::load_dir(&data).map_err(|e| No::from(e.msg))?,
         None => return Err(No::from("audit-placements needs the data folder for its no-spawn zones: run it from the repo or set OOTRR_DATA_DIR".to_string())),
     };
     let full: Json = run(&mut s.lib, &s.names, d, &rows, only.as_deref(), &o.words, &zones)?;

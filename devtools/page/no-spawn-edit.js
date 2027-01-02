@@ -311,7 +311,8 @@ function nszApplyDrag(x, y) {
   } else if (d.mode === "yaw") {
     const a = gizmoRingAngle(frame(), c, x, y);
     if (a === null || typeof d.a0 !== "number") return;
-    z.yaw = hzRound(d.from.yaw + a - d.a0, 1000);
+    const turn = d.from.yaw + a - d.a0;
+    z.yaw = hzRound(Math.atan2(Math.sin(turn), Math.cos(turn)), 1000);
   } else if (d.mode === "xz") {
     const p = hzPlane(x, y, c[1]);
     if (!p) return;

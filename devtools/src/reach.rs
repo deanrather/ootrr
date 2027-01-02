@@ -1,5 +1,6 @@
 use std::collections::{HashMap as Map, VecDeque as Queue};
 
+use crate::air::Wall;
 use crate::body::{HIDDEN, MOVES, VOID};
 use crate::mat::{V3, len, sub};
 use crate::solid::{Hit, Solid, stops, unit};
@@ -137,10 +138,11 @@ impl Reach {
 
     #[cfg(test)]
     pub fn of(s: &Solid, pool: Option<&Pool>, seeds: &[V3], cell: f64) -> Reach {
-        Reach::boxed(s, pool, seeds, cell, f64::MAX)
+        Reach::boxed(s, pool, seeds, &[], cell, f64::MAX)
     }
 
-    pub fn boxed(s: &Solid, pool: Option<&Pool>, seeds: &[V3], cell: f64, margin: f64) -> Reach {
+    pub fn boxed(s: &Solid, pool: Option<&Pool>, seeds: &[V3], exits: &[Wall], cell: f64, margin: f64) -> Reach {
+        let leaves = |x: f64, y: f32, z: f64| exits.iter().any(|e| e.holds([x, y as f64 + WAIST, z]));
         let lo: [f64; 2] = seeds.iter().fold([f64::MAX; 2], |a, p| [a[0].min(p[0]), a[1].min(p[2])]);
         let hi: [f64; 2] = seeds.iter().fold([f64::MIN; 2], |a, p| [a[0].max(p[0]), a[1].max(p[2])]);
         let mut r: Reach = Reach { cell, ..Reach::default() };
@@ -150,6 +152,7 @@ impl Reach {
             let c: Col = r.col(s, pool, k);
             let best: Option<usize> = (0..c.n as usize).filter(|i| (c.y[*i] as f64) <= p[1] + SEED_UP && p[1] - c.y[*i] as f64 <= SEED_DOWN).max_by(|a, b| c.y[*a].total_cmp(&c.y[*b]));
             if let Some(i) = best
+                && !leaves(p[0], c.y[i], p[2])
                 && r.mark(k, i)
             {
                 r.seeds += 1;
@@ -176,7 +179,7 @@ impl Reach {
                 let Some(j) = (0..c.n as usize).filter(|j| (c.y[*j] as f64) <= y + UP).max_by(|a, b| c.y[*a].total_cmp(&c.y[*b])) else {
                     continue;
                 };
-                if c.got & (1 << j) != 0 || !r.step(s, k, y, n, c.y[j] as f64) {
+                if c.got & (1 << j) != 0 || leaves(mx, c.y[j], mz) || !r.step(s, k, y, n, c.y[j] as f64) {
                     continue;
                 }
                 if r.mark(n, j) {
@@ -290,7 +293,7 @@ impl Reach {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::body::YES;
+    use crate::body::{Place, YES};
     use crate::rules::made::{floor, quad};
 
     fn wall(s: &mut Solid, x: f32) {
@@ -329,6 +332,17 @@ mod tests {
         assert!(top.holds(&s, [5.0, -4.0, 0.0]));
         let low: Reach = Reach::of(&s, None, &[[5.0, -4.0, 0.0]], CELL);
         assert!(low.holds(&s, [8.0, -4.0, 2.0]) && !low.holds(&s, [-5.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn bug_reach_stops_at_an_exit_and_takes_no_seed_inside_it() {
+        let mut s: Solid = Solid::default();
+        floor(&mut s, 20.0, 0.0, YES);
+        let area: Place = Place { actor: "Area".to_string(), at: [5.0, 0.0, 0.0], rotate: [0.0; 3], scale: [1.0, 3.0, 30.0] };
+        let exit: Wall = Wall::of(1, &area, &[[-1.0; 3], [1.0; 3]]);
+        let r: Reach = Reach::boxed(&s, None, &[[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]], &[exit], CELL, f64::MAX);
+        assert_eq!(r.seeds, 1);
+        assert!(r.holds(&s, [3.0, 0.0, 0.0]) && !r.holds(&s, [5.0, 0.0, 0.0]) && !r.holds(&s, [9.0, 0.0, 0.0]));
     }
 
     #[test]

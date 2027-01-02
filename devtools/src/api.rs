@@ -1057,12 +1057,13 @@ impl Api {
         };
         let names: Arc<Names> = self.names()?;
         let listed: Json = crate::placements::list(&f, None)?;
+        let zones: Vec<crate::no_spawn::Zone> = crate::no_spawn::load_dir(&self.require_enemy_repo_root()?.join("data"))?;
         let job: crate::reshuffle::Job = crate::reshuffle::Job { variant, target, seed: crate::reshuffle::seed(), stamp: crate::reshuffle::today() };
         let out: crate::reshuffle::Out = self.with(|s| {
             s.lib.def(&job.variant)?;
             let game: &P = s.game.as_deref().ok_or_else(|| ootrr_core::error::Error::Msg("a reshuffle reads the game from one folder or package, and this program was opened with an update as well".into()))?;
             let mut rf: ootrr_core::romfs::Romfs = ootrr_core::romfs::Romfs::open(game)?;
-            crate::reshuffle::plan(&mut s.lib, &names, &mut rf, &mk.join("data"), &listed, &job)
+            crate::reshuffle::plan(&mut s.lib, &names, &mut rf, &mk.join("data"), &zones, &listed, &job)
         })?;
         Ok(out.summary.with("batch", out.batch))
     }
@@ -1114,7 +1115,7 @@ impl Api {
     }
 
     fn no_spawn_file(&self) -> Hr<PB> {
-        Ok(crate::no_spawn::path(&self.require_enemy_repo_root()?))
+        Ok(crate::no_spawn::path(&self.require_enemy_repo_root()?.join("data")))
     }
 
     fn hazards_file(&self) -> Hr<PB> {
@@ -5227,6 +5228,37 @@ mod tests {
         assert_eq!(count(read(Some("DeathMountainTrail_Adult"))), Some(1));
         assert_eq!(count(read(Some("HyruleField"))), Some(0));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn bug_reshuffle_honors_no_spawn_zones_in_data_dir() {
+        let Some(root): Option<std::ffi::OsString> = std::env::var_os(crate::opts::ENV).filter(|r| !r.is_empty()) else {
+            return;
+        };
+        let mk: PB = tools_dir("reshuffle-zones");
+        let data_d: PB = mk.join("repo").join("data");
+        std::fs::create_dir_all(&data_d).unwrap();
+        std::fs::write(data_d.join("enemy_placements.json"), "[]").unwrap();
+        let boxes: [([f64; 3], [f64; 3], f64); 4] = [([-2.42, 180.75, -54.48], [18.0, 40.0, 52.5], -0.079), ([-8.57, 145.38, 18.53], [12.5, 15.5, 35.5], 0.0), ([-45.1, 127.42, 64.39], [39.5, 50.0, 44.5], 0.0), ([-52.19, 119.53, -2.39], [21.5, 31.5, 32.5], 0.0)];
+        let rows: Vec<String> = boxes.iter().enumerate().map(|(i, (c, h, y))| format!(r#"{{"id":"z{i}","map":"DeathMountainTrail","age":"adult","center":{c:?},"half_extents":{h:?},"yaw":{y},"reason":""}}"#)).collect();
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone())).with_data_dir(Some(data_d.clone()));
+        a.open(&PB::from(root), None, &[]).unwrap();
+        let own: [(&str, &str); 2] = [("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")];
+        let click = || -> Vec<[f64; 3]> {
+            let got: Answer = a.answer(&rq("POST", "/api/enemies/reshuffle", &own, r#"{"map":"DeathMountainTrail_Adult"}"#));
+            let j: Json = ootrr_core::json::parse(&String::from_utf8(got.body).unwrap()).unwrap();
+            println!("{:?}", j.get("line"));
+            let ops: &[Json] = j.get("batch").and_then(|b| b.get("ops")).and_then(Json::as_arr).unwrap();
+            ops.iter().filter_map(|o| o.get("record")?.get("pos")?.as_arr()).map(|p| [0, 1, 2].map(|i| p[i].as_f64().unwrap())).collect()
+        };
+        let free: Vec<[f64; 3]> = click();
+        std::fs::write(data_d.join("no_spawn_zones.json"), format!(r#"{{"version":1,"zones":[{}]}}"#, rows.join(","))).unwrap();
+        let zones: Vec<crate::no_spawn::Zone> = crate::no_spawn::load_dir(&data_d).unwrap();
+        let inside = |v: &[[f64; 3]]| v.iter().filter(|p| zones.iter().any(|z| z.contains(**p))).count();
+        let kept: Vec<[f64; 3]> = click();
+        assert!(zones.len() == 4 && inside(&free) > 0 && !kept.is_empty());
+        assert_eq!(inside(&kept), 0, "of {}", kept.len());
+        std::fs::remove_dir_all(&mk).unwrap();
     }
 
     #[test]

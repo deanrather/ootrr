@@ -12,18 +12,18 @@ use crate::place::{age_of, base_of};
 use crate::records::hash;
 use crate::warp;
 
-pub const FILE: &str = "data/no_spawn_zones.json";
+const FILE: &str = "no_spawn_zones.json";
 const AGES: [&str; 3] = ["child", "adult", "both"];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Zone {
     pub id: String,
-    pub map: String,
-    pub age: String,
-    pub center: [f64; 3],
-    pub half_extents: [f64; 3],
-    pub yaw: f64,
-    pub reason: String,
+    map: String,
+    age: String,
+    center: [f64; 3],
+    half_extents: [f64; 3],
+    yaw: f64,
+    reason: String,
 }
 
 fn word(j: &Json, k: &str) -> Result<String, String> {
@@ -109,8 +109,8 @@ fn read_doc(p: &P) -> Hr<(String, Vec<Zone>)> {
     Ok((text, zones))
 }
 
-pub fn load(root: &P) -> Hr<Vec<Zone>> {
-    Ok(read_doc(&root.join(FILE))?.1)
+pub fn load_dir(data: &P) -> Hr<Vec<Zone>> {
+    Ok(read_doc(&path(data))?.1)
 }
 
 fn answer(text: &str, zones: &[Zone]) -> Json {
@@ -152,7 +152,9 @@ pub fn edit(p: &P, j: &Json) -> Hr<Json> {
             let mut rec: Json = zone()?.clone();
             if rec.get("id").is_none() {
                 let taken: Vec<Json> = zones.iter().map(Zone::json).collect();
-                rec.put("id", next_id(&taken, &rec.clone().with("kind", "no_spawn".into())).as_str().into());
+                let map: &str = rec.get("map").and_then(Json::as_str).map_or("map", base_of);
+                let id: String = next_id(&taken, &Json::obj().with("map", map.into()).with("kind", "no_spawn".into()));
+                rec.put("id", id.as_str().into());
             }
             let z: Zone = made(&rec)?;
             if zones.iter().any(|x| x.id == z.id) {
@@ -193,8 +195,8 @@ pub fn edit(p: &P, j: &Json) -> Hr<Json> {
     Ok(if op == "delete" { done } else { done.with("id", id.as_str().into()) })
 }
 
-pub fn path(root: &P) -> PB {
-    root.join(FILE)
+pub fn path(data: &P) -> PB {
+    data.join(FILE)
 }
 
 #[cfg(test)]
@@ -225,17 +227,18 @@ pub mod tests {
     fn feat_no_spawn_edit_add_update_delete_and_stale_rev() {
         let dir: PB = std::env::temp_dir().join(format!("ootrr-no-spawn-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(dir.join("data")).unwrap();
+        fs::create_dir_all(&dir).unwrap();
         let f: PB = path(&dir);
         let ask = |s: String| edit(&f, &jn::parse(&s).unwrap());
         let rev = |j: &Json| j.get("rev").and_then(Json::as_str).unwrap().to_string();
-        assert!(load(&dir).unwrap().is_empty(), "a missing file holds no zones");
+        assert!(load_dir(&dir).unwrap().is_empty(), "a missing file holds no zones");
         let r0: String = rev(&list(&f, None).unwrap());
         let add: &str = r#""zone":{"map":"DeathMountainTrail_Adult","center":[1,2,3],"half_extents":[12,15,12],"reason":"boulders"}"#;
         let one: Json = ask(format!(r#"{{"op":"add","rev":"{r0}",{add}}}"#)).unwrap();
         assert_eq!(one.get("ok"), Some(&Json::Bool(true)));
         let id: String = one.get("id").and_then(Json::as_str).unwrap().to_string();
-        let z: Zone = load(&dir).unwrap().remove(0);
+        assert_eq!(id, "deathmountaintrail_no_spawn_01");
+        let z: Zone = load_dir(&dir).unwrap().remove(0);
         assert_eq!((z.map.as_str(), z.age.as_str(), z.yaw), ("DeathMountainTrail", "adult", 0.0));
         assert_eq!(ask(format!(r#"{{"op":"delete","rev":"{r0}","id":"{id}"}}"#)).unwrap_err().status, 409);
         let two: Json = ask(format!(r#"{{"op":"add","rev":"{}",{add}}}"#, rev(&one))).unwrap();
@@ -244,7 +247,7 @@ pub mod tests {
             assert_eq!(ask(format!(r#"{{"op":"update","rev":"{}","id":"{id}","zone":{bad}}}"#, rev(&two))).unwrap_err().status, 400, "{bad}");
         }
         let moved: Json = ask(format!(r#"{{"op":"update","rev":"{}","id":"{id}","zone":{{"center":[4.5,5,6],"yaw":0.5}}}}"#, rev(&two))).unwrap();
-        let z: Zone = load(&dir).unwrap().remove(0);
+        let z: Zone = load_dir(&dir).unwrap().remove(0);
         assert_eq!((z.center, z.yaw, z.half_extents, z.reason.as_str()), ([4.5, 5.0, 6.0], 0.5, [12.0, 15.0, 12.0], "boulders"));
         assert_eq!(ask(format!(r#"{{"op":"delete","rev":"{}","id":"nope"}}"#, rev(&moved))).unwrap_err().status, 404);
         let gone: Json = ask(format!(r#"{{"op":"delete","rev":"{}","id":"{id}"}}"#, rev(&moved))).unwrap();

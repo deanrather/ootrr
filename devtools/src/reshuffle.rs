@@ -19,6 +19,7 @@ use crate::horde::{self, Ask as HAsk, Foe, Plan, SHARES, Spot, Tally};
 use crate::library::Library;
 use crate::maps::{Def, vec3};
 use crate::names::Names;
+use crate::no_spawn::{self, Zone};
 use crate::placement_audit as pa;
 use crate::settle;
 use crate::opts::Opts;
@@ -225,7 +226,7 @@ fn floor_pt(s: &Spot) -> [f64; 3] {
     [s.at[0] as f64, s.floor as f64, s.at[2] as f64]
 }
 
-pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: &Json, job: &Job) -> Res<Out> {
+pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, zones: &[Zone], listed: &Json, job: &Job) -> Res<Out> {
     let rows: &[Json] = listed.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
     let version: &str = listed.get("version").and_then(Json::as_str).unwrap_or("");
     let revs: Option<&Json> = listed.get("revs");
@@ -263,7 +264,7 @@ pub fn plan(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: 
                 None
             }
         };
-        let ask: HAsk = HAsk { goal: goal.clone(), others, times: TIMES, most: job.target.map(|_| count), zones: crate::no_spawn::load(data.parent().unwrap_or(data)).map_err(|e| ootrr_core::error::Error::Msg(e.msg))? };
+        let ask: HAsk = HAsk { goal: goal.clone(), others, times: TIMES, most: job.target.map(|_| count), zones: zones.to_vec() };
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let land: Option<pa::Ground> = match pa::ground_of(lib, names, v) {
             Ok(g) => Some(g),
@@ -430,7 +431,7 @@ pub fn left(rows: &[Json], maps: &[String]) -> usize {
     rows.iter().filter(|r| text(r, "origin") == "generated" && !seen.contains(&(text(r, "map"), age(r)))).count()
 }
 
-pub fn every(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed: &Json, maps: &[String], seed: &str, stamp: &str) -> Res<Out> {
+pub fn every(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, zones: &[Zone], listed: &Json, maps: &[String], seed: &str, stamp: &str) -> Res<Out> {
     let rows: &[Json] = listed.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
     let version: &str = listed.get("version").and_then(Json::as_str).unwrap_or("");
     let mut ops: Vec<Json> = Vec::new();
@@ -440,7 +441,7 @@ pub fn every(lib: &mut Library, names: &Names, rf: &mut Romfs, data: &P, listed:
     let mut unchecked: Vec<String> = Vec::new();
     for v in maps {
         let job: Job = Job { variant: v.clone(), target: None, seed: format!("{seed}/{v}"), stamp: stamp.to_string() };
-        let out: Out = plan(lib, names, rf, data, listed, &job)?;
+        let out: Out = plan(lib, names, rf, data, zones, listed, &job)?;
         ops.extend(out.batch.get("ops").and_then(Json::as_arr).unwrap_or(&[]).iter().cloned());
         let sm: &Json = &out.summary;
         for (i, k) in SUMS.iter().enumerate() {
@@ -493,14 +494,15 @@ pub fn cli(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     }
     let data: &P = f.parent().ok_or_else(|| No::from(format!("{} has no folder", f.display())))?;
     let listed: Json = crate::placements::list(f, None).map_err(|e| No::from(e.msg))?;
+    let zones: Vec<Zone> = no_spawn::load_dir(data).map_err(|e| No::from(e.msg))?;
     let mut rf: Romfs = Romfs::open(&o.home().map_err(No::from)?)?;
     let sd: String = o.seed.clone().unwrap_or_else(seed);
     let out: Out = if o.all {
         let maps: Vec<String> = variants(&s.lib.defs);
-        every(&mut s.lib, &s.names, &mut rf, data, &listed, &maps, &sd, &today())?
+        every(&mut s.lib, &s.names, &mut rf, data, &zones, &listed, &maps, &sd, &today())?
     } else {
         let job: Job = Job { variant: s.map(&o.words[0])?, target: o.target, seed: sd, stamp: today() };
-        plan(&mut s.lib, &s.names, &mut rf, data, &listed, &job)?
+        plan(&mut s.lib, &s.names, &mut rf, data, &zones, &listed, &job)?
     };
     let checked: Json = crate::origin::batch(f, &out.batch).map_err(|e| No::from(e.msg))?;
     let done: Json = crate::placements::edit(f, &checked).map_err(|e| No::from(e.msg))?;
@@ -727,7 +729,7 @@ mod tests {
         let d: PB = dir(tag, &file(rs));
         let listed: Json = placements::list(&placements::path(&d), None).unwrap();
         let job: Job = Job { variant: variant.to_string(), target, seed: format!("test/{variant}"), stamp: "generated-2026-12-10".to_string() };
-        let out: Out = plan(&mut g.lib, &g.names, &mut g.rf, &d.join("data"), &listed, &job).unwrap();
+        let out: Out = plan(&mut g.lib, &g.names, &mut g.rf, &d.join("data"), &[], &listed, &job).unwrap();
         fs::remove_dir_all(&d).unwrap();
         out
     }
@@ -855,7 +857,7 @@ mod tests {
         rs.push(r("odd", "generated", "NoSuchMap", "adult", "Enemy_Keese"));
         let d: PB = dir("every", &file(&rs));
         let listed: Json = placements::list(&placements::path(&d), None).unwrap();
-        let out: Out = every(&mut g.lib, &g.names, &mut g.rf, &d.join("data"), &listed, &maps, "test-every", "generated-2026-12-10").unwrap();
+        let out: Out = every(&mut g.lib, &g.names, &mut g.rf, &d.join("data"), &[], &listed, &maps, "test-every", "generated-2026-12-10").unwrap();
         fs::remove_dir_all(&d).unwrap();
         let run: BS<(&str, &str)> = maps.iter().map(|v| (base_of(v), age_of(v))).collect();
         let skipped: BS<&str> = out.summary.get("maps").and_then(Json::as_arr).unwrap().iter().filter(|m| text(m, "line").contains("the generator skips this map")).map(|m| text(m, "map")).collect();
@@ -878,6 +880,48 @@ mod tests {
         let others: Vec<&Json> = rs.iter().filter(|x| OTHERS.contains(&text(x, "origin"))).collect();
         let near: usize = adds.iter().filter(|a| others.iter().any(|o| text(o, "map") == text(a, "map") && covers(age(o), age(a)) && far(xyz(a), xyz(o)) < min_gap)).count();
         assert_eq!(near, 0, "new rows within {min_gap} u of a hand or special row");
+    }
+
+    fn added_at(g: &mut Game, variant: &str) -> Vec<[f32; 3]> {
+        let out: Out = planned(g, &[], variant, variant);
+        println!("{}", text(&out.summary, "line"));
+        let at: Vec<[f32; 3]> = ops(&out.batch, "add").iter().map(|o| xyz(o.get("record").unwrap())).collect();
+        assert!(!at.is_empty(), "{variant}");
+        at
+    }
+
+    #[test]
+    fn bug_dmt_adult_keeps_biggoron_fairy_fountain_and_unreachable_cliffs_clear() {
+        let Some(mut g) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let map: &str = "DeathMountainTrail_Adult";
+        let places: crate::body::Places = g.lib.map(map).unwrap().places;
+        let spots = |actor: &str| -> Vec<[f32; 3]> { places.values().filter(|p| p.actor.starts_with(actor)).map(|p| p.at.map(|v| v as f32)).collect() };
+        let clear: [(Vec<[f32; 3]>, f32); 3] = [(spots("Npc_Goron_Biggoron_Adult"), 25.0), (spots("Land_GreatFairyFountain_Base_A_01"), 20.0), (spots("Land_GreatFairyFountain_Base_A_0"), 8.0)];
+        assert!(clear.iter().all(|c| !c.0.is_empty()));
+        for p in added_at(&mut g, map) {
+            for (from, r) in &clear {
+                assert!(from.iter().all(|f| far(*f, p) >= *r), "{p:?} is within {r} of {from:?}");
+            }
+            assert!(p[0] > -70.0, "{p:?} is on the cliffs to the west");
+            assert!(p[2] < 92.0, "{p:?} is past the way to Kakariko");
+        }
+    }
+
+    #[test]
+    fn bug_no_enemy_stands_past_the_graveyard_exit_or_on_the_lost_woods_canopy() {
+        let Some(mut g) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        for p in added_at(&mut g, "Graveyard_Child") {
+            assert!(p[0] > -52.0, "{p:?} is past the way to Kakariko");
+        }
+        for p in added_at(&mut g, "LostWood_Adult") {
+            assert!(p[1] < 105.0, "{p:?} is on the canopy");
+        }
     }
 
     #[test]

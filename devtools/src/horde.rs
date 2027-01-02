@@ -106,6 +106,10 @@ pub const AVOID: &[(&str, f32)] = &[
     ("Enemy_Skulltula_Gold", 3.0),
     ("LonLon", 45.0),
     ("TempleOfTime", 30.0),
+    ("Biggoron", 25.0),
+    ("FairyFountain", 12.0),
+    ("GreatFairyFountain", 8.0),
+    ("GreatFairyFountain_Base_A_01", 20.0),
 ];
 
 pub const FULL: &str = "its 10x target is met";
@@ -479,6 +483,10 @@ pub fn room_near(rooms: &[([f32; 3], i32)], p: [f32; 3]) -> Option<i32> {
 
 fn bucket(p: [f32; 3], size: f32) -> (i32, i32) {
     ((p[0] / size).floor() as i32, (p[2] / size).floor() as i32)
+}
+
+fn avoid_rule(actor: &str) -> Option<&'static (&'static str, f32)> {
+    AVOID.iter().filter(|(s, _)| actor.contains(s)).max_by_key(|(s, _)| s.len())
 }
 
 #[derive(Default)]
@@ -884,8 +892,7 @@ impl Run<'_> {
             return Err((self.refuse(h, c, n, stand, NO_SPAWN), false));
         }
         let body: Body = column(stand, fx.at, fx.floor, i.r, i.h, i.tall);
-        let moved: bool = flat(fx.at, cell.at) > SPACING;
-        if (moved && self.w.avoid.hits(fx.at)) || !self.w.safe(i.calm, fx.at) {
+        if self.w.avoid.hits(fx.at) || !self.w.safe(i.calm, fx.at) {
             return Err((self.refuse(h, c, n, stand,UNSAFE), false));
         }
         if self.w.clash(&body) {
@@ -1012,7 +1019,7 @@ fn plan_map(sc: &Scene, g: &Ground, land: &pa::Ground, d: &'static ed::Data, bas
             arrivals.push(p);
         }
         let lair: bool = room(a).is_some() && BOSSY.iter().any(|b| n.starts_with(b));
-        if let Some((s, r)) = AVOID.iter().find(|(s, _)| n.contains(s)).filter(|_| !lair) {
+        if let Some((s, r)) = avoid_rule(n).filter(|_| !lair) {
             avoid.add(p, *r, s);
         }
         if let Some(r) = room(a) {
@@ -1351,6 +1358,21 @@ mod tests {
         let a: Body = column(Stand::Floor, [0.0, 0.0, 0.0], 0.0, 0.1, 2.0, 2.0);
         let b: Body = column(Stand::Floor, [0.4, 0.0, 0.0], 0.0, 0.1, 2.0, 2.0);
         assert!(clashes(&a, &b), "two thin kinds still keep {SPACING} apart");
+    }
+
+    #[test]
+    fn bug_the_most_specific_keep_clear_rule_of_an_actor_counts() {
+        for (actor, want) in [
+            ("Npc_Goron_Biggoron_Adult", Some(25.0)),
+            ("Npc_Dampe", Some(8.0)),
+            ("Land_GreatFairyFountain_Base_A_01", Some(20.0)),
+            ("Land_GreatFairyFountain_Base_A_03", Some(8.0)),
+            ("Land_WaterPlaneCircle_FairyFountain_A_01", Some(12.0)),
+            ("Land_LonLon_Interior_A_27", Some(6.0)),
+            ("Obj_Pot_A_01", None),
+        ] {
+            assert_eq!(avoid_rule(actor).map(|r| r.1), want, "{actor}");
+        }
     }
 
     #[test]
