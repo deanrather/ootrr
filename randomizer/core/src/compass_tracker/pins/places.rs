@@ -17,8 +17,8 @@ use crate::world::World;
 pub type At = [f32; 3];
 
 const EXT: &str = ".bcett.byml.zs";
-const FIELD: &str = "HyruleField";
-const IN_FIELD: [&str; 2] = ["LakeHylia", "LonLonRanch"];
+pub const FIELD: &str = "HyruleField";
+pub const IN_FIELD:[&str; 2] = ["LakeHylia", "LonLonRanch"];
 const AGES: [&str; 2] = ["_Child", "_Adult"];
 const PERSON: &str = "Npc_";
 const BOSS_SPOT: &str = " Boss Room ";

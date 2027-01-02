@@ -24,12 +24,12 @@ fn on(v: bool) -> Vec<u8> {
     u32::from(v).to_le_bytes().to_vec()
 }
 
-fn idle(n: &mut Net) -> Res<usize> {
+pub(in crate::compass_tracker) fn idle(n: &mut Net) -> Res<usize> {
     let seed: String = n.seed();
     n.add(&Spec::node(IDLE, &seed))
 }
 
-fn stay(n: &mut Net) -> Res<usize> {
+pub(in crate::compass_tracker) fn stay(n: &mut Net) -> Res<usize> {
     let seed: String = n.seed();
     let pause: usize = n.add(&Spec::node(WAIT, &seed).prop(S32, "Frame", s32(HOLD)))?;
     let seed: String = n.seed();

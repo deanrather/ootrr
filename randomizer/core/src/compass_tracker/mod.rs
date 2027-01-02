@@ -20,6 +20,7 @@ pub mod events;
 pub mod layout;
 pub mod logic;
 pub mod menu;
+pub mod minimap;
 pub mod pins;
 pub mod plan;
 pub mod stamp;
@@ -54,7 +55,11 @@ pub fn patch_heap_def(raw: &[u8], map_bytes: usize) -> Res<Vec<u8>> {
 }
 
 pub fn sources() -> Vec<String> {
-    [HEAP_DEF, NODE_DEFS, MAP_AINB, MAIN, hud::BLARC_PATH, hud::BNTX_PATH, crate::chest_slot::LIST, pins::MAP_PARAM].map(str::to_string).to_vec()
+    [HEAP_DEF, NODE_DEFS, hud::BLARC_PATH, hud::BNTX_PATH, crate::chest_slot::LIST, pins::MAP_PARAM].into_iter().chain(graphs()).map(str::to_string).collect()
+}
+
+fn graphs() -> impl Iterator<Item = &'static str> {
+    [MAP_AINB, MAIN].into_iter().chain(minimap::HUDS)
 }
 
 pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, d: &Data, seed: &Sf, p: &Sp, areas: &BM<&'static str, Vec<TrackedCheck>>) -> Res<()> {
@@ -66,17 +71,18 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, d: &Data, seed: &Sf,
     hud::stage_bntx(rf, work, outs)?;
     marks.stage(rf, work, outs)?;
     edit_zs(rf, work, outs, hud::BLARC_PATH, layout::patch_blarc)?;
-    edit_staged(rf, outs, work, MAP_AINB, false, |raw: &[u8]| menu::patch(raw, &logic, &hides))?;
+    edit_staged(rf, outs, work, MAP_AINB, false, |raw: &[u8]| minimap::menu_show(&menu::patch(raw, &logic, &hides)?))?;
     let live: BM<&str, Vec<&pins::Pin>> = marks.live();
-    if !live.is_empty() {
-        edit_staged(rf, outs, work, MAIN, false, |raw: &[u8]| pins::live::patch(raw, &live))?;
+    edit_staged(rf, outs, work, MAIN, false, |raw: &[u8]| minimap::play(&pins::live::patch(raw, &live)?))?;
+    for path in minimap::HUDS {
+        edit_staged(rf, outs, work, path, false, minimap::hud)?;
     }
-    let graphs: usize = outs.iter().filter(|o| [MAP_AINB, MAIN].contains(&o.path.as_str())).map(|o| o.new).sum();
-    edit_zs(rf, work, outs, HEAP_DEF, |raw: &[u8]| patch_heap_def(raw, graphs))
+    let bytes: usize = outs.iter().filter(|o| graphs().any(|g| g == o.path)).map(|o| o.new).sum();
+    edit_zs(rf, work, outs, HEAP_DEF, |raw: &[u8]| patch_heap_def(raw, bytes))
 }
 
 pub fn budget(t: &mut Rst) -> Res<()> {
-    for path in [MAP_AINB, MAIN] {
+    for path in graphs() {
         let now: u32 = t.get(path).ok_or_else(|| E::Msg(format!("compass tracker: {path} has no size entry")))?;
         let room: u32 = now.checked_add(MAP_ROOM).ok_or_else(|| E::Msg(format!("compass tracker: {path} is too large")))?;
         t.set_size(path, room)?;

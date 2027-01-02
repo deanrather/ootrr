@@ -41,7 +41,7 @@ pub(super) enum Sig {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Op {
+pub(super) enum Op {
     And,
     Or,
 }
@@ -112,7 +112,7 @@ impl Net {
         Ok(Some(i))
     }
 
-    fn flag(&mut self, name: &str) -> Res<Sig> {
+    pub(super) fn flag(&mut self, name: &str) -> Res<Sig> {
         if let Some(i) = self.known(BOOL_NODE, name)? {
             return Ok(Sig::At(i));
         }
@@ -156,7 +156,7 @@ impl Net {
         self.not(Sig::At(less))
     }
 
-    fn not(&mut self, x: Sig) -> Res<Sig> {
+    pub(super) fn not(&mut self, x: Sig) -> Res<Sig> {
         let from: usize = match x {
             Sig::Is(v) => return Ok(Sig::Is(!v)),
             Sig::At(i) => i,
@@ -172,7 +172,7 @@ impl Net {
         Ok(Sig::At(i))
     }
 
-    fn join(&mut self, op: Op, x: Sig, y: Sig) -> Res<Sig> {
+    pub(super) fn join(&mut self, op: Op, x: Sig, y: Sig) -> Res<Sig> {
         let neutral: bool = op == Op::And;
         let (p, q): (usize, usize) = match (x, y) {
             (Sig::Is(v), o) | (o, Sig::Is(v)) => return Ok(if v == neutral { o } else { Sig::Is(!neutral) }),
@@ -198,7 +198,7 @@ impl Net {
         self.levels.get(&i).copied().unwrap_or(0)
     }
 
-    fn fold(&mut self, op: Op, v: Vec<Sig>) -> Res<Sig> {
+    pub(super) fn fold(&mut self, op: Op, v: Vec<Sig>) -> Res<Sig> {
         let mut known: Sig = Sig::Is(op == Op::And);
         let mut left: BS<(usize, usize)> = BS::new();
         for s in v {
@@ -411,6 +411,8 @@ pub(super) mod tests {
     use crate::byml::{Byml, Node};
     use crate::compass_tracker::logic::tests::{l1, real, spread, widest, Real, Save, CHILD};
     use crate::compass_tracker::logic::Dag;
+    use crate::compass_tracker::minimap::{menu_show, HUDS, PRO_NODE};
+    use crate::flair::gameover::MASTER_NODE;
     use crate::map_tracker::menu::{BOOL_SELECTOR, MAP_AINB, OPEN_NODE};
     use crate::map_tracker::Badge;
     use crate::rng::Rng;
@@ -424,6 +426,7 @@ pub(super) mod tests {
         pub(crate) save: Save,
         seen: BS<String>,
         pub(crate) scene: String,
+        pub(crate) modes: BS<&'static str>,
     }
 
     pub(crate) fn romfs() -> Option<Romfs> {
@@ -503,6 +506,7 @@ pub(super) mod tests {
             NOT_NODE => !value(a, src(a, i, "Bool"), st, memo),
             BOTH_NODE => value(a, src(a, i, "ValueA"), st, memo) & value(a, src(a, i, "ValueB"), st, memo),
             EITHER_NODE => value(a, src(a, i, "ValueA"), st, memo) | value(a, src(a, i, "ValueB"), st, memo),
+            PRO_NODE | MASTER_NODE => st.modes.contains(a.el_name(i)),
             n => panic!("{n} does not answer yes or no"),
         };
         memo.insert(i, v);
@@ -841,7 +845,7 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn feat_real_romfs_the_stage_edits_seven_listed_files_and_leaves_room_for_both_graphs() {
+    fn feat_real_romfs_the_stage_edits_eleven_listed_files_and_leaves_room_for_every_graph() {
         let Some(mut rf) = romfs() else { return };
         let work: PB = PB::from("no work folder");
         let mut outs: Vec<Out> = Vec::new();
@@ -849,24 +853,26 @@ pub(super) mod tests {
         let pins: crate::compass_tracker::pins::Plan = crate::compass_tracker::pins::Plan::new(&mut rf, &r.d, &r.seed, &r.pr.p, &r.areas).unwrap();
         crate::compass_tracker::stage(&mut rf, &work, &mut outs, &r.d, &r.seed, &r.pr.p, &r.areas).unwrap();
         let paths: BS<&str> = outs.iter().map(|o| o.path.as_str()).collect();
-        assert_eq!(paths, BS::from([crate::flair::hud::BNTX_PATH, crate::flair::hud::BLARC_PATH, crate::compass_tracker::HEAP_DEF, MAP_AINB, MAIN, crate::compass_tracker::pins::MAP_PARAM, crate::chest_slot::LIST]));
+        let others: [&str; 7] = [crate::flair::hud::BNTX_PATH, crate::flair::hud::BLARC_PATH, crate::compass_tracker::HEAP_DEF, MAP_AINB, MAIN, crate::compass_tracker::pins::MAP_PARAM, crate::chest_slot::LIST];
+        assert_eq!(paths, others.into_iter().chain(HUDS).collect::<BS<&str>>());
         let listed: Vec<String> = crate::required::list(&crate::slice::data::Data::load().unwrap());
         let read: Vec<String> = paths.iter().map(|p| p.to_string()).chain(crate::compass_gold::sources()).collect();
         assert!(read.iter().all(|p| listed.contains(p)), "{read:?}");
         let mut t: Rst = rsizetable::load(&mut rf).unwrap();
-        let [o, play]: [&Out; 2] = [MAP_AINB, MAIN].map(|p| outs.iter().find(|o| o.path == p).unwrap());
-        let was: [u32; 2] = [o, play].map(|x| t.get(&x.path).unwrap());
-        for x in [o, play] {
+        let graphs: Vec<&Out> = [MAP_AINB, MAIN].into_iter().chain(HUDS).map(|p| outs.iter().find(|o| o.path == p).unwrap()).collect();
+        let o: &Out = graphs[0];
+        let was: Vec<u32> = graphs.iter().map(|x| t.get(&x.path).unwrap()).collect();
+        for x in &graphs {
             grow_out(&mut rf, &mut t, x).unwrap();
         }
         crate::compass_tracker::budget(&mut t).unwrap();
-        for (x, was) in [o, play].into_iter().zip(was) {
+        for (x, was) in graphs.iter().zip(was) {
             let grown: u64 = rsizetable::align(x.new as u64) - rsizetable::align(x.old as u64);
             let now: u32 = t.get(&x.path).unwrap();
             println!("COMPASS size entry of {} {was} -> {now} for {} bytes", x.path, x.new);
             assert!(u64::from(now) >= u64::from(was) + grown + 65536);
         }
-        assert!(o.z == patch(&rf.read(MAP_AINB).unwrap(), &r.out, &pins.hides().collect::<Vec<&Pin>>()).unwrap(), "the build reads other logic than the seed was made with");
+        assert!(o.z == menu_show(&patch(&rf.read(MAP_AINB).unwrap(), &r.out, &pins.hides().collect::<Vec<&Pin>>()).unwrap()).unwrap(), "the build reads other logic than the seed was made with");
         let heap: &Out = outs.iter().find(|o| o.path == crate::compass_tracker::HEAP_DEF).unwrap();
         let sizes = |raw: &[u8]| -> Vec<i64> {
             let y: Byml = Byml::parse(raw).unwrap();
@@ -874,7 +880,7 @@ pub(super) mod tests {
         };
         let (own, new): (Vec<i64>, Vec<i64>) = (sizes(&rf.read_zs(crate::compass_tracker::HEAP_DEF).unwrap()), sizes(&rf.zs.decompress(&heap.z).unwrap()));
         println!("COMPASS heaps {own:?} -> {new:?} KB");
-        assert!(own.iter().zip(&new).all(|(x, y)| (y - x) * 1024 >= 4 * (o.new + play.new) as i64 + (8 << 20)));
+        assert!(own.iter().zip(&new).all(|(x, y)| (y - x) * 1024 >= 4 * graphs.iter().map(|g| g.new).sum::<usize>() as i64 + (8 << 20)));
     }
 
     #[test]
