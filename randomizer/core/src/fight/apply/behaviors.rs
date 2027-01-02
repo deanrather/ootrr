@@ -5821,7 +5821,7 @@ mod tests {
         let Some(mut rf) = game() else { return };
         let raw: &str = include_str!("../../../../../data/behaviors/Enemy_BabyDodongo.json");
         let parsed: Recipe = crate::fight::recipe::parse(raw).unwrap();
-        assert!(parsed.changes.is_empty());
+        assert!(matches!(parsed.changes.as_slice(), [Change::Behavior { card, .. }] if card == "perception_tuning"));
         let on: Recipe = parsed.effective(&[]).unwrap();
         let es: Vec<Entry> = pack_of(&mut rf, "Enemy_BabyDodongo");
         let ap: Applied = apply_recipe(&es, &on, &mut rf).unwrap();
@@ -6073,7 +6073,6 @@ mod tests {
     fn bug_all_randomly_placed_enemies_use_bounded_occluded_perception() {
         const MAX_NOTICE: f32 = 12.0;
         const MAX_TOUCH: f32 = 4.0;
-        const INTUITION_ONLY: [&str; 4] = ["Enemy_C_DeadHandHand", "Enemy_C_Tailpasaran", "Enemy_C_Wallmaster", "Enemy_Spike"];
         const BOSS_ROOM_GROUP: (&str, &str) = ("Enemy_Gohma_Larva", "BossGohmaLarva");
         let Some(mut rf) = game() else { return };
         let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
@@ -6166,7 +6165,7 @@ mod tests {
         assert!(faults.is_empty(), "{}", faults.join("\n"));
         assert_eq!(checked, 2 * d.kinds.values().filter(|k| k.can_be_randomly_placed).count());
         let both = |names: &[&'static str]| -> BS<(&str, bool)> { names.iter().flat_map(|n| [(*n, false), (*n, true)]).collect() };
-        let mut feelers: BS<(&str, bool)> = both(&INTUITION_ONLY);
+        let mut feelers: BS<(&str, bool)> = both(&["Enemy_C_DeadHandHand", "Enemy_C_Tailpasaran", "Enemy_C_Wallmaster", "Enemy_Spike"]);
         feelers.insert(("Enemy_Dekubaba_Withered", true));
         assert_eq!(intuition_only, feelers);
         assert_eq!(system_only, both(&["Enemy_Skullwalltula"]));

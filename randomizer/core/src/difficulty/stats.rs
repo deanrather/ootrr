@@ -23,7 +23,6 @@ pub(crate) const KOTAKE_LIFE: i32 = 12;
 pub(crate) const KOTAKE_PARAM: &str = "Game/KotakeParam/Enemy_DungeonBoss_Kotake.game__enemy__KotakeParam.bgyml";
 pub(crate) const KOTAKE_MANAGER: &str = "Component/Blackboard/BlackboardParamTable/Enemy_KotakeKoumeBattleManager.engine__component__BlackboardParamTable.bgyml";
 pub const KNUCKLE_INT: &str = "AI/Enemy_IronKnuckle.interruptseq.root.ainb";
-pub const KNUCKLE_LIFE: &str = "Enemy_IronKnuckle";
 pub const KNUCKLE_ARMOR_SHED_PCT: f32 = 0.50;
 const KNUCKLE_ARMOR_LIFE: i32 = 10;
 const LEQ_S32: &str = "SelectorMathLessOrEqualS32";

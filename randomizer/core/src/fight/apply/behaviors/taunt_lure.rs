@@ -395,14 +395,15 @@ mod tests {
     }
 
     #[test]
-    fn feat_taunt_lure_changes_no_byte_when_enhanced_is_off() {
+    fn feat_taunt_lure_changes_only_perception_when_enhanced_is_off() {
         let Some(mut rf) = romfs() else { return };
         for enemy in CHASERS.into_iter().chain(PICKERS.map(|(e, _)| e)) {
-            assert!(shipped(enemy).changes.is_empty(), "{enemy}");
+            assert!(matches!(shipped(enemy).changes.as_slice(), [Change::Behavior { card, .. }] if card == "perception_tuning"), "{enemy}");
             let (es, ap): (Vec<Entry>, Applied) = built(&mut rf, enemy, enemy, false);
-            assert!(ap.own.is_empty(), "{enemy}");
-            assert_eq!(ap.entries.len(), es.len(), "{enemy}");
-            for e in &es {
+            let actor: String = pk::actor_file(enemy);
+            assert!(ap.own.iter().all(|p| p.contains(SIGHT) || *p == actor) && ap.extra_packs.is_empty(), "{enemy} {:?}", ap.own);
+            assert_eq!(ap.entries.len(), es.len() + 1, "{enemy}");
+            for e in es.iter().filter(|e| e.name != actor) {
                 assert_eq!(find_entry(&ap.entries, &e.name).unwrap().data, e.data, "{enemy} {}", e.name);
             }
         }

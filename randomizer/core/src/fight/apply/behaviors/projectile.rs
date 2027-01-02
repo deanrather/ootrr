@@ -1859,17 +1859,18 @@ mod tests {
     }
 
     #[test]
-    fn feat_octorok_moveset_changes_nothing_when_enhanced_is_off() {
+    fn feat_octorok_moveset_changes_only_perception_when_enhanced_is_off() {
         let shipped: Recipe = shipped_octorok();
         assert_eq!(shipped.enhanced.len(), 3);
-        assert!(crate::fight::recipe::Layers::enhanced(false).resolve(&shipped).unwrap().changes.is_empty());
+        let off: Recipe = crate::fight::recipe::Layers::enhanced(false).resolve(&shipped).unwrap();
+        assert!(matches!(off.changes.as_slice(), [Change::Behavior { card, .. }] if card == "perception_tuning"));
     }
 
     #[test]
     fn feat_octorok_moveset_reaches_every_move_from_its_fight_graph() {
         let Some(mut rf) = romfs() else { return };
         let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&shipped_octorok()).unwrap();
-        assert_eq!(r.changes.len(), 3);
+        assert_eq!(r.changes.len(), 4);
         let es: Vec<Entry> = pack_of(&mut rf, OCTOROK);
         let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
         assert!(ap.notes.is_empty(), "{:?}", ap.notes);
@@ -2358,10 +2359,10 @@ mod tests {
         let shipped: Recipe = parse(&fs::read_to_string(p).unwrap()).unwrap();
         assert!(IN_PLACE_RECIPES.iter().any(|(e, _)| *e == "Enemy_Scrub_Mad"));
         let off: Layers = Layers::enhanced(false);
-        assert!(off.resolve(&shipped).unwrap().changes.is_empty());
+        assert!(matches!(off.resolve(&shipped).unwrap().changes.as_slice(), [Change::Behavior { card, .. }] if card == "perception_tuning"));
         let on: Layers = Layers::enhanced(true);
         let r: Recipe = on.resolve(&shipped).unwrap();
-        assert_eq!(r.changes.len(), 3);
+        assert_eq!(r.changes.len(), 4);
         let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Scrub_Mad");
         let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
         for p in ap.own.iter().filter(|p| p.ends_with(".ainb")) {

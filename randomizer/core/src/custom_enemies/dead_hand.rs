@@ -353,7 +353,8 @@ pub(crate) mod tests {
             let own: &str = es.iter().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(suffix)).unwrap().name.strip_prefix("AI/").unwrap().strip_suffix(".ainb").unwrap();
             assert_eq!((brain.find_els(own).len(), brain.find_els(vanilla).len()), (1, 0), "{suffix}");
         }
-        let top: usize = (0..lb.els.len()).find(|&i| lb.el_type(i) == SIMULTANEOUS && lb.params[i].group(2).len() == 3).unwrap();
+        let top: usize = (0..lb.els.len()).find(|&i| lb.el_type(i) == SIMULTANEOUS && lb.params[i].group(2).iter().any(|p| lb.el_name(p.a as usize) == "SelectorRangeAntiChattering")).unwrap();
+        assert_eq!(lb.params[top].group(2).len(), 5);
         let (leash, leash_m, leash_from): (usize, f32, String) = home_check(&lb, top);
         assert_eq!((leash_m, leash_from.as_str()), (LEASH_M, LEASH_QUERY));
         let flee: usize = kid(&lb, leash, "OutsideRange");

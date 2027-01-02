@@ -82,9 +82,9 @@ fn fight_sequences(es: &[Entry]) -> Vec<Nd> {
 }
 
 #[test]
-fn feat_gohma_larva_adds_only_the_default_friendly_fire_when_enhanced_is_off() {
+fn feat_gohma_larva_adds_only_friendly_fire_and_perception_when_enhanced_is_off() {
     let off: Recipe = Layers::enhanced(false).resolve(&shipped()).unwrap();
-    assert_eq!(off.changes, [friendly_fire_op()]);
+    assert!(matches!(off.changes.as_slice(), [fire, Change::Behavior { card, .. }] if *fire == friendly_fire_op() && card == "perception_tuning"));
     let Some(mut rf) = romfs() else { return };
     let (es, ap): (Vec<Entry>, Applied) = built(&mut rf, &off);
     assert!(ap.extra_packs.is_empty() && ap.wards.is_empty());

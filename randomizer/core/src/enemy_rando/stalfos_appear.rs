@@ -1,4 +1,5 @@
 use crate::byml::{Byml as By, Node as Nd};
+use crate::custom_enemies::pack::pack_of;
 use crate::difficulty::backup::flag_row;
 use crate::error::{Error as E, Res};
 use crate::qol::Have as Hv;
@@ -7,12 +8,6 @@ use crate::sarc::{self, Entry as En};
 use crate::staging::Out as Ot;
 use crate::zs as zp;
 
-pub const KINDS: [&str; 4] = [
-    "Enemy_Stalfos",
-    "Enemy_Stalfos_AlwaysRespawn",
-    "Enemy_Stalfos_ForChild",
-    "Enemy_Stalfos_Weak",
-];
 pub const PACK: &str = "Pack/Actor/Enemy_Stalfos.pack.zs";
 pub const PACKS: [&str; 4] = [
     PACK,
@@ -28,7 +23,7 @@ pub const EVENT_KEY: &str = "WasAppearInEvent";
 pub const KEY: &str = "OotrrStalfosSkipAppear";
 
 pub fn is_kind(kind: &str) -> bool {
-    KINDS.contains(&kind)
+    PACKS.contains(&pack_of(kind).as_str())
 }
 
 pub fn patch_table(raw: &[u8]) -> Res<Vec<u8>> {
@@ -119,6 +114,8 @@ pub fn stage(rf: &mut Rf, have: Hv) -> Res<Vec<Ot>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::enemy_rando::data as ed;
+    use std::collections::BTreeSet;
 
     fn dump() -> Option<std::path::PathBuf> {
         let p: std::path::PathBuf = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from)?;
@@ -131,8 +128,16 @@ mod tests {
 
     #[test]
     fn is_kind_matches_only_the_four_stalfos_variants() {
-        for k in KINDS {
-            assert!(is_kind(k), "{k}");
+        let d: &ed::Data = ed::data().unwrap();
+        let fighters: BTreeSet<String> = d
+            .kinds
+            .values()
+            .filter(|k| k.family == "Stalfos" && k.kind_type != ed::KindType::Other && !k.id.ends_with("_Dictionary"))
+            .map(|k| pack_of(&k.id))
+            .collect();
+        assert_eq!(fighters, PACKS.iter().map(|p| p.to_string()).collect::<BTreeSet<String>>());
+        for k in d.kinds.keys() {
+            assert_eq!(is_kind(k), fighters.contains(&pack_of(k)), "{k}");
         }
         for k in ["Enemy_Stalfos_Dictionary", "Enemy_Stalfos_Haribote", "Enemy_Dinolfos", "Enemy_Keese"] {
             assert!(!is_kind(k), "{k}");
