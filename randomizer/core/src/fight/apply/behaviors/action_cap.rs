@@ -261,6 +261,99 @@ mod tests {
         }
     }
 
+    fn beats(a: &Ainb, command: &str, shot: &str) -> Vec<String> {
+        let shot_root: usize = a.cmd_root(shot).unwrap();
+        kids(a, a.cmd_root(command).unwrap())
+            .into_iter()
+            .map(|i| {
+                if i == shot_root {
+                    return "shot".to_string();
+                }
+                let parts: Vec<usize> = kids(a, i);
+                if let Some(frames) = a.prop_f32(parts[0], "BaseFrameTime") {
+                    let inner: Vec<usize> = kids(a, parts[1]);
+                    return format!("{} {frames}", a.el_name(inner[0]));
+                }
+                let &[wait, stop, turn] = parts.as_slice() else { panic!("{command} {i} does not hold still") };
+                let still: Vec<u8> = a.input(4, a.find_in(stop, 4, "Velocity").unwrap()).unwrap().val;
+                let yaw: Vec<u8> = a.input(4, a.find_in(turn, 4, "AngularVelocity").unwrap()).unwrap().val;
+                assert_eq!((a.el_name(stop), a.el_name(turn)), ("OneShotPhysicsSetLinearVelocity", "ExecutePhysicsCctSetAngularVelocityMps"));
+                assert!(still.iter().chain(&yaw).all(|&b| b == 0), "{command} still moves");
+                let &[timer, play] = kids(a, wait).as_slice() else { panic!("{command} {i} has no pose") };
+                format!("hold {} {}", a.prop_str(play, "ASCommand").unwrap(), a.prop_f32(timer, "BaseFrameTime").unwrap())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn feat_peahat_family_extra_moves_hold_still_between_chases_and_keep_the_first_shot() {
+        const RUN: &str = "Enemy_Peahat.action.Run.module";
+        const DART: &str = "Enemy_Peahat_Larva_LandBattle.module";
+        let (run, dart): (fn(u32) -> String, fn(u32) -> String) = (|n| format!("{RUN} {n}"), |n| format!("{DART} {n}"));
+        let hold = |clip: &str, n: u32| -> String { format!("hold {clip} {n}") };
+        let shot: String = "shot".to_string();
+        let want: [(&str, &str, &str, usize, Vec<(&str, Vec<String>)>); 3] = [
+            ("Enemy_Peahat", "Enemy_Peahat", "Run:SeedBarrage", 2, vec![("Run:RotorFeint", vec![run(36), hold("Hit", 48), run(110), hold("Fly", 60)])]),
+            (
+                "Enemy_Peahat_AircraftCarrier",
+                "Enemy_Peahat",
+                "Jump:SeedBarrage",
+                1,
+                vec![
+                    ("Jump:TwinSeedBarrage", vec![shot.clone(), shot.clone(), hold("FlyAir", 60)]),
+                    ("Jump:LarvaBluff", vec![hold("SpawnAir", 48), shot.clone(), hold("FlyAir", 36)]),
+                ],
+            ),
+            (
+                "Enemy_Peahat_Larva_Independent",
+                "Enemy_Peahat_Larva",
+                "BasicAttack:LarvaSeedShot",
+                1,
+                vec![
+                    ("BasicAttack:DoubleDart", vec![dart(60), hold("Fly", 30), dart(60), hold("Fly", 54)]),
+                    ("BasicAttack:DartAndShoot", vec![dart(48), hold("Fly", 12), shot, hold("Fly", 24)]),
+                ],
+            ),
+        ];
+        let Some(mut rf) = romfs() else { return };
+        for (enemy, asb, first, shots, moves) in want {
+            let raw: &str = crate::custom_enemies::IN_PLACE_RECIPES.iter().find(|(e, _)| *e == enemy).unwrap().1;
+            let r: Recipe = crate::fight::recipe::Layers::enhanced(true).resolve(&parse(raw).unwrap()).unwrap();
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(enemy)).unwrap()).unwrap();
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+                let g: Ainb = Ainb::parse(&e.data).unwrap();
+                assert!(audit(&g).is_empty(), "{enemy} {}: {:?}", e.name, audit(&g));
+            }
+            let root_e: &Entry = ap.entries.iter().find(|e| ap.own.contains(&e.name) && e.name.ends_with(".action.root.ainb")).unwrap();
+            let a: Ainb = Ainb::parse(&root_e.data).unwrap();
+            assert_eq!(a.find_els("OneShotShooterShoot").len(), shots, "{enemy}");
+            let verb: &str = first.split(':').next().unwrap();
+            let mut reach: BS<usize> = BS::new();
+            let mut todo: Vec<usize> = vec![a.cmd_root(verb).unwrap()];
+            while let Some(i) = todo.pop() {
+                if reach.insert(i) && a.el_type(i) == hook::SWITCH {
+                    todo.extend(kids(&a, i));
+                }
+            }
+            assert!(reach.contains(&a.cmd_root(first).unwrap()), "{enemy} never picks {first}");
+            for (command, steps) in moves {
+                assert!(reach.contains(&a.cmd_root(command).unwrap()), "{enemy} never picks {command}");
+                assert_eq!(beats(&a, command, first), steps, "{command}");
+            }
+            if shots == 2 {
+                assert!(reach.contains(&a.cmd_root("Run:SeedBarrageLongTell").unwrap()));
+            }
+            let clips: Vec<u8> = rf.read_zs(&format!("AS/{asb}.root.asb.zs")).unwrap();
+            for card in &parse(raw).unwrap().enhanced {
+                for key in ["charge_as", "spin_as", "spin_end_as", "lead_as", "gap_as", "recover_as"] {
+                    let Some(clip) = card.get("values").and_then(|v| v.get(key)).and_then(J::as_str) else { continue };
+                    assert!(crate::fight::cards::has_clip(&clips, clip), "{enemy} {key} {clip}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn feat_peahat_family_recipes_apply_cleanly_and_keep_default_off_parity() {
         let off: crate::fight::recipe::Layers = crate::fight::recipe::Layers::enhanced(false);
@@ -276,11 +369,12 @@ mod tests {
                 .find(|(e, _)| *e == enemy)
                 .map(|(_, s)| *s)
                 .expect("peahat family recipe registered");
-            let recipe: Recipe = parse(raw).unwrap();
+            let mut recipe: Recipe = parse(raw).unwrap();
+            recipe.enhanced.truncate(2);
             let cards: Vec<&str> = recipe.enhanced.iter().filter_map(|c| c.get("card").and_then(J::as_str)).collect();
             assert_eq!(cards, ["action_cap", "projectile_attack"], "{enemy}");
-            assert_eq!(recipe.enhanced.len(), 2, "{enemy}");
-            assert_eq!(raw.matches("\"donor_projectile\": \"SkullKid_Bullet\"").count(), 1, "{enemy}");
+            let donors: usize = raw.matches("\"donor_projectile\"").count();
+            assert_eq!(raw.matches("\"donor_projectile\": \"SkullKid_Bullet\"").count(), donors, "{enemy} only shoots spikes");
             let plain: Recipe = off.resolve(&recipe).unwrap();
             assert!(matches!(plain.changes.as_slice(), [Change::Behavior { card, .. }] if card == "perception_tuning"), "{enemy} default-off parity");
             let Some(mut rf) = romfs() else { continue };

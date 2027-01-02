@@ -151,6 +151,7 @@ pub(super) const CARD: BehaviorCardDef = BehaviorCardDef {
         ParamDef { key: "orbit_frames", title: "Orbit length", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(110), tried: Tried::No, choices: &[], note: "1 to 300 frames when Orbit step is set." },
         ParamDef { key: "orbit_as", title: "Orbit AS command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Glide"), tried: Tried::No, choices: &[], note: "ASCommand played while circling. It leans when it reads DirectionAngle." },
         ParamDef { key: "back_hop", title: "Back-hop distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::No, choices: &[], note: "0 to disable, or up to 3 metres to play the first step's hop backwards on a private module copy. The first step must call one module, a hop with a MoveDistance." },
+        ParamDef { key: "hold_still", title: "Hold still between actions", unit: Unit::None, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Stop all movement and turning during the lead pose, each gap and the opening, for an enemy in free flight that would drift on. Cannot be used with Between-action verb or Opening action verb." },
     ],
     heap_extra: 0,
 };
@@ -207,6 +208,16 @@ pub(super) fn pose(a: &mut Ainb, seed: &str, frames: i32, command: &str) -> Res<
     let empty: u32 = a.pool.add("");
     let mv: usize = a.add_node(&super::feints::build_play(&format!("{seed} anim"), cmd, empty, false))?;
     a.add_node(&super::feints::timed(seed, &[t, mv]))
+}
+
+fn rest(a: &mut Ainb, seed: &str, frames: i32, command: &str, still: bool) -> Res<usize> {
+    let wait: usize = if command.is_empty() { hook::counter_node(a, seed, frames as f32)? } else { pose(a, seed, frames, command)? };
+    if !still {
+        return Ok(wait);
+    }
+    let stop: usize = super::projectile::stand_still(a, &format!("{seed} still"))?;
+    let turn: usize = super::spin::const_spin(a, &format!("{seed} no turn"), 0.0)?;
+    a.add_node(&super::feints::timed(&format!("{seed} held"), &[wait, stop, turn]))
 }
 
 pub(super) fn cue_fault(command: &str, partial: &str, frames: i32) -> Option<String> {
@@ -407,6 +418,9 @@ pub(super) fn check_values(values: &[(String, J)]) -> Result<(), Refusal> {
     }
     if (!gap_verb.is_empty() || !recover_verb.is_empty()) && matches!(raw_val(values, "in_action_root"), Some(J::Bool(true))) {
         return Err(refuse("gap_verb and recover_verb cannot be combined with in_action_root".into()));
+    }
+    if (!gap_verb.is_empty() || !recover_verb.is_empty()) && matches!(raw_val(values, "hold_still"), Some(J::Bool(true))) {
+        return Err(refuse("gap_verb and recover_verb cannot be combined with hold_still".into()));
     }
     let require_bool: &str = match raw_val(values, "require_bool") {
         Some(J::Str(s)) => s.as_str(),
@@ -654,11 +668,8 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
             built_steps.push(step_node);
         }
     }
-    let open_node: usize = if recover_as.is_empty() {
-        hook::counter_node(a, &format!("{label} opening"), recovery as f32)?
-    } else {
-        pose(a, &format!("{label} opening"), recovery, &recover_as)?
-    };
+    let still: bool = param_bool(&CARD, values, "hold_still", at)?;
+    let open_node: usize = rest(a, &format!("{label} opening"), recovery, &recover_as, still)?;
     if !gap_verb.is_empty() || !recover_verb.is_empty() {
         let base_verb: &str = trigger.split_once(':').map(|(v, _)| v).unwrap_or(trigger.as_str());
         let full_cmd: String = format!("{base_verb}:{variation}");
@@ -759,18 +770,14 @@ pub(super) fn apply(es: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, at:
     }
     let mut steps: Vec<usize> = Vec::new();
     if !lead_as.is_empty() && lead_frames > 0 {
-        steps.push(pose(a, &format!("{label} lead pose"), lead_frames, &lead_as)?);
+        steps.push(rest(a, &format!("{label} lead pose"), lead_frames, &lead_as, still)?);
     }
     if !cue.is_empty() {
         steps.push(lead_cue(a, &format!("{label} lead cue"), &cue, &cue_slot, lead_frames)?);
     }
     for (i, &step_node) in built_steps.iter().enumerate() {
         if i > 0 && gap > 0 {
-            if gap_as.is_empty() {
-                steps.push(hook::counter_node(a, &format!("{label} gap {i}"), gap as f32)?);
-            } else {
-                steps.push(pose(a, &format!("{label} gap {i}"), gap, &gap_as)?);
-            }
+            steps.push(rest(a, &format!("{label} gap {i}"), gap, &gap_as, still)?);
         }
         steps.push(step_node);
     }
@@ -983,6 +990,22 @@ mod tests {
         assert_eq!(check_values(&only_steps).unwrap_err().kind, Kind::BadValue);
         let only_trigger: Vec<(String, J)> = vec![("trigger".to_string(), J::from("BasicAttack"))];
         assert_eq!(check_values(&only_trigger).unwrap_err().kind, Kind::BadValue);
+    }
+
+    #[test]
+    fn feat_attack_chain_refuses_hold_still_with_split_verbs() {
+        let base: Vec<(String, J)> = vec![
+            ("trigger".to_string(), J::from("BasicAttack")),
+            ("steps".to_string(), J::Arr(vec![J::from("BasicAttack")])),
+            ("variation".to_string(), J::from("Held")),
+            ("hold_still".to_string(), J::Bool(true)),
+        ];
+        check_values(&base).unwrap();
+        for key in ["gap_verb", "recover_verb"] {
+            let mut values: Vec<(String, J)> = base.clone();
+            values.push((key.to_string(), J::from("Wait")));
+            assert!(check_values(&values).unwrap_err().text.contains("hold_still"), "{key}");
+        }
     }
 
     #[test]

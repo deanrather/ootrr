@@ -54,6 +54,57 @@
         "recover_as": "Fly",
         "in_action_root": true
       }
+    },
+    {
+      "op": "behavior",
+      "id": "seed_barrage_long_tell",
+      "name": "Seed Barrage (Long Tell)",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Run",
+        "variation": "SeedBarrageLongTell",
+        "chance": 25,
+        "donor_actor": "Enemy_SkullKid",
+        "donor_projectile": "SkullKid_Bullet",
+        "projectile_name": "SkullKid_Bullet_Enemy_Peahat_Long",
+        "slot": "SeedBarrageLongTell",
+        "bone": "Tail_1",
+        "aim_from_actor": true,
+        "charge": 120,
+        "charge_as": "Hit",
+        "charge_fx": "Fly_Blur_Rotation",
+        "spin_revolutions": 4.0,
+        "spin_as": "Hit",
+        "spin_partial": "Leaf",
+        "spin_as_rate": 1.0,
+        "spin_end_as": "RootsRotate",
+        "speed": 20.0,
+        "damage": 4,
+        "recovery": 66,
+        "recover_as": "Fly",
+        "min_distance": 5.0,
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "rotor_feint",
+      "name": "Rotor Feint",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Run",
+        "variation": "RotorFeint",
+        "chance": 25,
+        "steps": ["Run", "Run"],
+        "cut": 36,
+        "gap": 48,
+        "gap_as": "Hit",
+        "cut_last": 110,
+        "recovery": 60,
+        "recover_as": "Fly",
+        "hold_still": true,
+        "in_action_root": true
+      }
     }
   ]
 }

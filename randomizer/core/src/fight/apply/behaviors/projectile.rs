@@ -394,7 +394,7 @@ fn spin_parts(a: &mut Ainb, seed: &str, (cmd, partial): (&str, &str), rad_per_se
     Ok(out)
 }
 
-fn stand_still(a: &mut Ainb, seed: &str) -> Res<usize> {
+pub(super) fn stand_still(a: &mut Ainb, seed: &str) -> Res<usize> {
     a.add_node(&Spec::node(SET_VELOCITY, seed).prop(1, "ExecuteEveryFrame", hook::flag(false)).constant(VEC3, "Velocity", vec![0; 12]))
 }
 

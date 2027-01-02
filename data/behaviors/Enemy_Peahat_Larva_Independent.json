@@ -53,6 +53,45 @@
         "recover_as": "Fly",
         "in_action_root": true
       }
+    },
+    {
+      "op": "behavior",
+      "id": "double_dart",
+      "name": "Double Dart",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DoubleDart",
+        "chance": 25,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "cut": 60,
+        "gap": 30,
+        "gap_as": "Fly",
+        "cut_last": 60,
+        "recovery": 54,
+        "recover_as": "Fly",
+        "hold_still": true,
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "dart_and_shoot",
+      "name": "Dart and Shoot",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DartAndShoot",
+        "chance": 25,
+        "steps": ["BasicAttack", "BasicAttack:LarvaSeedShot"],
+        "cut": 48,
+        "gap": 12,
+        "gap_as": "Fly",
+        "recovery": 24,
+        "recover_as": "Fly",
+        "hold_still": true,
+        "in_action_root": true
+      }
     }
   ]
 }

@@ -56,6 +56,41 @@
         "recover_as": "FlyAir",
         "in_action_root": true
       }
+    },
+    {
+      "op": "behavior",
+      "id": "twin_seed_barrage",
+      "name": "Twin Seed Barrage",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Jump",
+        "variation": "TwinSeedBarrage",
+        "chance": 20,
+        "steps": ["Jump:SeedBarrage", "Jump:SeedBarrage"],
+        "gap": 0,
+        "recovery": 60,
+        "recover_as": "FlyAir",
+        "hold_still": true,
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "larva_bluff",
+      "name": "Larva Bluff",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Jump",
+        "variation": "LarvaBluff",
+        "chance": 20,
+        "lead_as": "SpawnAir",
+        "lead_frames": 48,
+        "steps": ["Jump:SeedBarrage"],
+        "recovery": 36,
+        "recover_as": "FlyAir",
+        "hold_still": true,
+        "in_action_root": true
+      }
     }
   ]
 }
